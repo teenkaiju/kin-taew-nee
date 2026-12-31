@@ -104,7 +104,7 @@ fun PendingNote(item: Outbox.Item, next: Outbox.Item?, onEdit: (Outbox.Item) -> 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(item.error ?: if (photo) "ส่งรูปไม่สำเร็จ" else "ส่งไม่สำเร็จ", Modifier.weight(1f, fill = false), style = KType.caption, color = c.bad, textAlign = TextAlign.End)
         // เซิร์ฟเวอร์ไม่รับข้อความนี้: ส่งซ้ำก็ไม่ผ่าน ให้แก้ก่อน
-        if (item.error != null && !photo) NoteLink("แก้ข้อความ") { Outbox.drop(item.id); onEdit(item) }
+        if (item.error != null && !photo && item.sticker == null) NoteLink("แก้ข้อความ") { Outbox.drop(item.id); onEdit(item) }
         else NoteLink("ส่งใหม่") { Outbox.retry(item.id) }
         NoteLink("ลบ") { Outbox.drop(item.id) }
     }

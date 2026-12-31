@@ -490,8 +490,8 @@ data class Walkin(val id: String, val queueNo: Int, val dineIn: Flag = false, va
     val awaiting: Long? get() = last?.takeIf { !it.mine }?.at
     val at: Long get() = last?.at ?: createdAt
 }
-@Serializable data class AskMessage(val id: String, val body: String = "", val mine: Flag = false, val auto: Flag = false, val createdAt: Long, val kind: String? = null, val reply: ChatQuote? = null, val unsendUntil: Long? = null) {
-    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine)
+@Serializable data class AskMessage(val id: String, val body: String = "", val mine: Flag = false, val auto: Flag = false, val createdAt: Long, val kind: String? = null, val reply: ChatQuote? = null, val unsendUntil: Long? = null, val sticker: String? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, sticker = sticker)
 }
 /** ห้องถามก่อนสั่ง (GET /shop/asks/:id) */
 @Serializable data class AskResponse(val customerName: String = "ลูกค้า", val blocked: Flag = false, val messages: List<AskMessage> = emptyList(), val peerSeenAt: Long = 0)
@@ -578,7 +578,7 @@ data class MenuItem(
 @Serializable
 data class ChatQuote(
     val id: String, val body: String = "", val kind: String = "text", val mine: Flag = false, val gone: String? = null,
-    val by: ChatMessage.By? = null, val authorName: String? = null,
+    val by: ChatMessage.By? = null, val authorName: String? = null, val sticker: String? = null,
 ) {
     val text: String
         get() = when {
@@ -591,8 +591,8 @@ data class ChatQuote(
 
 /** kind: text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update · swap (เสนอเมนูแทน) · problem (แจ้งปัญหา) */
 @Serializable
-data class ChatMessage(val id: String, val body: String = "", val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null, val by: By? = null, val reply: ChatQuote? = null, /** เรายกเลิกข้อความนี้ได้ถึงเวลานี้ · null = ไม่ได้ */ val unsendUntil: Long? = null) {
-    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, by = by)
+data class ChatMessage(val id: String, val body: String = "", val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null, val by: By? = null, val reply: ChatQuote? = null, /** เรายกเลิกข้อความนี้ได้ถึงเวลานี้ · null = ไม่ได้ */ val unsendUntil: Long? = null, /** รหัสสติกเกอร์ (kind = sticker) */ val sticker: String? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, by = by, sticker = sticker)
 
     /** ใครในร้านเป็นคนส่ง · role = owner front courier */
     @Serializable data class By(val role: String = "", val name: String? = null, val me: Flag = false)
@@ -636,6 +636,8 @@ data class ChatResponse(
     val muted: Flag = false,
     val events: List<ChatEvent>? = null,
     val quick: List<String>? = null,
+    /** ข้อความด่วนตามสถานะตอนนี้ (ของร้านขึ้นก่อน) */
+    val quickNow: List<String>? = null,
     val deletesAt: Long? = null,
     val shop: Place? = null,
     /** คนส่งเปิดห้องนี้อยู่: ดูสลิปและยืนยันเงินไม่ได้ */
@@ -660,8 +662,8 @@ data class ChatResponse(
 
 @Serializable data class ChatSettings(val quick: List<String> = emptyList(), val autoReply: String? = null, val defaults: List<String>? = null, val max: Int? = null)
 
-@Serializable data class SupportMessage(val id: String, val sender: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null, val reply: ChatQuote? = null) {
-    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, authorName = authorName)
+@Serializable data class SupportMessage(val id: String, val sender: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null, val reply: ChatQuote? = null, val sticker: String? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, authorName = authorName, sticker = sticker)
 
     /** รายละเอียดในการ์ด (order | problem | setup | callback | grant) */
     @Serializable

@@ -615,6 +615,32 @@ def replies():
     shot("37r-unsent")
 
 
+def stickers():
+    """ข้อความด่วนตามสถานะ และสติกเกอร์: แตะแล้วส่งทันที แผงยังเปิดอยู่ · ตอบกลับได้ ไม่มีคัดลอก"""
+    open_page("?chat=ci-o2")
+    see("คิวเยอะ ขอเวลาอีกนิดนะ")
+    shot("37s-quick")
+    press("สติกเกอร์", exact=True)
+    see("ใช้ล่าสุด")
+    see("คิวเยอะ ขอเวลาอีกนิดนะ", there=False, why="เปิดแผงสติกเกอร์แล้วข้อความด่วนต้องซ่อน")
+    shot("37t-stickers")
+    press("สติกเกอร์ กำลังทำ", exact=True, last=True, wait=4)
+    see("ใช้ล่าสุด", why="แผงต้องยังเปิดอยู่หลังส่งสติกเกอร์")
+    press("ปิดสติกเกอร์", exact=True)
+    see("สติกเกอร์ กำลังทำ")
+    shot("37u-sent")
+    press("สติกเกอร์ กำลังทำ", exact=True, last=True, hold=True)
+    see("ยกเลิกข้อความ")
+    see("คัดลอก", there=False, why="เมนูของสติกเกอร์ต้องไม่มีคัดลอก")
+    press("ตอบกลับ", exact=True)
+    see("เลิกตอบกลับ")
+    adb("shell", "input", "text", "soon")
+    time.sleep(1)
+    press("ส่งข้อความ", exact=True, last=True, wait=4)
+    see("ตอบกลับ คุณ: สติกเกอร์ กำลังทำ")
+    shot("37v-replied")
+
+
 def photos():
     """รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง"""
     subprocess.run(["node", "scripts/ci-chat-photos.mjs", "shop1", "ci-o4", "5"], check=True)
@@ -636,6 +662,6 @@ def photos():
     shot("37j-photos-all")
 
 
-for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, notes, replies, photos, setup, pending, entry):
+for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, notes, replies, stickers, photos, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)

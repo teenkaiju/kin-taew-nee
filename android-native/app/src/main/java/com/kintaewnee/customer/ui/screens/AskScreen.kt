@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -95,6 +96,7 @@ fun AskScreen(shopId: String) {
     // เปิดห้องเดิมซ้ำ: เห็นข้อความเดิมทันที แล้วของใหม่มาแทน
     var data by remember { mutableStateOf(Outbox.recall(path) as? AskResponse) }
     var text by rememberDraft(path)
+    var stickers by remember { mutableStateOf(false) }
     val pending = Outbox.pending(path)
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -187,7 +189,7 @@ fun AskScreen(shopId: String) {
                     Column(Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
                         if (i == 0 || !sameDay(d.messages[i - 1].createdAt, m.createdAt)) DayDivider(m.createdAt)
                         SayBubble(m.body, m.mine, if (joined) null else (if (m.auto) "ข้อความอัตโนมัติ · " else "") + timeText(m.createdAt), marks[m.id], actions, ::who, m.reply,
-                            menu = if (m.kind == "unsent") null else MessageMenu(actions, m.quote, open = !d.blocked, copy = m.body, unsendUntil = m.unsendUntil), unsent = if (m.kind == "unsent") who(m.quote) else null)
+                            menu = if (m.kind == "unsent") null else MessageMenu(actions, m.quote, open = !d.blocked, copy = m.body.takeIf { m.sticker == null }, unsendUntil = m.unsendUntil), unsent = if (m.kind == "unsent") who(m.quote) else null, sticker = Sticker.of(m.sticker))
                     }
                 }
                 itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1), actions, ::who, ::quoteFor) { text = it } }
@@ -202,25 +204,29 @@ fun AskScreen(shopId: String) {
                 Text("คุณบล็อกร้านนี้อยู่ เลิกบล็อกก่อนจึงจะคุยได้", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(16.dp))
                 return@Column
             }
-            if (d.messages.isEmpty() && pending.isEmpty() && text.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            if (d.messages.isEmpty() && pending.isEmpty() && text.isEmpty() && !stickers) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 askQuick.forEach { q -> NoteChip(q, on = false) { send(q) } }
             }
             ReplyBar(actions, who = ::who)
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BasicTextField(
-                    value = text, onValueChange = { text = it.take(500) }, textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
-                    modifier = Modifier.weight(1f).focusRequester(focus).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงร้าน" },
-                    decorationBox = { inner ->
-                        if (text.isEmpty()) Text("พิมพ์ข้อความถึงร้าน", style = KType.body, color = c.muted)
-                        inner()
-                    },
-                )
+                Box(Modifier.weight(1f)) {
+                    BasicTextField(
+                        value = text, onValueChange = { text = it.take(500) }, textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (it.isFocused) { stickers = false } }.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(start = 16.dp, end = 46.dp, top = 12.dp, bottom = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงร้าน" },
+                        decorationBox = { inner ->
+                            if (text.isEmpty()) Text("พิมพ์ข้อความถึงร้าน", style = KType.body, color = c.muted)
+                            inner()
+                        },
+                    )
+                    StickerButton(stickers, Modifier.align(Alignment.BottomEnd)) { stickers = it }
+                }
                 val canSend = text.isNotBlank()
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f)).clickable(enabled = canSend, role = Role.Button) { send(text) },
                     Alignment.Center,
                 ) { Icon(Icons.Filled.ArrowUpward, "ส่งข้อความ", tint = Color.White) }
             }
+            if (stickers) StickerPanel { error = null; Outbox.send(path, it.text, replyTo = actions.take(), sticker = it.code) }
         }
     }
     if (confirmDelete) DeleteChatDialog("/shops/$shopId/ask", name, { confirmDelete = false }) { nav.popBackStack() }

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
@@ -64,6 +64,7 @@ fun AskRoom(id: String) {
     var data by remember(id) { mutableStateOf(Outbox.recall(path) as? AskResponse) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var text by rememberDraft(path)
+    var stickers by remember(id) { mutableStateOf(false) }
     val pending = Outbox.pending(path)
     suspend fun load() {
         try {
@@ -114,7 +115,7 @@ fun AskRoom(id: String) {
                     item(m.id) {
                         Side(m.mine, Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
                             if (m.kind == "unsent") UnsentBubble(if (m.mine) null else name)
-                            else Held(MessageMenu(actions, m.quote, open = !d.blocked, copy = m.body, unsendUntil = m.unsendUntil), actions.hit == m.id) { TextBubble(m.body, m.mine, talk, m.reply) }
+                            else Held(MessageMenu(actions, m.quote, open = !d.blocked, copy = m.body.takeIf { m.sticker == null }, unsendUntil = m.unsendUntil), actions.hit == m.id) { TextBubble(m.body, m.mine, talk, m.reply, m.sticker) }
                             if (!joined) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 T((if (m.auto) "ข้อความอัตโนมัติ · " else "") + BKK.time(m.createdAt), KType.caption2, K.colors.muted)
                                 marks[m.id]?.let { Receipt(it) }
@@ -135,7 +136,7 @@ fun AskRoom(id: String) {
             if (d.blocked) Hint("บล็อกลูกค้าคนนี้อยู่ จึงคุยต่อไม่ได้", align = TextAlign.Center)
             else ReplyBar(actions, who = talk.who)
             if (!d.blocked) Row(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
-                MessageField(text, { text = it.take(500) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.weight(1f).focusRequester(focus).heightIn(min = 46.dp))
+                MessageField(text, { text = it.take(500) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.focusRequester(focus).onFocusChanged { if (it.isFocused) stickers = false }, stickers, { stickers = it }, Modifier.weight(1f))
                 SendButton(text.isNotBlank()) {
                     error = null
                     Outbox.send(path, text, replyTo = actions.take())
@@ -143,6 +144,7 @@ fun AskRoom(id: String) {
                     Feedback.tap()
                 }
             }
+            if (!d.blocked && stickers) StickerPanel { error = null; Outbox.send(path, it.text, replyTo = actions.take(), sticker = it.code) }
         }
     }
 }

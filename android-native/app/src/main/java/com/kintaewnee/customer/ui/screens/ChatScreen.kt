@@ -14,7 +14,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -143,13 +143,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-/** ข้อความด่วนตามวิธีรับ (ชุดเดียวกับ ChatPanel.tsx) · ร้านส่ง: ลูกค้ารออยู่ที่ห้อง ไม่ได้มาหน้าร้าน */
-private fun quickReplies(method: String?) = when (method) {
-    "delivery" -> listOf("ลงไปรับแล้ว", "วางหน้าห้องได้เลย", "รอแป๊บนึง", "ขอบคุณ", "ขอช้อนส้อม")
-    "dinein" -> listOf("ขอน้ำเปล่า", "ขอช้อนส้อม", "ขอไม่ใส่ผัก", "ขอบคุณ")
-    else -> listOf("ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม")
-}
-
 /** ข้อความ + บรรทัดสถานะ เรียงตามเวลา */
 private sealed interface ChatItem {
     val at: Long
@@ -199,6 +192,8 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
     val pending = Outbox.pending(path)
     var error by remember { mutableStateOf<String?>(null) }
     var showAttach by remember { mutableStateOf(false) }
+    var stickers by remember { mutableStateOf(false) }
+    var quickNow by remember { mutableStateOf<List<String>>(emptyList()) }
     var sheet by remember { mutableStateOf<ChatSheet?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
@@ -234,6 +229,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
         if (r.messages != messages) messages = r.messages
         extras = r.extras.orEmpty()
         info = r.order
+        quickNow = r.quickNow.orEmpty()
         open = r.open
         note = r.closesNote
         blocked = r.blocked ?: blocked
@@ -537,34 +533,26 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
         // ช่องพิมพ์
         Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ErrorBanner(error, Modifier.padding(horizontal = 16.dp))
-            if (open && !blocked && text.isEmpty()) {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    quickReplies(info?.method).forEach { q ->
-                        Text(
-                            q, style = KType.subheadline, color = c.ink,
-                            modifier = Modifier.clip(CircleShape).border(1.dp, c.line, CircleShape).background(c.surface)
-                                .clickable { sendText(q) }
-                                .padding(horizontal = 16.dp, vertical = 9.dp),
-                        )
-                    }
-                }
-            }
+            if (open && !blocked && !stickers && !showAttach && text.isEmpty() && quickNow.isNotEmpty()) QuickChips(quickNow) { sendText(it) }
             ReplyBar(actions, who = ::who)
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val rot by androidx.compose.animation.core.animateFloatAsState(if (showAttach) 45f else 0f, label = "plus")
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(if (showAttach) c.ink else c.fill).clickable(enabled = open) { showAttach = !showAttach; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                    Modifier.size(48.dp).clip(CircleShape).background(if (showAttach) c.ink else c.fill).clickable(enabled = open) { showAttach = !showAttach; stickers = false; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.Add, if (showAttach) "ปิดแผงส่งของ" else "ส่งรูป ออเดอร์ และอื่นๆ", tint = if (showAttach) c.onInk else c.ink, modifier = Modifier.rotate(rot)) }
-                BasicTextField(
-                    value = text, onValueChange = { text = it; if (showAttach) showAttach = false; pingTyping(it) }, enabled = open,
-                    textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
-                    modifier = Modifier.weight(1f).focusRequester(focus).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp),
-                    decorationBox = { inner ->
-                        if (text.isEmpty()) Text(if (open) "พิมพ์ข้อความถึงร้าน" else "แชทปิดแล้ว", style = KType.body, color = c.muted)
-                        inner()
-                    },
-                )
+                Box(Modifier.weight(1f)) {
+                    BasicTextField(
+                        value = text, onValueChange = { text = it; if (showAttach) showAttach = false; pingTyping(it) }, enabled = open,
+                        textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (it.isFocused) { stickers = false; showAttach = false } }.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(start = 16.dp, end = 46.dp, top = 12.dp, bottom = 12.dp),
+                        decorationBox = { inner ->
+                            if (text.isEmpty()) Text(if (open) "พิมพ์ข้อความถึงร้าน" else "แชทปิดแล้ว", style = KType.body, color = c.muted)
+                            inner()
+                        },
+                    )
+                    if (open) StickerButton(stickers, Modifier.align(Alignment.BottomEnd)) { stickers = it; if (it) showAttach = false }
+                }
                 val canSend = open && text.isNotBlank()
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f))
@@ -572,6 +560,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.ArrowUpward, "ส่ง", tint = Color.White) }
             }
+            if (stickers && open) StickerPanel { Outbox.send(path, it.text, replyTo = actions.take(), sticker = it.code) }
             if (showAttach) {
                 val method = info?.method
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -673,6 +662,7 @@ private fun MessageRow(
                         if (ex != null) ExtraCard(ex, m.mine, { onPayExtra(ex) }) { onCancelExtra(ex) } else TextBubble(m, actions, who)
                     }
                     "unsent" -> UnsentBubble(if (m.mine) null else who(m.quote))
+                    "sticker" -> Sticker.of(m.sticker)?.let { StickerSaid(it, m.mine, m.reply, actions, who) } ?: TextBubble(m, actions, who)
                     else -> TextBubble(m, actions, who)
                 }
             }

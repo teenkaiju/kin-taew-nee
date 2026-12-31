@@ -124,7 +124,7 @@ fun TypingBubble(name: String) {
 @Composable
 fun SayBubble(
     text: String, mine: Boolean, meta: String?, read: Boolean?, actions: ChatActions, who: (ChatQuote) -> String,
-    quote: ChatQuote? = null, menu: MessageMenu? = null, unsent: String? = null, pending: Outbox.Item? = null,
+    quote: ChatQuote? = null, menu: MessageMenu? = null, unsent: String? = null, pending: Outbox.Item? = null, sticker: Sticker? = null,
 ) {
     val c = K.colors
     val phone = !LocalScreen.current.wide
@@ -132,6 +132,7 @@ fun SayBubble(
     val ink = if (!mine) c.ink else if (phone) Color.White else c.onInk
     val bubble: @Composable () -> Unit = {
         if (unsent != null) UnsentBubble(if (mine) null else unsent)
+        else if (sticker != null) StickerSaid(sticker, mine, quote, actions, who)
         else Column(
             Modifier.clip(shape).background(if (!mine) c.surface else if (phone) c.brand else c.ink).then(if (mine || phone) Modifier else Modifier.border(1.dp, c.line, shape)).padding(horizontal = 14.dp, vertical = 10.dp),
             Arrangement.spacedBy(6.dp),
@@ -156,7 +157,7 @@ fun SayBubble(
 fun PendingSay(p: Outbox.Item, next: Outbox.Item?, actions: ChatActions, who: (ChatQuote) -> String, quote: (String) -> ChatQuote?, onEdit: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
         if (Outbox.photo(p.id) != null) SendingPhoto(p)
-        else Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) { SayBubble(p.body, true, null, null, actions, who, p.replyTo?.let(quote), pending = p) }
+        else Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) { SayBubble(p.body, true, null, null, actions, who, p.replyTo?.let(quote), pending = p, sticker = Sticker.of(p.sticker)) }
         PendingNote(p, next) { onEdit(it.body); actions.reply = it.replyTo?.let(quote) }
     }
 }

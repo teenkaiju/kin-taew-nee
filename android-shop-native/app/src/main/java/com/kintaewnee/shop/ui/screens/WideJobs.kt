@@ -76,6 +76,7 @@ import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
 
+/** ใช้เมื่อเซิร์ฟเวอร์ไม่ได้ส่งชุดตามสถานะมา */
 val courierQuick = listOf("ถึงหน้าหอแล้ว", "วางไว้หน้าห้องให้แล้ว", "หาห้องไม่เจอ ช่วยบอกทางหน่อย")
 
 val DeliveryJob.place: String get() = deliveryNote?.ifEmpty { null } ?: "ส่งตามหมุดบนแผนที่"

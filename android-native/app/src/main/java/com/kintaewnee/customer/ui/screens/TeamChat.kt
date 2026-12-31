@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -92,6 +93,7 @@ fun TeamChatScreen(about: String? = null) {
     var messages by remember { mutableStateOf<List<TeamMessage>?>(null) }
     // มาจากห้องแชทของออเดอร์ที่จบแล้ว: ใส่รหัสไว้ให้ ทีมงานหาเจอเลย
     var text by rememberDraft(path, about?.let { "เรื่องออเดอร์ #$it " }.orEmpty())
+    var stickers by remember { mutableStateOf(false) }
     val pending = Outbox.pending(path)
     var help by remember { mutableStateOf<List<HelpTopic>?>(null) }
     var kase by remember { mutableStateOf<TeamCase?>(null) }
@@ -195,7 +197,7 @@ fun TeamChatScreen(about: String? = null) {
                             PhotoRow(pics.filter { p -> run.any { it.id == p.id } }, ::photoMenu, actions.hit, photos::open)
                             Text(timeText(run.last().createdAt), style = KType.caption, color = c.muted)
                         }
-                        else SayBubble(m.body, m.mine, if (joined) null else (if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), marks[m.id], actions, ::who, m.reply, menu(m), unsent = if (m.kind == "unsent") who(m.quote) else null)
+                        else SayBubble(m.body, m.mine, if (joined) null else (if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), marks[m.id], actions, ::who, m.reply, menu(m), unsent = if (m.kind == "unsent") who(m.quote) else null, sticker = Sticker.of(m.sticker))
                     }
                 }
                 itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1), actions, ::who, ::quoteFor) { text = it } }
@@ -214,20 +216,24 @@ fun TeamChatScreen(about: String? = null) {
             ErrorBanner(error)
             ReplyBar(actions, who = ::who)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BasicTextField(
-                    value = text, onValueChange = { text = it.take(1000) }, textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
-                    modifier = Modifier.weight(1f).focusRequester(focus).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงทีมงาน" },
-                    decorationBox = { inner ->
-                        if (text.isEmpty()) Text("พิมพ์ข้อความถึงทีมงาน", style = KType.body, color = c.muted)
-                        inner()
-                    },
-                )
+                Box(Modifier.weight(1f)) {
+                    BasicTextField(
+                        value = text, onValueChange = { text = it.take(1000) }, textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (it.isFocused) { stickers = false } }.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(start = 16.dp, end = 46.dp, top = 12.dp, bottom = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงทีมงาน" },
+                        decorationBox = { inner ->
+                            if (text.isEmpty()) Text("พิมพ์ข้อความถึงทีมงาน", style = KType.body, color = c.muted)
+                            inner()
+                        },
+                    )
+                    StickerButton(stickers, Modifier.align(Alignment.BottomEnd)) { stickers = it }
+                }
                 val canSend = text.isNotBlank()
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f)).clickable(enabled = canSend, role = Role.Button) { send() },
                     Alignment.Center,
                 ) { Icon(Icons.Filled.ArrowUpward, "ส่งข้อความ", tint = Color.White) }
             }
+            if (stickers) StickerPanel { error = null; Outbox.send(path, it.text, topic, replyTo = actions.take(), sticker = it.code) }
         }
     }
 }

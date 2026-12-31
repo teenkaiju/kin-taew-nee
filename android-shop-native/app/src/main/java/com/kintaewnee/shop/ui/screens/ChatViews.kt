@@ -322,6 +322,11 @@ private class RoomState(val orderId: String, val scope: CoroutineScope) {
     /** เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (store/Outbox.kt) */
     fun enqueue(body: String) = sendPhotos(emptyList(), body)
 
+    fun sticker(s: Sticker) {
+        error = null
+        Outbox.send(path, s.text, replyTo = actions.take(), sticker = s.code)
+    }
+
     /** รูปไปก่อน แล้วตามด้วยข้อความ */
     fun sendPhotos(uris: List<Uri>, body: String) {
         error = null
@@ -614,7 +619,7 @@ private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, talk: Talk
         "swap" -> SwapCard(meta, d?.order?.status in swapOk)
         "problem" -> ProblemCard(m)
         "unsent" -> UnsentBubble(if (m.mine && m.teamName == null) null else talk.who(m.quote))
-        else -> TextBubble(m.body, m.mine, talk, m.reply)
+        else -> TextBubble(m.body, m.mine, talk, m.reply, m.sticker)
     }
 }
 
@@ -629,6 +634,10 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, tex
     val context = LocalContext.current
     var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
     var plus by remember { mutableStateOf(false) }
+    var stickers by remember { mutableStateOf(false) }
+    // คนส่งเรียงลงมาทีละบรรทัด · หน้าร้านเป็นชิป · ชุดตามสถานะมาจากเซิร์ฟเวอร์
+    val now = d.quickNow.orEmpty()
+    val stacked = quick?.let { now.ifEmpty { it } }
     val keys = LocalFocusManager.current
     // ส่งจากแผงเมนู แล้วพับแผง
     fun send(body: String, shots: List<Uri> = emptyList()) {
@@ -645,22 +654,26 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, tex
             try { camera.launch(uri) } catch (e: Exception) { Toast.show("เครื่องนี้เปิดกล้องไม่ได้") }
         },
         onText = { send(it) }, onCard = { path, body -> room.act(path, body) { plus = false } },
-    ) else if (quick != null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+    ) else if (stickers || text.isNotEmpty()) {
+        // แผงสติกเกอร์เปิดอยู่หรือกำลังพิมพ์: ซ่อนข้อความด่วน
+    } else if (stacked != null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
         T("แตะเพื่อส่งเลย", b(13, W6), K.colors.muted)
-        quick.forEach { q -> OutlineButton(q, height = 46.dp) { room.enqueue(q) } }
-    }
+        stacked.forEach { q -> OutlineButton(q, height = 46.dp) { room.enqueue(q) } }
+    } else if (now.isNotEmpty()) QuickChips(now) { room.enqueue(it) }
     ReplyBar(talk.actions, who = talk.who)
     Row(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
         PlusButton(plus) {
             keys.clearFocus()
+            stickers = false
             plus = !plus
         }
-        MessageField(text, { v -> onText(v.take(500)); room.typed(v) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.weight(1f).focusRequester(focus).heightIn(min = 46.dp).onFocusChanged { if (it.isFocused) plus = false })
+        MessageField(text, { v -> onText(v.take(500)); room.typed(v) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.focusRequester(focus).onFocusChanged { if (it.isFocused) { plus = false; stickers = false } }, stickers, { stickers = it; if (it) plus = false }, Modifier.weight(1f))
         SendButton(text.isNotBlank()) {
             room.enqueue(text)
             onText("")
         }
     }
+    if (stickers) StickerPanel { room.sticker(it) }
 }
 
 /** ไฟล์ชั่วคราวที่แอปอื่นเปิดได้ (ถ่ายรูป · ส่งต่อรูป) */
@@ -743,6 +756,7 @@ fun SupportPage() {
     // เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
     var topic by rememberSaveable { mutableStateOf<String?>(null) }
     var plus by remember { mutableStateOf(false) }
+    var stickers by remember { mutableStateOf(false) }
     var form by remember { mutableStateOf<AdminForm?>(null) }
     val typing = rememberLiveRoom("/shop/support/ws", text) { support.load() }
     val d = support.data
@@ -848,14 +862,15 @@ fun SupportPage() {
             if (plus) AdminPanel(support.busy, { plus = false; photos.pick() }, { sendPhotos(listOf(it), "") }) { form = it }
             ReplyBar(actions, Modifier.padding(top = 8.dp), talk.who)
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
-                PlusButton(plus) { plus = !plus }
-                MessageField(text, { text = it.take(1000) }, "ข้อความถึงทีมงาน", Modifier.weight(1f).focusRequester(focus))
+                PlusButton(plus) { plus = !plus; stickers = false }
+                MessageField(text, { text = it.take(1000) }, "ข้อความถึงทีมงาน", Modifier.focusRequester(focus).onFocusChanged { if (it.isFocused) stickers = false }, stickers, { stickers = it; if (it) plus = false }, Modifier.weight(1f))
                 PrimaryButton("ส่ง", full = false, height = 46.dp, enabled = text.isNotBlank()) {
                     Outbox.send(path, text, topic, replyTo = actions.take())
                     text = ""
                     Feedback.tap()
                 }
             }
+            if (stickers) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp)) { StickerPanel { Outbox.send(path, it.text, topic, replyTo = actions.take(), sticker = it.code) } }
         }
     }
     form?.let { f -> AdminFormSheet(f, { form = null }) { post(it) } }
@@ -942,7 +957,7 @@ private fun SupportRow(m: SupportMessage, read: Boolean?, busy: Boolean, talk: T
         when {
             photos.isNotEmpty() -> PhotoRow(photos, photoMenu, talk.actions.hit, onOpen)
             m.kind == "unsent" -> UnsentBubble(if (m.mine) null else talk.who(m.quote))
-            else -> Held(menu, talk.actions.hit == m.id) { if (meta != null) SupportCard(m.kind, meta) else TextBubble(m.body, m.mine, talk, m.reply) }
+            else -> Held(menu, talk.actions.hit == m.id) { if (meta != null) SupportCard(m.kind, meta) else TextBubble(m.body, m.mine, talk, m.reply, m.sticker) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             T(BKK.relative(m.createdAt), KType.caption2, K.colors.muted)

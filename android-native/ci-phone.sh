@@ -86,7 +86,7 @@ part1() {
   # ถามร้านก่อนสั่ง: อยู่ในรายการเดียวกัน ป้าย "ยังไม่สั่ง" · ลบฝั่งเราได้
   sees "ยังไม่สั่ง" "แถวถามก่อนสั่ง"; tap "ยังไม่สั่ง"; sees "ได้เลย เลือกความหวานตอนสั่งได้" "ห้องถามก่อนสั่ง"; shot 17d-ask; tap "ตัวเลือกแชท"; tap "ลบแชท"; sees "ร้านยังเห็นข้อความเดิม" "ถามก่อนลบแชท"; shot 17e-delete; tap "ยกเลิก" last; back
   tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end; adb shell input swipe 443 600 443 1500 200; sleep 1; tap "การแจ้งเตือน"; sees "แจ้งเรื่องอะไรบ้าง" "หน้าการแจ้งเตือน"; shot 21-notify; back
-  part_cards; part_reply
+  part_cards; part_reply; part_stickers
 }
 part2() {
   login --ei ktn.tab 2; tap "รอจ่ายเงิน"; sees "QR ใช้ได้อีก" "หน้าจ่ายเงิน"; sleep 2; shot 30-pay; back
@@ -182,6 +182,14 @@ part_reply() {
   hold "hello" last; sees "คัดลอก" "เมนูของข้อความ"; shot 22e-menu; tap "ตอบกลับ"; sees "ตอบกลับข้อความของคุณ" "แถบกำลังตอบกลับ"; shot 22f-reply
   adb shell input text again; sleep 1; tap "ส่ง" last 4; sees "ตอบกลับ คุณ: hello" "ข้อความเดิมในกรอบ"; shot 22g-replied
   hold "again" last; tap "ยกเลิกข้อความ"; sees "ร้านอาจอ่านไปแล้ว" "ถามก่อนยกเลิกข้อความ"; shot 22h-unsend-ask; tap "ยกเลิกข้อความ" last 4; sees "คุณยกเลิกข้อความแล้ว" "ข้อความที่ยกเลิก"; shot 22i-unsent
+}
+# ข้อความด่วนตามสถานะ (ออเดอร์จบแล้ว) และสติกเกอร์: แตะแล้วส่ง แผงยังเปิดอยู่ · กดค้างไม่มีคัดลอก · ตอบกลับสติกเกอร์ได้
+part_stickers() {
+  login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees 'text="อร่อยมาก"' "ข้อความด่วนตามสถานะ"; shot 22j-quick; tap "สติกเกอร์" last; sees "ใช้ล่าสุด" "แผงสติกเกอร์"; shot 22k-stickers
+  tap "สติกเกอร์ ขอบคุณนะ" last 4; sees "ใช้ล่าสุด" "แผงต้องยังเปิดอยู่หลังส่งสติกเกอร์"; tap "ปิดสติกเกอร์"; sees "สติกเกอร์ ขอบคุณนะ" "สติกเกอร์ที่ส่งในห้อง"; shot 22l-sent
+  hold "สติกเกอร์ ขอบคุณนะ" last; sees "ยกเลิกข้อความ" "เมนูของสติกเกอร์"; dump; [ -z "$(at "คัดลอก")" ] || bad "เมนูของสติกเกอร์ต้องไม่มีคัดลอก"
+  tap "ตอบกลับ"; adb shell input text cute; sleep 1; tap "ส่ง" last 4; sees "ตอบกลับ คุณ: สติกเกอร์ ขอบคุณนะ" "ตอบกลับสติกเกอร์"; shot 22m-replied
+  tap "สติกเกอร์" last; tap "ใช้ล่าสุด"; sees "สติกเกอร์ ขอบคุณนะ" "แท็บใช้ล่าสุด"; shot 22n-recent
 }
 # "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
 places_ready() {

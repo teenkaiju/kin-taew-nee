@@ -178,14 +178,17 @@ private fun MenuLine(title: String, icon: ImageVector, color: Color = K.colors.i
 fun HeldPending(item: Outbox.Item, content: @Composable () -> Unit) {
     var on by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
-    Box(Modifier.held { on = true }) {
+    Box(Modifier.held { on = item.sticker == null || item.state != Outbox.State.Sent }) {
         content()
         DropdownMenu(on, { on = false }, containerColor = K.colors.surface) {
-            MenuLine("คัดลอก", Icons.Outlined.ContentCopy) { on = false; ctx.copy(item.body) }
+            if (item.sticker == null) MenuLine("คัดลอก", Icons.Outlined.ContentCopy) { on = false; ctx.copy(item.body) }
             if (item.state != Outbox.State.Sent) MenuLine("ยกเลิกข้อความ", Icons.Outlined.Delete, K.colors.bad) { on = false; Outbox.drop(item.id) }
         }
     }
 }
+
+/** สติกเกอร์ที่แอปรุ่นนี้รู้จัก */
+private val ChatQuote.known: Sticker? get() = if (gone == null) Sticker.of(sticker) else null
 
 private fun ChatQuote.icon(): ImageVector? = if (gone != null) null else when (kind) {
     "image" -> Icons.Outlined.Image
@@ -212,7 +215,9 @@ fun QuoteBox(quote: ChatQuote, who: String, tint: Color?, actions: ChatActions) 
             }.padding(horizontal = 10.dp, vertical = 6.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
-        quote.icon()?.let { Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(tint?.copy(alpha = 0.18f) ?: c.surface), Alignment.Center) { Icon(it, null, Modifier.size(18.dp), tint ?: c.muted) } }
+        val sticker = quote.known
+        if (sticker != null) StickerArt(sticker, 32.dp, said = false)
+        else quote.icon()?.let { Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(tint?.copy(alpha = 0.18f) ?: c.surface), Alignment.Center) { Icon(it, null, Modifier.size(18.dp), tint ?: c.muted) } }
         Column {
             Text(who, style = KType.caption.semibold(), color = tint ?: c.brand, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(quote.text, style = KType.footnote, color = tint?.copy(alpha = 0.9f) ?: c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
