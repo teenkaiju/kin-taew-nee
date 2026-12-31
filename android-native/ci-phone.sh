@@ -83,7 +83,7 @@ part3() {
   login --es url /shops/demo-shop-4; tap "ถามร้าน"; sees "วันนี้เปิดถึงกี่โมง" "ห้องถามร้านที่ยังว่าง"; shot 39-ask-empty; back; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
   tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
-  tap "ร้านส่ง"; shot 46-cart-delivery; tap "เลือก"; sleep 5; shot 47-address
+  tap "ร้านส่ง"; shot 46-cart-delivery; tap "ใส่เบอร์"; sleep 5; shot 47-address
   part_places
   adb shell pm clear $PKG > /dev/null
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 > /dev/null; sleep 8; sees "เข้าด้วย Google" "หน้าแรกสุด"; shot 50-welcome
@@ -96,10 +96,11 @@ part3() {
 }
 # "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
 part_places() {
-  CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "INSERT OR REPLACE INTO places (id, name, lat, lng, created_at) VALUES ('ci-pl1', 'หอทดสอบหลังมอ', 13.8196, 100.5145, 0), ('ci-pl2', 'ตึกทดสอบข้างหอ', 13.8198, 100.5146, 0)" > places.log 2>&1 || { tail -20 places.log; bad "ใส่สถานที่ทดสอบไม่ได้"; }
+  # ห่างจากที่อยู่ตัวอย่างที่บันทึกไว้เกิน 100 ม. ไม่งั้นขึ้นชื่อที่อยู่นั้นแทนชื่อหอ
+  CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "INSERT OR REPLACE INTO places (id, name, lat, lng, created_at) VALUES ('ci-pl1', 'หอทดสอบหลังมอ', 13.8230, 100.5160, 0), ('ci-pl3', 'ตึกทดสอบกลางมอ', 13.8196, 100.5145, 0), ('ci-pl2', 'ตึกทดสอบข้างหอ', 13.8198, 100.5146, 0)" > places.log 2>&1 || { tail -20 places.log; bad "ใส่สถานที่ทดสอบไม่ได้"; }
   for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p; done
-  adb emu geo fix 100.5145 13.8196 > /dev/null; sleep 1; adb emu geo fix 100.5145 13.8196 > /dev/null
-  login; adb emu geo fix 100.5145 13.8196 > /dev/null; sleep 4; sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
+  adb emu geo fix 100.5160 13.8230 > /dev/null; sleep 1; adb emu geo fix 100.5160 13.8230 > /dev/null
+  login; adb emu geo fix 100.5160 13.8230 > /dev/null; sleep 4; sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
   tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet; up; tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
   login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 2; shot 49-cart-saved
   tap "ใส่"; sleep 4; sees "ชื่อหอ ตึก หรือสถานที่" "หน้าปักหมุด"; shot 49a-address-saved; adb shell input swipe 443 500 300 420 300; sleep 5; sees "ใกล้หมุด" "ชื่อใกล้หมุดหลังลากแผนที่"; shot 49b-address-near
