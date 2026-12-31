@@ -1,7 +1,7 @@
 /** ใบเสร็จของลูกค้า (Issue #217): ยอดตรงกับเงินที่จ่ายจริงทุกกรณี · ยอดรวมเดือนนับแบบเดียวกัน */
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { makeD1 } from "./helpers/d1.ts";
+import { makeD1, type makeSplitD1 } from "./helpers/d1.ts";
 import worker from "../../worker/index.ts";
 import { sessionHash } from "../../worker/services/auth.ts";
 import { archiveBatch } from "../../worker/services/archive.ts";
@@ -14,6 +14,8 @@ const jobs: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => jobs.push(p), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
 let raw: ReturnType<typeof makeD1>["raw"];
 let env: Record<string, unknown>;
+/** ฐานที่คลังออเดอร์อยู่ (แยกฐาน = ฐานคลัง) */
+let vault: Pick<typeof raw, "exec">;
 const sec = () => Math.floor(Date.now() / 1000);
 const one = (sql: string) => raw.prepare(sql).get() as any;
 const H = 3600;
@@ -21,6 +23,7 @@ const H = 3600;
 beforeEach(async () => {
   const db = makeD1();
   raw = db.raw;
+  vault = (db as Partial<ReturnType<typeof makeSplitD1>>).sides?.archive ?? raw;
   env = { DB: db.d1, APP_URL: CUS, ADMIN_EMAILS: "", DEV_LOGIN: "false", DATA_KEY: Buffer.alloc(32, 7).toString("base64") };
   const t = sec();
   for (const u of Object.keys(site)) {
@@ -175,7 +178,7 @@ test("ออเดอร์เก่าในคลัง: ใบเสร็จ
   assert.deepEqual([h.spent, h.orders[0].paid_total, h.partial], [14000, 14000, undefined]);
   assert.ok(h.months.includes(monthOf(old).slice(7)));
 
-  raw.exec("DROP TABLE order_archive");
+  vault.exec("DROP TABLE order_archive");
   const down = await call("cus", "GET", "/orders/o");
   assert.deepEqual([down.receipt, down.receipt_down], [null, true]);
   assert.equal((await cur()).partial, true);
