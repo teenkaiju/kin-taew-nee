@@ -1623,14 +1623,6 @@
 .adm-note a {
   font-weight: 600;
 }
-.adm-check {
-  background: #fff;
-  border-radius: 16px;
-  padding: 12px 16px;
-  font-size: 15px;
-  color: var(--ink-2);
-  line-height: 1.6;
-}
 
 /* ตาราง */
 .adm-tbl-wrap {
@@ -1829,29 +1821,6 @@ table.adm-tbl.fit {
   font-size: 15px;
 }
 .adm-pills button.on {
-  background: #ffede3;
-  color: #9a3412;
-  font-weight: 600;
-}
-
-/* แท็บขีดเส้นใต้ (เรื่องร้องเรียน) */
-.adm-utabs {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.adm-utabs button {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 22px;
-  font: inherit;
-  font-weight: 500;
-  color: var(--ink-2);
-  background: var(--fill);
-  cursor: pointer;
-}
-.adm-utabs button.on {
   background: #ffede3;
   color: #9a3412;
   font-weight: 600;
@@ -2076,44 +2045,6 @@ table.adm-tbl.fit {
 }
 
 /* แบนเนอร์: ช่องต่อสัปดาห์ */
-.adm-slots {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.adm-slot {
-  background: var(--bg-soft);
-  border-radius: 10px;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.adm-slot .k {
-  font-size: 12px;
-  color: var(--muted);
-}
-.adm-slot .v {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.adm-slot.taken {
-  background: var(--brand-tint);
-}
-.adm-slot.taken .v {
-  color: var(--brand-dark);
-}
-.adm-slot.wait {
-  background: var(--warn-bg);
-}
-.adm-slot.wait .v {
-  color: var(--warn);
-}
 .adm-banner-img {
   width: 100%;
   aspect-ratio: 3 / 1;
@@ -2302,58 +2233,9 @@ table.adm-tbl.fit {
 }
 
 /* ยอดการเข้าใช้งานของลูกค้า (หน้าภาพรวม) */
-.cust-stats {
-  margin-top: 12px;
-}
-.cust-unit {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--muted, #6b7280);
-}
 .cust-chart-h {
   margin: 16px 0 4px;
   font-size: 14px;
-}
-.cust-chart {
-  display: grid;
-  grid-template-columns: repeat(14, minmax(0, 1fr));
-  gap: 4px;
-  height: 150px;
-  margin-top: 8px;
-}
-.cust-chart .col {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.cust-chart .num {
-  text-align: center;
-  font-size: 11px;
-  min-height: 15px;
-  color: var(--muted, #6b7280);
-}
-.cust-chart .bars {
-  flex: 1;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  border-bottom: 1px solid #e5e7eb;
-}
-.cust-chart .bar {
-  width: 60%;
-  max-width: 22px;
-  min-height: 2px;
-  border-radius: 4px 4px 0 0;
-  background: #fdba74;
-}
-.cust-chart .col.today .bar {
-  background: #c2410c;
-}
-.cust-chart .lbl {
-  text-align: center;
-  font-size: 11px;
-  color: var(--muted, #6b7280);
-  padding-top: 2px;
 }
 
 /* เคสในกล่องซัพพอร์ต */
@@ -2941,8 +2823,7 @@ table.adm-tbl.fit {
   border-radius: 18px;
   background: #fff;
 }
-.adm-saylist,
-.adm-notes {
+.adm-saylist {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2965,24 +2846,10 @@ table.adm-tbl.fit {
 .adm-saylist button:hover {
   background: var(--bg-soft);
 }
-.adm-saylist small,
-.adm-notes small {
+.adm-saylist small {
   display: block;
   font-size: 14px;
   color: var(--muted);
-}
-.adm-noteform {
-  display: flex;
-  gap: 8px;
-}
-.adm-noteform .input {
-  flex: 1;
-  min-width: 0;
-}
-.adm-notes li {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
 }
 
 /* ---------- ตัวเลขและกราฟ ---------- */
@@ -3965,55 +3832,6 @@ table.adm-tbl.fit {
 }
 .adm-noteline svg {
   flex: none;
-}
-/* ยกเลิกข้อความ: จอสัมผัสเห็นตลอด · เมาส์ชี้หรือโฟกัสที่ข้อความ */
-@media (hover: none) {
-  .bubble:has(> .bubble-undo) {
-    display: flex;
-    flex-direction: column;
-  }
-  .bubble-undo {
-    order: 9;
-  }
-}
-.bubble-undo {
-  display: block;
-  margin-left: auto;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .bubble-undo {
-    position: absolute;
-    right: calc(100% + 8px);
-    top: 50%;
-    transform: translateY(-50%);
-    min-height: 44px;
-    white-space: nowrap;
-    color: var(--muted);
-    opacity: 0;
-    transition: opacity 150ms;
-  }
-  .bubble:has(> .bubble-undo) {
-    position: relative;
-  }
-  .bubble:hover > .bubble-undo,
-  .bubble-undo:focus-visible {
-    opacity: 1;
-  }
-}
-.adm-thread .bubble.unsent {
-  background: none;
-  border: 1px dashed #c9c9cf;
-  color: var(--muted);
 }
 /* เลือกร้าน: เลื่อนดูได้ทุกร้าน */
 .adm-options.all {

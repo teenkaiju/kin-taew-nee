@@ -35,19 +35,38 @@ private struct ChatCardBack: ViewModifier {
     }
 }
 
-/// จบเรื่องแล้ว: แถบเดียว
+/// จบเรื่องแล้ว: แถบเดียว · link = ลิงก์ท้ายแถบ (เช่น ดูใบเสร็จ) ไม่พอบรรทัดก็ลงบรรทัดใหม่
 struct DoneCard: View {
     let title: String
     var ok = true
     var time: String? = nil
+    /// แตะที่ชื่อแล้วเปิดหน้าอื่น (ใช้คู่กับ link เพราะปุ่มซ้อนปุ่มไม่ได้)
+    var open: ((AnyView) -> AnyView)? = nil
+    var link: AnyView? = nil
     var body: some View {
+        if let link {
+            let head = open.map { $0(AnyView(self.head)) } ?? AnyView(self.head)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { head; link }
+                VStack(alignment: .leading, spacing: 0) { head; link.padding(.leading, 21) }
+            }
+            .padding(.leading, 14).padding(.trailing, 16)
+            .modifier(ChatCardBack())
+        } else {
+            head
+                .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 10)
+                .modifier(ChatCardBack())
+        }
+    }
+
+    private var head: some View {
         HStack(spacing: 8) {
             Image(systemName: ok ? "checkmark" : "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(ok ? Theme.ok : Theme.muted).accessibilityHidden(true)
             Text(title).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             if let time { Text(time).font(.kFootnote).foregroundStyle(Theme.muted) }
         }
-        .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 10)
-        .modifier(ChatCardBack())
+        .frame(minHeight: link == nil ? nil : 44)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
@@ -68,21 +87,39 @@ struct CardButtonStyle: ButtonStyle {
     }
 }
 
+/// หมายเหตุใต้เมนูในการ์ด: แถบเหลืองอ่อน (แคนวาส "ใส่ในออเดอร์")
+struct NoteStrip: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "note.text").font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
+            Text(text).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Theme.warn)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
 struct CardLines: View {
     struct Line { let name: String; let qty: Int; var note: String? = nil }
     let items: [Line]
+    /// หมายเหตุทั้งออเดอร์
+    var whole: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, i in
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(i.name).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 12)
                         Text("×\(i.qty)").foregroundStyle(Theme.muted)
                     }
-                    if let n = i.note, !n.isEmpty { Text(n).fontWeight(.semibold).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
+                    if let n = i.note, !n.isEmpty { NoteStrip(text: n) }
                 }
             }
+            if let whole { NoteStrip(text: whole) }
         }
     }
 }
@@ -123,6 +160,9 @@ private func statusColor(_ s: String) -> Color {
 /// ออเดอร์ขึ้นเองเมื่อจ่ายแล้ว และเปลี่ยนตามสถานะ · แตะแล้วเปิดหน้าออเดอร์
 struct PlacedCard: View {
     let o: ChatResponse.OrderInfo
+    /// ออเดอร์จบแล้วและมีใบเสร็จ: ลิงก์ "ดูใบเสร็จ" · แตะชื่อยังเปิดออเดอร์ได้
+    var open: ((AnyView) -> AnyView)? = nil
+    var link: AnyView? = nil
     private var steps: [String] {
         switch o.method {
         case "delivery": ["slip_review", "preparing", "delivering", "delivered"]
@@ -133,10 +173,10 @@ struct PlacedCard: View {
 
     var body: some View {
         if o.status == "completed" {
-            DoneCard(title: "ออเดอร์ #\(o.code) \(Labels.status(o.status))")
+            DoneCard(title: "ออเดอร์ #\(o.code) \(Labels.status(o.status))", open: open, link: link)
         } else if ["cancelled", "rejected"].contains(o.status) {
             VStack(alignment: .leading, spacing: 4) {
-                DoneCard(title: "ออเดอร์ #\(o.code) \(Labels.status(o.status))", ok: false)
+                DoneCard(title: "ออเดอร์ #\(o.code) \(Labels.status(o.status))", ok: false, open: open, link: link)
                 if let r = o.reason, !r.isEmpty { Text(r).font(.kCaption).foregroundStyle(Theme.muted) }
             }
         } else {
@@ -147,7 +187,7 @@ struct PlacedCard: View {
                     ForEach(steps.indices, id: \.self) { i in Capsule().fill(i <= at ? Theme.brand : Theme.line).frame(height: 4) }
                 }
                 .accessibilityHidden(true)
-                CardLines(items: (o.items ?? []).map { .init(name: $0.name, qty: $0.qty, note: $0.note) })
+                CardLines(items: (o.items ?? []).map { .init(name: $0.name, qty: $0.qty, note: $0.noted) }, whole: o.shopNotes.line)
                 CardAmount(label: "รวม", value: o.newTotal)
                 if o.status == "ready", let c = o.pickupCode { CardCode(code: c) }
             }

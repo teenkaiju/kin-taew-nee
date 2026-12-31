@@ -8,6 +8,7 @@ import { baht, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 import { uploadSlip } from "@/lib/image.ts";
+import type { ShopNote } from "@/lib/order-notes.ts";
 
 export type Extra = {
   id: string;
@@ -20,6 +21,10 @@ export type Extra = {
   ended?: boolean;
   /** ร้านรับคำขอไปแล้วก่อนออเดอร์จบ: โอนไปแล้วยังแนบสลิปได้ */
   can_slip?: boolean;
+  /** shop = ร้านขอเก็บเงินเพิ่ม (ChargeCard.tsx) */
+  asked_by?: "customer" | "shop";
+  slip_uploaded_at?: number | null;
+  updated_at?: number;
 };
 export type OrderInfo = {
   code: string;
@@ -30,16 +35,21 @@ export type OrderInfo = {
   pickup_code: string | null;
   /** เวลาที่ลูกค้าจ่าย = เวลาที่การ์ดออเดอร์ขึ้นเอง · ไม่มี = ไม่มีการ์ด */
   placed_at?: number | null;
-  items?: { name: string; qty: number; note: string | null }[];
+  items?: { name: string; qty: number; note: string | null; shop_notes?: ShopNote[] }[];
+  /** ร้านใส่หมายเหตุให้ทั้งออเดอร์ */
+  shop_notes?: ShopNote[];
   ahead?: number | null;
   arrived?: boolean;
   reason?: string | null;
   refund?: { amount: number; status: string } | null;
+  /** ลูกค้า: ออเดอร์จบแล้วและมีใบเสร็จให้ดู */
+  receipt?: boolean;
 };
 type Side = "customer" | "shop";
 /** ใครกำลังดูการ์ด และทำอะไรได้ */
 export type RoomCtx = {
   me: Side | null;
+  shopName: string;
   courier: boolean;
   orderId: string;
   order: OrderInfo | null;
@@ -82,6 +92,7 @@ export function PlacedCard({ c }: { c: RoomCtx }) {
         tone={o.status === "completed" ? "ok" : "off"}
         title={`${orderName(o.code)} ${STATUS_TH[o.status]}`}
         sub={o.status === "completed" ? null : o.reason}
+        link={cust && o.receipt && <Link href={`/o/${c.orderId}/receipt`}>{t("ดูใบเสร็จ")}</Link>}
       />
     );
   const steps = STEPS[o.method] ?? STEPS.pickup;
@@ -110,7 +121,7 @@ export function PlacedCard({ c }: { c: RoomCtx }) {
       }
     >
       <CardSteps count={steps.length} at={steps.indexOf(o.status)} />
-      <CardLines items={o.items ?? []} />
+      <CardLines items={o.items ?? []} notes={o.shop_notes} />
       <CardAmount label={t("รวม")} value={baht(o.new_total)} />
       {cust && o.pickup_code && o.status === "ready" && <CardCode label={t("รหัสรับ")} code={o.pickup_code} />}
     </ChatCard>

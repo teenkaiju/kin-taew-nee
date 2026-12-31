@@ -7,6 +7,7 @@ import { Sheet, SheetRow } from "./Sheet.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
+import { useUndo } from "@/features/shop/undo.ts";
 import { shopAsk } from "./ShopAsk.tsx";
 import {
   bankLine,
@@ -19,6 +20,7 @@ import {
   toneColor,
   type StoredSlipCheck,
 } from "@/lib/slip-check.ts";
+import { noteText, type ShopNote } from "@/lib/order-notes.ts";
 
 export type ShopOrder = {
   id: string;
@@ -28,6 +30,8 @@ export type ShopOrder = {
   total: number;
   /** จ่ายเพิ่มในแชทแล้ว: ร้านยกเลิกต้องคืนรวมยอดนี้ */
   extras_paid?: number;
+  /** ร้านแจ้งว่าไม่ได้รับเงินแล้ว: open = รอแอดมินตรวจ · closed = แอดมินปิดเรื่องแล้ว แจ้งซ้ำไม่ได้ */
+  not_paid_report?: "open" | "closed" | null;
   discount?: number;
   discount_code?: string | null;
   promo_discount?: number;
@@ -63,7 +67,9 @@ export type ShopOrder = {
   courier_id?: string | null;
   courier_name?: string | null;
   /** price = ราคาต่อหน่วยรวมตัวเลือกแล้ว (สตางค์) · พนักงานไม่ได้ช่องนี้ */
-  items: { menu_item_id?: string; name: string; qty: number; price?: number; options_text?: string | null; note?: string | null }[];
+  items: { menu_item_id?: string; name: string; qty: number; price?: number; options_text?: string | null; note?: string | null; shop_notes?: ShopNote[] }[];
+  /** ร้านใส่หมายเหตุให้ทั้งออเดอร์จากแชท */
+  shop_notes?: ShopNote[];
 };
 
 export const NEXT_LABEL: Record<string, Record<string, string>> = translated({
@@ -167,6 +173,8 @@ export function OrderCard({
       : o.method === "dinein" && o.table_label
         ? o.table_label
         : `${o.customer_name} · ${METHOD_TH[o.method]}`;
+  // เพิ่งกดเลื่อนสถานะ ยังไม่แจ้งลูกค้า: ปุ่มขั้นถัดไปเป็นสีอ่อน
+  const held = useUndo().held.some((h) => h.order === o.id);
   const next = CARD_NEXT[o.method][o.status];
   // ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
   const free = o.total === 0;
@@ -248,12 +256,13 @@ export function OrderCard({
             <span className="q">{i.qty}</span>
             <span className="txt">
               <b>{[i.name, i.options_text].filter(Boolean).join(" ")}</b>
-              {i.note && <span className="tag">{i.note}</span>}
+              {noteText(i) && <span className="tag">{noteText(i)}</span>}
             </span>
             {/* ตอนตรวจสลิป: ราคาแต่ละเมนู ไว้เทียบเมื่อยอดไม่ตรง */}
             {review && i.price != null && <span className="amt">{baht(i.price * i.qty)}</span>}
           </li>
         ))}
+        {!!o.shop_notes?.length && <li className="tag">{noteText(o)}</li>}
         {o.diet_note && <li className="tag bad">{o.diet_note}</li>}
         {o.delivery_note && <li className="tag">{o.delivery_note}</li>}
         {o.pickup_at && (review || o.status === "preparing") ? <li className="tag">{t("นัด {0}", { 0: slotText(o.pickup_at) })}</li> : null}
@@ -323,7 +332,7 @@ export function OrderCard({
               {ok ? t("รับออเดอร์ · เริ่มทำ") : t("เงินเข้าแล้ว · เริ่มทำ")}
             </button>
           ) : next ? (
-            <button className="sa-go" disabled={busy} onClick={() => act(o.id, "advance")}>
+            <button className={`sa-go${held ? " soft" : ""}`} disabled={busy} onClick={() => act(o.id, "advance")}>
               {next}
             </button>
           ) : (

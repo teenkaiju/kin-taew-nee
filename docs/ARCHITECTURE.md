@@ -21,7 +21,7 @@ kin-taew-nee/
 │  ├─ lib/                   ฟังก์ชันล้วน ไม่แตะ DB ทดสอบง่าย (QR พร้อมเพย์, QR สลิป, ค่าส่ง …)
 │  └─ types.ts               ชนิดข้อมูลแถวใน DB + Env
 ├─ shared/                   โค้ดที่ใช้ทั้ง worker และหน้าเว็บ (ตัวเลือกเมนู, หมวดอาหาร, ระยะทาง)
-├─ ios-shared/               โค้ด Swift ที่แอปลูกค้า (ios/) และแอปร้าน (ios-shop/) ใช้ร่วมกัน: เข้าสู่ระบบ คิวส่งแชท Keychain
+├─ ios-shared/               โค้ด Swift ที่แอปลูกค้า (ios/) และแอปร้าน (ios-shop/) ใช้ร่วมกัน: เข้าสู่ระบบ ชิ้นส่วนห้องแชท คิวส่งแชท Keychain
 ├─ migrations/               schema ของ D1 (เพิ่มไฟล์ใหม่เท่านั้น ห้ามแก้ไฟล์เก่า)
 ├─ scripts/db/               SQL สำหรับข้อมูลตัวอย่าง
 ├─ tests/unit/               unit test ของ worker/lib และ shared
@@ -52,6 +52,7 @@ kin-taew-nee/
   ข้อมูลที่ผู้ใช้พิมพ์ (ชื่อร้าน เมนู แชท) ไม่แปล · `npm run i18n:check` ฟ้องข้อความที่ยังไม่มีคำแปล
 - ชื่อตัวแปร/ฟังก์ชันเป็นภาษาอังกฤษ, คอมเมนต์ใช้ภาษาไทยได้
 - **รูปแบบโค้ด**: Prettier (`npm run format`) · ก่อน push ให้ผ่าน `npm run check`
+- **ตัวเตือนโค้ด**: `npm run lint` (อยู่ใน `check`) จับการลืม `await` ตัวแปรที่ไม่ได้ใช้ และกฎของ hook · กฎอยู่ใน `tools/lint/` ติดตั้งแยกเพราะ typescript-eslint ยังไม่รองรับ TypeScript 7 · หลังบ้านลืม `await` = ไม่ผ่าน · หน้าเว็บเป็นคำเตือน จำนวนคำเตือนมีเพดาน แก้ได้เท่าไรให้ลดเพดานตาม
 
 ## เพิ่มฟีเจอร์ต้องแก้ตรงไหน (31 ธ.ค. 2569)
 
@@ -62,12 +63,16 @@ kin-taew-nee/
 | การ์ดหรือข้อความแบบใหม่ (เช่น สติกเกอร์) | `MessageBody.tsx` เพิ่ม 1 บรรทัดใน `CARDS` หรือ `PLAIN` ชื่อ = `kind` · แอปรุ่นเก่าเห็น `body` เป็นข้อความ |
 | คำสั่งใหม่ของการ์ด (จ่าย ตอบ ยกเลิก) | เรียก `room.post("…", ข้อมูล)` จาก `useOrderRoom.ts` ได้สั่น ข้อผิดพลาด และโหลดใหม่ให้เอง |
 | ปุ่มในแผง ＋ | ลูกค้า `CustomerMenu.tsx` เพิ่มใน `tiles` · ร้าน `ShopChatMenu.tsx` |
-| ข้อความด่วน | `quick.ts` |
+| ข้อความด่วน | `shared/chat-quick.ts` (เซิร์ฟเวอร์เลือกให้) |
+| สติกเกอร์ | `src/components/Stickers.tsx` `shared/stickers.ts` |
 | แถบพิมพ์ รูปที่จะส่ง | `Composer.tsx` |
 | เวลา ชื่อคนพิมพ์ อ่านแล้ว จัดกลุ่ม ลำดับแถว | `ChatRows.tsx` |
 | ข้อมูลใหม่จากเซิร์ฟเวอร์ | `types.ts` แล้วส่งออกจาก `useOrderRoom.ts` |
 
 **หลังบ้าน**: `routes/` ตรวจสิทธิ์และแปลงคำขอเป็นคำตอบ · ขั้นตอนและคำสั่งฐานข้อมูลอยู่ใน `services/` · คำนวณหรือข้อความล้วนอยู่ใน `lib/` และมีเทสต์ · ตัวอย่างให้ทำตาม: แนบสลิป `routes/customer.ts` → `services/order-slip.ts` → `lib/order-slip-note.ts`
+
+- เช็กร้านและสิทธิ์: ใส่ `withShop` · `withApproved` (เจ้าของร้านที่อนุมัติแล้ว) · `withOrder` (ออเดอร์ของร้านนี้) จาก `services/shop-access.ts` ไว้ก่อน handler แล้วใช้ `c.var.shop` / `c.var.order` ห้ามเขียนเช็กซ้ำเอง
+- ออเดอร์: คิดราคาและบันทึก `order-create.ts` · เปลี่ยนสถานะ `order-moves.ts` · สลิป `order-slip.ts` `order-rest-slip.ts` · คืนเงิน `refunds.ts` `refund-slip.ts`
 
 **เปลี่ยนสถานะออเดอร์ รายการเติม Token เรื่องคืนเงิน และเรื่องร้องเรียน**: ใส่สถานะเดิมใน `WHERE` ทุกครั้ง แล้วเช็ก `meta.changes` ก่อนแจ้งเตือนหรือทำอย่างอื่นต่อ · มีหลายคำสั่งใน `batch` ให้ใส่ `orderStillIn()` ในคำสั่งอื่นและวาง UPDATE สถานะไว้ท้ายสุด · ตัวอย่าง: `reject` ใน `routes/shop.ts` · เทสต์ `tests/unit/order-status-race.test.ts` และ `money-status-race.test.ts`
 

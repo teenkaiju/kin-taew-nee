@@ -21,6 +21,7 @@ import { PintoEmpty, Sheet } from "@/features/shop/components/Sheet.tsx";
 import type { Today } from "@/features/shop/ShopLayout.tsx";
 import { t } from "@/lib/i18n.ts";
 import { BOARD_EVENT, WalkinCard, type Walkin } from "@/features/shop/components/WalkinPanel.tsx";
+import { hold, stepBody } from "@/features/shop/undo.ts";
 import { BumpCount, reducedMotion, toast } from "@/lib/motion.tsx";
 
 /** พนักงานได้ยอดเงิน/ค่าแพลตฟอร์มเป็น null */
@@ -75,6 +76,7 @@ export default function OrdersPage({
   const [tab, setTab] = useState<ColKey>("new");
   const narrow = !useWide();
   const [showDone, setShowDone] = useState(false);
+  const [doneRound, setDoneRound] = useState(0);
   const acting = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const nowS = useNow();
@@ -164,7 +166,11 @@ export default function OrdersPage({
     acting.current.add(id);
     setBusyIds(new Set(acting.current));
     try {
-      await api(`/shop/orders/${id}/${action}`, { method: "POST", json: body ?? {} });
+      const at = orders?.find((x) => x.id === id);
+      // รับออเดอร์และเลื่อนสถานะ: ย้อนกลับได้ 10 วินาทีก่อนลูกค้ารู้
+      const step = at && (action === "confirm-payment" || action === "advance");
+      const r = await api(`/shop/orders/${id}/${action}`, { method: "POST", json: step ? stepBody(at.status) : (body ?? {}) });
+      if (step) hold(at, r);
       if (action === "confirm-payment" || action === "advance") playSound("shop-done");
       setSlipFor(null);
       // โหลดบอร์ดใหม่ไปพร้อมอนิเมชัน ไม่ต้องรอต่อกัน
@@ -215,7 +221,7 @@ export default function OrdersPage({
     return () => {
       live = false;
     };
-  }, [ready, showsDone, newestDone, day, role]);
+  }, [ready, showsDone, newestDone, day, role, doneRound]);
   const done = [...new Map([...(doneToday ?? []), ...recentDone].map((o) => [o.id, o])).values()].sort((a, b) => b.updated_at - a.updated_at);
   type Item = { at: number; order?: ShopOrder; walkin?: Walkin };
   /** ออเดอร์ออนไลน์กับคิวหน้าร้านอยู่ช่องเดียวกัน รอนานสุดก่อน */
@@ -282,7 +288,9 @@ export default function OrdersPage({
       reason: { label: t("รายละเอียด (ถ้ามี)") },
       ok: t("แจ้งแอดมิน"),
     });
-    if (r) act(o.id, "not-paid", { note: r.reason });
+    if (!r) return;
+    await act(o.id, "not-paid", { note: r.reason });
+    setDoneRound((n) => n + 1); // ออเดอร์ที่ปิดนานแล้วมาจากรายการทั้งวัน ไม่ได้มากับหน้าออเดอร์
   }
 
   const doneList =
@@ -299,10 +307,11 @@ export default function OrdersPage({
               </span>
               <span className={`sub${o.status === "rejected" ? " bad" : ""}`}>
                 {STATUS_TH[o.status]} {timeTH(o.updated_at)}
+                {isOwner && o.not_paid_report && ` · ${o.not_paid_report === "open" ? t("แจ้งแอดมินแล้ว") : t("แอดมินตรวจแล้ว")}`}
               </span>
             </span>
             {isOwner && <span className={`sum${o.status === "rejected" ? " off" : ""}`}>{baht(o.total)}</span>}
-            {isOwner && o.paid_at && o.status === "completed" && (
+            {isOwner && o.paid_at && o.status === "completed" && !o.not_paid_report && (
               <button
                 className="sv2-btn sm"
                 onClick={() => {

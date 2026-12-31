@@ -34,7 +34,7 @@ struct PendingNote: View {
         if item.state == .failed {
             HStack(spacing: 4) {
                 Text(item.error ?? (box.image(item.id) == nil ? "ส่งไม่สำเร็จ" : "ส่งรูปไม่สำเร็จ")).multilineTextAlignment(.trailing)
-                if item.error != nil, box.image(item.id) == nil {
+                if item.error != nil, box.image(item.id) == nil, item.sticker == nil {
                     // เซิร์ฟเวอร์ไม่รับข้อความนี้: ให้แก้ก่อน
                     link("แก้ข้อความ") { box.drop(item.id); onEdit(item.body) }
                 } else {

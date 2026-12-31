@@ -389,18 +389,44 @@ type BackupRun = {
   finished_at: number | null;
   error: string | null;
 };
+type PhotoCopy = { total: number; bytes: number; missing: number; restored: number; restore: boolean; done_at: number | null; error: string | null };
 const BACKUP_STATUS = { done: ["badge ok", "สำเร็จ"], running: ["badge warn", "กำลังสำรอง"], failed: ["badge bad", "ไม่สำเร็จ"] } as const;
 const size = (b: number) => (b < 1024 * 1024 ? t("{0} KB", { 0: Math.max(1, Math.round(b / 1024)) }) : t("{0} MB", { 0: (b / 1024 / 1024).toFixed(1) }));
 
+function photoLine(p: PhotoCopy | null) {
+  if (!p) return t("เริ่มครั้งแรกหลังตี 3");
+  if (p.error) return t("ติดขัด ระบบลองต่อเอง ({0})", { 0: p.error });
+  if (!p.done_at) return p.restore ? t("กำลังกู้รูปที่หาย") : t("กำลังคัดลอก");
+  if (p.missing) return t("{0} รูปหายจากที่เก็บ แต่ยังมีสำเนา", { 0: p.missing });
+  const done = t("ครบ {0} รูป {1}", { 0: p.total.toLocaleString(locale()), 1: size(p.bytes) });
+  return [done, p.restored ? t("กู้กลับแล้ว {0} รูป", { 0: p.restored }) : "", dayTime(p.done_at)].filter(Boolean).join(" · ");
+}
+
 /** สำรองข้อมูลทุกคืน: สถานะแต่ละวัน (ไฟล์อยู่ใน R2 แยกจากรูป) */
 function Backups() {
-  const [data, setData] = useState<{ enabled: boolean; runs: BackupRun[] } | null>(null);
+  const [data, setData] = useState<{ enabled: boolean; runs: BackupRun[]; photos: PhotoCopy | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    api<{ enabled: boolean; runs: BackupRun[] }>("/admin/backups")
+  const [busy, setBusy] = useState(false);
+  const load = () =>
+    api<{ enabled: boolean; runs: BackupRun[]; photos: PhotoCopy | null }>("/admin/backups")
       .then(setData)
       .catch((e) => setError(e.message));
+  useEffect(() => {
+    load();
   }, []);
+  async function restorePhotos() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/admin/backups/photos/restore", { method: "POST" });
+      toast(t("กำลังกู้รูป ใช้เวลาไม่กี่นาที"));
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const day = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
 
   return (
@@ -440,6 +466,24 @@ function Backups() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {data?.enabled && (
+        <div className="adm-set-rows">
+          <SetRow
+            title={t("สำเนารูปสลิปและเมนู")}
+            value={photoLine(data.photos)}
+            warn={!!(data.photos?.missing || data.photos?.error)}
+            action={
+              data.photos?.missing && data.photos.done_at ? (
+                <button className="btn primary" disabled={busy} onClick={restorePhotos}>
+                  {t("กู้รูปที่หาย")}
+                </button>
+              ) : (
+                <></>
+              )
+            }
+          />
         </div>
       )}
       {data?.enabled && (

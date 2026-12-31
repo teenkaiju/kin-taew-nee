@@ -327,10 +327,27 @@ extension [ShopOrder] {
     }
 }
 
+/// หมายเหตุที่ร้านใส่ในออเดอร์จากแชท (#213) · แสดงต่อจากหมายเหตุที่ลูกค้าเขียนตอนสั่ง
+struct ShopNote: Decodable, Hashable, Identifiable { let id: String; let body: String }
+protocol Noted {
+    var note: String? { get }
+    var shopNotes: [ShopNote]? { get }
+}
+extension Noted {
+    /// หมายเหตุทั้งหมดเป็นบรรทัดเดียว · nil = ไม่มี
+    var noted: String? { [note, shopNotes.line].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ").nonEmpty }
+}
+extension Optional where Wrapped == [ShopNote] {
+    /// หมายเหตุของทั้งออเดอร์ · nil = ไม่มี
+    var line: String? { (self ?? []).map(\.body).joined(separator: " · ").nonEmpty }
+}
+private extension String { var nonEmpty: String? { isEmpty ? nil : self } }
+
 struct ShopOrder: Decodable, Identifiable, Hashable {
-    struct Item: Decodable, Hashable { let menuItemId: String?; let name: String; let qty: Int; let optionsText: String?; let note: String?
+    struct Item: Decodable, Hashable, Noted { let menuItemId: String?; let name: String; let qty: Int; let optionsText: String?; let note: String?
         /// ราคาต่อหน่วยรวมตัวเลือก · หลังบ้านส่งให้เจ้าของเท่านั้น (พนักงานไม่มีช่องนี้)
         let price: Int?
+        var shopNotes: [ShopNote]? = nil
     }
     struct LastChat: Decodable, Hashable { let body: String; @Flag var mine: Bool; var read: Bool? = nil; let at: Int }
     let id: String
@@ -344,11 +361,15 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     let total: Int
     /// จ่ายเพิ่มในแชทแล้ว: ร้านยกเลิกต้องคืนรวมยอดนี้
     let extrasPaid: Int?
+    /// ร้านแจ้งว่าไม่ได้รับเงินแล้ว: "open" รอแอดมินตรวจ · "closed" แอดมินปิดเรื่องแล้ว แจ้งซ้ำไม่ได้
+    let notPaidReport: String?
     let discount: Int?
     let discountCode: String?
     let promoDiscount: Int?
     let platformDiscount: Int?
     let dietNote: String?
+    /// หมายเหตุทั้งออเดอร์ที่ร้านใส่จากแชท
+    var shopNotes: [ShopNote]? = nil
     let promoText: String?
     let cancelReason: String?
     let payMethod: String?
@@ -378,6 +399,10 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
 
     /// ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
     var free: Bool { total == 0 }
+    /// แจ้งว่าไม่ได้รับเงินได้: ออเดอร์จบแล้ว และยังไม่เคยแจ้ง (เฉพาะเจ้าของ)
+    var canReportUnpaid: Bool { paidAt != nil && status == "completed" && notPaidReport == nil }
+    /// ขึ้นแทนปุ่มหลังแจ้งไปแล้ว
+    var unpaidNote: String? { notPaidReport.map { $0 == "open" ? "แจ้งแอดมินว่าไม่ได้รับเงินแล้ว รอตรวจ" : "แอดมินตรวจเรื่องไม่ได้รับเงินแล้ว" } }
     /// ยอดที่ต้องคืนถ้ายกเลิกตอนนี้
     var refundDue: Int { total + (extrasPaid ?? 0) }
     /// สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ
@@ -592,6 +617,9 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         /// แจ้งปัญหา (kind = problem): เรื่องอะไร และร้านตอบหรือยัง
         let title: String?
         let replied: Bool?
+        /// รูป (kind = image): ขนาด · รูปเก่าไม่มี
+        var w: Int? = nil
+        var h: Int? = nil
     }
     /// ใครในร้านเป็นคนพิมพ์ (owner · front · courier)
     struct Author: Decodable, Hashable { let role: String; let name: String?; let me: Bool? }
@@ -605,6 +633,13 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         guard mine, let by, by.me != true, let name = by.name, !name.isEmpty else { return nil }
         return by.role == "courier" ? "\(name) คนส่ง" : name
     }
+    /// ข้อความนี้ตอบข้อความไหน
+    var reply: ChatQuote? = nil
+    /// เรายกเลิกข้อความนี้ได้ถึงเวลานี้
+    var unsendUntil: Int? = nil
+    /// รหัสสติกเกอร์ (kind = sticker)
+    var sticker: String? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, by: by.map { .init(role: $0.role, name: $0.name, me: $0.me) }, sticker: sticker) }
     /// text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update · swap (เสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
@@ -619,9 +654,19 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
     let status: String
     /// ออเดอร์จบก่อนตกลงกัน: การ์ดปิดเอง
     var ended: Bool? = nil
+    var hasSlip: Bool? = nil
+    var slipUploadedAt: Int? = nil
+    var updatedAt: Int? = nil
 }
 
-struct ChatEvent: Decodable, Hashable { let at: Int; let text: String; var key: String? = nil }
+struct ChatEvent: Decodable, Hashable {
+    let at: Int
+    let text: String
+    var key: String? = nil
+    /// key = note: หมายเหตุที่ร้านใส่ในออเดอร์
+    var noteId: String? = nil
+    var note: String? = nil
+}
 
 struct ChatResponse: Decodable {
     struct Place: Decodable, Hashable { let lat: Double?; let lng: Double? }
@@ -631,7 +676,9 @@ struct ChatResponse: Decodable {
         var items: [Line]? = nil
         var reason: String? = nil
         var refund: Refund? = nil
-        struct Line: Decodable, Hashable { let name: String; let qty: Int; var note: String? = nil }
+        /// หมายเหตุทั้งออเดอร์
+        var shopNotes: [ShopNote]? = nil
+        struct Line: Decodable, Hashable, Noted { let name: String; let qty: Int; var note: String? = nil; var shopNotes: [ShopNote]? = nil }
     }
     struct Refund: Decodable, Hashable { let amount: Int; let status: String }
     let messages: [ChatMessage]
@@ -644,6 +691,10 @@ struct ChatResponse: Decodable {
     @Flag var muted: Bool
     let events: [ChatEvent]?
     let quick: [String]?
+    /// ข้อความด่วนของคนที่เปิดอยู่ ตามสถานะตอนนี้ (ของร้านขึ้นก่อน)
+    var quickNow: [String]? = nil
+    /// เก็บเงินเพิ่มด้วย QR ในออเดอร์นี้ได้
+    var canCharge: Bool? = nil
     let deletesAt: Int?
     let shop: Place?
     /// คนส่งของออเดอร์นี้: ไม่เห็นสลิปและยืนยันเงินไม่ได้
@@ -682,6 +733,9 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
         var state: String? = nil
         /// ขอให้โทรกลับ: แอดมินโทรแล้วเมื่อไร
         var calledAt: Int? = nil
+        /// รูป (kind = image): ขนาด · รูปเก่าไม่มี
+        var w: Int? = nil
+        var h: Int? = nil
     }
     let kind: String?
     let meta: Meta?
@@ -691,6 +745,9 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
     let body: String
     let createdAt: Int
     @Flag var mine: Bool
+    var reply: ChatQuote? = nil
+    var sticker: String? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, authorName: authorName, sticker: sticker) }
 }
 struct HelpGrant: Decodable, Hashable { let id: String; let status: String; let expiresAt: Int? }
 struct HelpEdit: Decodable, Identifiable, Hashable { let id: String; let area: String; let summary: String; let createdAt: Int; let adminName: String? }

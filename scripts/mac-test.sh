@@ -71,23 +71,26 @@ rm -rf "$REPO/shots"
 note "branch $BRANCH · $(git log -1 --format='%h %s')"
 npm ci > "$OUT/logs/npm.log" 2>&1 || { tail -20 "$OUT/logs/npm.log"; die "ติดตั้งแพ็กเกจไม่ได้"; }
 
-# เครื่องจำลองใหม่ รุ่นเดียวกับที่ Xcode มีให้
+# เครื่องจำลองใหม่ รุ่นเดียวกับที่ Xcode มีให้ · iOS ตัวปกติรุ่นใหม่สุด (ข้ามตัวเฉพาะรุ่นเครื่อง เช่น iOS-27-2-iPhone19-4)
 new_sim() {
   local pair
   pair=$(xcrun simctl list devices available -j | python3 -c "
-import json,sys
+import json,re,sys
 kind=sys.argv[1]
 d=json.load(sys.stdin)['devices']
-key=lambda k:[int(n) for n in k.split('iOS-')[-1].split('-')]
-a=[(x,k) for k in sorted((k for k in d if '.iOS-' in k), key=key, reverse=True) for x in d[k] if x['name'].startswith(kind)]
+ver={k:[int(n) for n in m[1].split('-')] for k in d if (m:=re.search(r'\.iOS-(\d+(?:-\d+)*)\Z', k))}
+a=[(x,k) for k in sorted(ver, key=ver.get, reverse=True) for x in d[k] if x['name'].startswith(kind)]
 if a:
     x,k=next((p for p in a if '11-inch' in p[0]['name']), a[0])
-    print(x['deviceTypeIdentifier'], k)" "$1")
+    print(x['deviceTypeIdentifier'], k)" "$1") || return 2
   [ -n "$pair" ] || return 1
   # shellcheck disable=SC2086
-  xcrun simctl create "KTN Test $1" $pair
+  xcrun simctl create "KTN Test $1" $pair || return 2
 }
-IPHONE=$(new_sim iPhone) && IPAD=$(new_sim iPad) || die "Xcode ยังไม่มีเครื่องจำลอง iOS · เปิด Xcode → Settings → Components แล้วโหลด iOS"
+IPHONE=$(new_sim iPhone) && IPAD=$(new_sim iPad) || {
+  [ $? = 1 ] && die "Xcode ยังไม่มีเครื่องจำลอง iOS · เปิด Xcode → Settings → Components แล้วโหลด iOS"
+  die "สร้างเครื่องจำลองไม่ได้ · ดูข้อความผิดพลาดด้านบน"
+}
 
 build() { # โครงการ scheme โฟลเดอร์
   say "สร้างแอป $2 (ครั้งแรกราว 5–10 นาที)"
@@ -126,6 +129,7 @@ if [ "$WHAT" != shop ] && build ios/KinTaewNee.xcodeproj KinTaewNee ios && backe
   xcrun simctl erase "$IPHONE" "$IPAD"
   run "แอปลูกค้า iPad" "$IPAD" bash ios/ci-tablet.sh iPad
   seed seed-ci-customer-phone
+  node scripts/ci-chat-photos.mjs shop2 ci-p2 4 || { note "ไม่ผ่าน   ใส่รูปตัวอย่างในแชท"; FAILED=1; }
   run "แอปลูกค้า iPhone" "$IPHONE" bash ios/ci-tablet.sh iPhone
   mkdir -p "$OUT/shots/customer" && cp -R shots/. "$OUT/shots/customer/" 2> /dev/null
 fi

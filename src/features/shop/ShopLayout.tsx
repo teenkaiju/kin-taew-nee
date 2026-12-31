@@ -13,6 +13,7 @@ import { Glyph } from "./icons.tsx";
 import { ShopAskHost } from "./components/ShopAsk.tsx";
 import { ShopStatus } from "./components/BusyBar.tsx";
 import { Sheet, SheetRow } from "./components/Sheet.tsx";
+import { UndoFloat } from "./components/UndoBar.tsx";
 import { WalkinForm } from "./components/WalkinPanel.tsx";
 import { MoreList } from "./pages/MorePage.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
@@ -256,6 +257,7 @@ export function ShopLayout({
           </nav>
         )}
         {sheets}
+        <UndoFloat />
       </div>
     );
 
@@ -301,6 +303,7 @@ export function ShopLayout({
         </main>
       )}
       {sheets}
+      <UndoFloat />
     </div>
   );
 }

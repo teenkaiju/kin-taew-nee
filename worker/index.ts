@@ -22,6 +22,9 @@ import { notifyPaybackRound } from "./services/payback.ts";
 import shopBillingRoutes from "./routes/shop-billing.ts";
 import adsRoutes from "./routes/ads.ts";
 import engageRoutes from "./routes/engage.ts";
+import chatUnsend from "./routes/chat-unsend.ts";
+import chatCharge from "./routes/chat-charge.ts";
+import orderNotes from "./routes/order-notes.ts";
 import chatCardRoutes from "./routes/chat-cards.ts";
 import adminAuditRoutes from "./routes/admin-audit.ts";
 import adminUsersRoutes from "./routes/admin-users.ts";
@@ -45,6 +48,8 @@ import { readAppVersions } from "./services/app-version.ts";
 import { adminSupport, closeIdleCases, shopSupport } from "./routes/support.ts";
 import { adminTeamChat, teamChat } from "./routes/team-chat.ts";
 import { shopInbox } from "./routes/shop-inbox.ts";
+import { sweepSteps } from "./services/order-step.ts";
+import { shopSteps } from "./routes/shop-steps.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { shopPromotions } from "./routes/promos.ts";
 import { adminChatReports, safety, shopSafety } from "./routes/safety.ts";
@@ -71,6 +76,7 @@ import { warnQuota } from "./services/quota.ts";
 import { refreshAutoQueueMinutes, remindStaleSlips } from "./services/queue.ts";
 import { moveBlobsToR2 } from "./services/storage.ts";
 import { runBackup } from "./services/backup.ts";
+import { runPhotoBackup } from "./services/photo-backup.ts";
 import { withSplit } from "./services/db-split.ts";
 import { moveSideData } from "./services/db-move.ts";
 import { runArchive } from "./services/archive.ts";
@@ -254,6 +260,9 @@ app.route("/", customerRoutes);
 app.route("/", placesRoutes);
 app.route("/", adsRoutes);
 app.route("/", engageRoutes);
+app.route("/", chatUnsend);
+app.route("/", orderNotes);
+app.route("/", chatCharge);
 app.route("/", widget);
 app.route("/", chatCardRoutes);
 app.route("/", safety);
@@ -262,6 +271,7 @@ app.route("/bills", bills);
 app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
 app.route("/shop", shopSupport);
+app.route("/shop", shopSteps);
 app.route("/shop", shopStaff);
 app.route("/shop", shopInbox);
 app.route("/shop", shopSafety);
@@ -319,6 +329,8 @@ export default {
     if (event.cron === QUEUE_CRON) {
       const t = Math.floor(Date.now() / 1000);
       ctx.waitUntil(remindStaleSlips(env, t).then((r) => console.log("stale-slips", JSON.stringify(r))));
+      // ร้านเลื่อนสถานะไว้แต่นาฬิกา 10 วินาทีหลุด: แจ้งลูกค้าตอนนี้
+      ctx.waitUntil(sweepSteps(env).then((n) => n && console.log("order-steps", n)));
       ctx.waitUntil(refreshAutoQueueMinutes(env, t).then((r) => console.log("queue-auto", JSON.stringify(r))));
       // ชั่วโมงละครั้ง (รอบแรกของชั่วโมง): โควตาฟรีใกล้เต็มไหม
       if (t % 3600 < 300) ctx.waitUntil(purgeClosedChats(env, t).then((n) => n && console.log("closed chats", n)));
@@ -333,6 +345,7 @@ export default {
       // เปลี่ยนกุญแจเข้ารหัส: ทำงานเฉพาะตอนมี DATA_KEY_2 และยังไม่ครบ
       ctx.waitUntil(runRekey(env, t).then((r) => r && console.log("rekey", JSON.stringify(r))));
       ctx.waitUntil(runBackup(env, t).then((r) => console.log("backup", JSON.stringify(r))));
+      ctx.waitUntil(runPhotoBackup(env, t).then((r) => r && console.log("photo-backup", JSON.stringify(r))));
       // แจ้งปัญหาออเดอร์: เตือนร้าน 1 ชม./12 ชม. · ร้านเงียบ 24 ชม. → ทีมงาน
       ctx.waitUntil(runProblemEscalation(env, t).then((r) => console.log("problems", JSON.stringify(r))));
       // แจ้งเตือนสดบน iPhone: การ์ดที่รอร้านนาน และส่งซ้ำที่พลาด

@@ -13,8 +13,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+# มีโค้ดใหม่ใน PR เดียวกัน = หยุดรอบเก่า ตรวจเฉพาะรอบล่าสุด · รอบของ main (และที่กดรันเอง) ไม่ถูกหยุด
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -47,4 +48,11 @@ jobs:
         with:
           name: e2e-shots
           path: shots/e2e
+          retention-days: 7
+      - name: เก็บภาพแชททุกขนาดจอ
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-shots
+          path: shots/chat
           retention-days: 7

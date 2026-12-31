@@ -6,7 +6,6 @@ import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { SupportThread } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
-import { TeamNotes } from "../components/TeamNotes.tsx";
 import { DeleteChat, unsend } from "../components/RoomActions.tsx";
 import { ChatTools } from "../components/ChatTools.tsx";
 import { CaseBar, type CaseCols } from "../components/CaseBits.tsx";
@@ -81,7 +80,6 @@ export function CustomerPane({ userId, onChange, onGone }: { userId: string; onC
         live={live}
         photoPath={`/api/admin/team-chats/${userId}/photos`}
         onUnsend={(m) => unsend(`/admin/team-chats/${userId}`, m, load)}
-        photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
         tools={(photo, write) => <ChatTools side="customer" id={userId} onPhoto={photo} write={write} />}
         sendPath={`/admin/team-chats/${userId}/messages`}
         onSent={() => {

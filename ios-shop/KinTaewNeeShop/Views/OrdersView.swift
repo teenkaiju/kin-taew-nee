@@ -50,7 +50,9 @@ struct DoneList: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("#\(o.code) · \(o.customer)").font(.kSubheadline.weight(.semibold))
                             Text("\(Labels.method(o.method)) · \(Labels.status(o.status)) \(closedTime(o))").hint()
-                            if store.isOwner, o.paidAt != nil, o.status == "completed" {
+                            if store.isOwner, let note = o.unpaidNote {
+                                Text(note).hint()
+                            } else if store.isOwner, o.canReportUnpaid {
                                 Button("แจ้งว่าไม่ได้รับเงิน") { onSheet(.reportUnpaid(o)) }.font(.kFootnote.weight(.semibold)).foregroundStyle(Theme.bad).frame(minHeight: 32)
                             }
                         }
@@ -151,12 +153,13 @@ struct OrderCard: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(i.name).font(.kHeadline)
                             if let t = i.optionsText, !t.isEmpty { Text(t).font(.kSubheadline).foregroundStyle(Theme.muted) }
-                            if let n = i.note, !n.isEmpty { Text("↳ \(n)").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brandDark) }
+                            if let n = i.noted { Text("↳ \(n)").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brandDark) }
                         }
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
+            if let d = o.shopNotes.line { note("จากแชท", d) }
             if let d = o.dietNote, !d.isEmpty { note("ข้อมูลการกิน", d) }
             if let d = o.deliveryNote, !d.isEmpty { note("โน้ตจากลูกค้า", d) }
             if o.method == "delivery" { deliveryRow }

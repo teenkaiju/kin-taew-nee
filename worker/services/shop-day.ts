@@ -1,7 +1,9 @@
+import { type ShopNote, notesOfItem, notesOfOrder, openNotes } from "./order-notes.ts";
 import { orderChats } from "./pick.ts";
 import { openChat } from "../lib/chat-crypt.ts";
 import type { Env, Order } from "../types.ts";
-import { orderView } from "./orders.ts";
+import { orderView, unpaidCaseSql } from "./orders.ts";
+import { applyStep } from "./order-step.ts";
 import { REFUND_CHAT_DAYS, refundKeepsChatSql } from "./refunds.ts";
 import { bkkMidnight } from "../../shared/invite.ts";
 
@@ -55,8 +57,10 @@ export type ShopOrderRow = Order & {
   chat_last: string | null;
   courier_name: string | null;
   extras_paid: number;
+  not_paid_report: "open" | "closed" | null;
 };
 export type ShopOrderItem = {
+  id: string;
   order_id: string;
   menu_item_id: string;
   name: string;
@@ -76,18 +80,29 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
   const orders = env.DB.prepare(
     `WITH ids AS (${ids})
      SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
-       (SELECT COALESCE(SUM(e.amount), 0) FROM order_extras e WHERE e.order_id = o.id AND e.status IN ('paid_review','paid')) AS extras_paid
+       st.from_status AS step_from, st.to_status AS step_to, st.pressed_at AS step_at,
+       (SELECT COALESCE(SUM(e.amount), 0) FROM order_extras e WHERE e.order_id = o.id AND e.status IN ('paid_review','paid')) AS extras_paid,
+       CASE WHEN ${unpaidCaseSql("o.id")} = 'open' THEN 'open' WHEN ${unpaidCaseSql("o.id")} IS NOT NULL THEN 'closed' END AS not_paid_report
      FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
+     LEFT JOIN order_steps st ON st.order_id = o.id
      ORDER BY o.created_at`
   ).bind(shopId, since);
   // หาออเดอร์ชุดเดิมใน SQL (ไม่ส่ง id ทีละตัว: D1 รับค่าได้ไม่เกิน 100 ตัวต่อคำสั่ง)
   const items = env.DB.prepare(
     `WITH ids AS (${ids})
-     SELECT i.order_id, i.menu_item_id, i.name, i.qty, i.price, i.options_text, i.note FROM ids JOIN order_items i ON i.order_id = ids.id`
+     SELECT i.id, i.order_id, i.menu_item_id, i.name, i.qty, i.price, i.options_text, i.note FROM ids JOIN order_items i ON i.order_id = ids.id`
   ).bind(shopId, since);
   // ถามพร้อมกันรอบเดียว (เดิมรอออเดอร์ก่อนแล้วค่อยถามรายการอาหาร)
-  const [o, i] = await env.DB.batch([orders, items]);
-  const rows = o.results as ShopOrderRow[];
+  // หมายเหตุที่ร้านใส่จากแชท (#213)
+  const notes = env.DB.prepare(
+    `WITH ids AS (${ids})
+     SELECT n.order_id, n.id, n.item_id, n.body, n.created_at FROM ids JOIN order_shop_notes n ON n.order_id = ids.id ORDER BY n.created_at, n.rowid`
+  ).bind(shopId, since);
+  const [o, i, n] = await env.DB.batch([orders, items, notes]);
+  // ร้านกดเลื่อนสถานะไว้ ยังไม่ครบ 10 วินาที: ร้านเห็นสถานะใหม่แล้ว (services/order-step.ts)
+  const rows = (o.results as (ShopOrderRow & { step_from: Order["status"] | null; step_to: Order["status"]; step_at: number })[]).map(
+    ({ step_from, step_to, step_at, ...r }): ShopOrderRow => applyStep(r, step_from && { from_status: step_from, to_status: step_to, pressed_at: step_at })
+  );
   // ข้อความล่าสุดและที่ยังไม่อ่าน มาจากฐานแชท
   const chats = await orderChats(
     env,
@@ -100,7 +115,11 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
     r.chat_last = chat?.last ? JSON.stringify(chat.last) : null;
   }
   const kept = which === "chats" ? rows.filter((r) => r.chat_last || (r.updated_at <= since - CLOSED_CHAT_SEC && !UNPAID.includes(r.status))) : rows;
-  return { orders: await openLast(env, kept), items: i.results as ShopOrderItem[] };
+  return {
+    orders: await openLast(env, kept),
+    items: i.results as ShopOrderItem[],
+    notes: await openNotes(env, n.results as (ShopNote & { order_id: string })[]),
+  };
 }
 
 /** ข้อความล่าสุดเก็บแบบเข้ารหัส → ถอดไว้ก่อนส่งให้หน้าออเดอร์และหน้าแชท */
@@ -129,27 +148,35 @@ export function chatLast(raw: string | null, seen: number | null): { body: strin
  * ออเดอร์แบบที่ร้านเห็น · prices = ส่งราคาต่อหน่วยของแต่ละรายการ (รวมตัวเลือกแล้ว เป็นสตางค์)
  * พนักงานไม่ได้ราคา: ไม่มีช่อง price เลย (แอปไม่มีข้อมูล = ไม่แสดง)
  */
-export function shopOrderViews(d: { orders: ShopOrderRow[]; items: ShopOrderItem[] }, opts: { prices: boolean; courierName: (name: string) => string }) {
+export function shopOrderViews(
+  d: { orders: ShopOrderRow[]; items: ShopOrderItem[]; notes: (ShopNote & { order_id: string })[] },
+  opts: { prices: boolean; courierName: (name: string) => string }
+) {
   const byOrder = new Map<string, ShopOrderItem[]>();
   for (const i of d.items) byOrder.set(i.order_id, [...(byOrder.get(i.order_id) ?? []), i]);
   return d.orders.map((o) => ({
     ...orderView(o),
+    // หมายเหตุทั้งออเดอร์ที่ร้านใส่จากแชท
+    shop_notes: notesOfOrder(d.notes.filter((n) => n.order_id === o.id)),
     customer_name: o.customer_name,
     customer_flagged: Boolean(o.customer_flagged),
     // ลูกค้าจ่ายเพิ่มในแชทแล้วเท่านี้: ร้านยกเลิกต้องคืน total + ยอดนี้
     extras_paid: o.extras_paid ?? 0,
+    // ร้านแจ้งเงินไม่เข้าแล้ว: open = รอทีมงานตรวจ · closed = ทีมงานปิดเรื่องแล้ว แจ้งซ้ำไม่ได้
+    not_paid_report: o.not_paid_report,
     chat_unread: o.chat_unread,
     chat_last: chatLast(o.chat_last, o.chat_seen_customer ?? null),
     // ไม่ขึ้นในรายการแชท (ออเดอร์ยังอยู่ตามปกติ): ร้านลบแชทแล้วยังไม่มีข้อความใหม่ หรือออเดอร์จบไปโดยไม่เคยคุยกัน
     chat_hidden: !o.chat_last && (!!o.chat_cleared_shop || o.status === "completed" || o.status === "rejected"),
     courier_name: o.courier_name ? opts.courierName(o.courier_name) : null,
-    items: (byOrder.get(o.id) ?? []).map(({ menu_item_id, name, qty, price, options_text, note }) => ({
+    items: (byOrder.get(o.id) ?? []).map(({ id, menu_item_id, name, qty, price, options_text, note }) => ({
       menu_item_id,
       name,
       qty,
       ...(opts.prices ? { price } : {}),
       options_text,
       note,
+      shop_notes: notesOfItem(d.notes, id),
     })),
   }));
 }

@@ -197,7 +197,7 @@ struct OrderView: View {
             HStack {
                 Text("รายการ").font(.kHeadline)
                 Spacer()
-                if o.hasReceipt {
+                if d.receipt != nil {
                     NavigationLink(value: Route.receipt(orderId)) { Label("ดูใบเสร็จ", systemImage: "doc.text") }
                         .font(.kSubheadline)
                 }
@@ -208,12 +208,13 @@ struct OrderView: View {
                     VStack(alignment: .leading) {
                         Text(it.name)
                         if let t = it.optionsText, !t.isEmpty { Text(t).font(.kFootnote).foregroundStyle(Theme.muted) }
-                        if let n = it.note, !n.isEmpty { Text("หมายเหตุ: \(n)").font(.kFootnote).foregroundStyle(Theme.muted) }
+                        if let n = it.noted { Text("หมายเหตุ: \(n)").font(.kFootnote).foregroundStyle(Theme.muted) }
                     }
                     Spacer()
                     Text(baht(it.price * it.qty))
                 }
             }
+            if let n = d.shopNotes.line { Text("หมายเหตุ: \(n)").font(.kFootnote).foregroundStyle(Theme.muted) }
             Divider()
             if (o.deliveryFee ?? 0) > 0 { line("ค่าส่ง", baht(o.deliveryFee ?? 0)) }
             if let p = o.promoDiscount, p > 0 { line(o.promoText ?? "โปรร้าน", "-\(baht(p))") }
