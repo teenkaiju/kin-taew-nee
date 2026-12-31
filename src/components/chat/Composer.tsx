@@ -8,16 +8,23 @@ import { t } from "@/lib/i18n.ts";
 export type PhotoPicker = { photo: RefObject<HTMLInputElement | null>; camera: RefObject<HTMLInputElement | null> };
 export const usePhotoPicker = (): PhotoPicker => ({ photo: useRef<HTMLInputElement>(null), camera: useRef<HTMLInputElement>(null) });
 
-function PhotoInputs({ picker, onFile }: { picker: PhotoPicker; onFile: (f: File) => void }) {
-  const picked = (input: HTMLInputElement) => {
+type PhotoActions = {
+  /** เลือกรูปจากเครื่องแล้ว: ดูก่อนส่ง */
+  onPick: (input: HTMLInputElement) => void;
+  /** ถ่ายรูปแล้วส่งเลย (กล้องให้ดูรูปก่อนอยู่แล้ว) */
+  onShoot: (f: File) => void;
+};
+
+function PhotoInputs({ picker, onPick, onShoot }: { picker: PhotoPicker } & PhotoActions) {
+  const shot = (input: HTMLInputElement) => {
     const file = input.files?.[0];
     input.value = "";
-    if (file) onFile(file);
+    if (file) onShoot(file);
   };
   return (
     <>
-      <input ref={picker.photo} type="file" accept="image/*" hidden onChange={(e) => picked(e.currentTarget)} />
-      <input ref={picker.camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => picked(e.currentTarget)} />
+      <input ref={picker.photo} type="file" accept="image/*" multiple hidden onChange={(e) => onPick(e.currentTarget)} />
+      <input ref={picker.camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => shot(e.currentTarget)} />
     </>
   );
 }
@@ -28,16 +35,16 @@ export function Composer({
   menuOpen,
   onMenu,
   onFocus,
-  onFile,
+  onPick,
+  onShoot,
   onSend,
-}: {
+}: PhotoActions & {
   room: OrderRoom;
   picker: PhotoPicker;
   /** แผง ＋ เปิดอยู่ */
   menuOpen: boolean;
   onMenu: () => void;
   onFocus: () => void;
-  onFile: (f: File) => void;
   onSend: () => void;
 }) {
   const customer = room.me === "customer";
@@ -60,7 +67,7 @@ export function Composer({
       >
         {kcIcon("plus", 22)}
       </button>
-      <PhotoInputs picker={picker} onFile={onFile} />
+      <PhotoInputs picker={picker} onPick={onPick} onShoot={onShoot} />
       <ChatInput
         value={room.text}
         onChange={room.type}

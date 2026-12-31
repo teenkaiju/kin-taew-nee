@@ -598,6 +598,9 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         /// แจ้งปัญหา (kind = problem): เรื่องอะไร และร้านตอบหรือยัง
         let title: String?
         let replied: Bool?
+        /// รูป (kind = image): ขนาด · รูปเก่าไม่มี
+        var w: Int? = nil
+        var h: Int? = nil
     }
     /// ใครในร้านเป็นคนพิมพ์ (owner · front · courier)
     struct Author: Decodable, Hashable { let role: String; let name: String?; let me: Bool? }
@@ -688,6 +691,9 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
         var state: String? = nil
         /// ขอให้โทรกลับ: แอดมินโทรแล้วเมื่อไร
         var calledAt: Int? = nil
+        /// รูป (kind = image): ขนาด · รูปเก่าไม่มี
+        var w: Int? = nil
+        var h: Int? = nil
     }
     let kind: String?
     let meta: Meta?

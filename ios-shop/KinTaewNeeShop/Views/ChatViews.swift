@@ -167,7 +167,9 @@ struct ChatRoom: View {
     @State private var loading = false
     @State private var again = false
     @State private var busy = false
-    @State private var viewing: ChatMessage?
+    @State private var viewing: PhotoStart?
+    @State private var allPhotos = false
+    @State private var picking = false
     @State private var slipPath: SlipPath?
     @State private var camera = false
     /// แผงเมนู ＋ เปิดอยู่
@@ -254,7 +256,7 @@ struct ChatRoom: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             if store.role != .delivery, let o = order {
-                ToolbarItem(placement: .topBarTrailing) { CustomerFlag(path: "/shop/orders/\(orderId)", name: o.customer, owner: store.isOwner, chat: "/orders/\(orderId)/chat", deleted: deleted) }
+                ToolbarItem(placement: .topBarTrailing) { CustomerFlag(path: "/shop/orders/\(orderId)", name: o.customer, owner: store.isOwner, chat: "/orders/\(orderId)/chat", photos: { allPhotos = true }, deleted: deleted) }
             }
             // ปิดเสียงห้องมีผลทั้งร้าน: คนส่งปิดเองไม่ได้
             if store.role != .delivery, let d = data, d.open {
@@ -310,11 +312,19 @@ struct ChatRoom: View {
                     }
                     let list = rows
                     let marks = receiptMarks(messages, mine: \.mine) { (data?.peerSeenAt ?? 0) > $0.createdAt }
+                    let runs = PhotoRuns(list, photo: photoKey)
+                    let queue = WaitingPhotos(pending)
+                    let join = photosJoin(list)
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, r in
-                        let joined = isJoined(list, i, marks)
-                        rowView(r, marks, joined).padding(.bottom, joined ? -8 : 0)
+                        if let n = runs.starts[i] {
+                            photoLine(list, i, n, marks, i + n == list.count && join ? queue : nil)
+                        } else if !runs.inside.contains(i) {
+                            let joined = isJoined(list, i, marks)
+                            rowView(r, marks, joined).padding(.bottom, joined ? -8 : 0)
+                        }
                     }
-                    ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in pendingRow(p, next: i + 1 < pending.count ? pending[i + 1] : nil) }
+                    if !join { SendingPhotos(waiting: queue) }
+                    ForEach(Array(queue.rest.enumerated()), id: \.element.id) { i, p in pendingRow(p, next: i + 1 < queue.rest.count ? queue.rest[i + 1] : nil) }
                     if peerTyping, data?.open == true {
                         HStack {
                             Text("กำลังพิมพ์…").font(.kSubheadline).foregroundStyle(Theme.muted)
@@ -340,8 +350,8 @@ struct ChatRoom: View {
         .background(Theme.bgSoft)
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-        .fullScreenCover(item: $viewing) { m in PhotoViewer(path: "/orders/\(orderId)/messages/\(m.id)/photo", title: m.mine ? "คุณ" : "ลูกค้า", at: m.createdAt) }
-        .fullScreenCover(isPresented: $camera) { CameraPicker { img in send("รูปภาพ", img) }.ignoresSafeArea() }
+        .chatPhotos(photos, viewing: $viewing, all: $allPhotos, picking: $picking) { sendPhotos($0, $1) }
+        .fullScreenCover(isPresented: $camera) { CameraPicker { img in sendPhotos([img], "") }.ignoresSafeArea() }
         .sheet(item: $slipPath) { s in
             NavigationStack {
                 ScrollView { ZoomImage(path: s.id).padding(16) }
@@ -407,6 +417,51 @@ struct ChatRoom: View {
         return sameGroup(a.mine, a.createdAt, b.mine, b.createdAt) && a.teamName == b.teamName
     }
 
+    // MARK: - รูป
+
+    private var photos: [ChatPic] { messages.filter { $0.kind == "image" }.map(pic) }
+    private func pic(_ m: ChatMessage) -> ChatPic {
+        ChatPic(id: m.id, path: "\(path)/\(m.id)/photo", who: m.mine ? (m.teamName ?? "คุณ") : (order?.customer ?? "ลูกค้า"), at: m.createdAt, w: m.meta?.w, h: m.meta?.h)
+    }
+
+    private func photoKey(_ r: Row) -> (who: String, at: Int)? {
+        guard case .message(let m) = r, m.kind == "image" else { return nil }
+        return (m.mine ? "me\(m.teamName ?? "")" : "", m.createdAt)
+    }
+
+    /// รูปที่กำลังส่งต่อท้ายแถวรูปล่าสุดของเรา
+    private func photosJoin(_ list: [Row]) -> Bool {
+        guard let last = list.last, case .message(let m) = last, m.mine, m.teamName == nil, m.kind == "image", let first = pending.first, box.image(first.id) != nil else { return false }
+        return first.at - m.createdAt <= photoGap
+    }
+
+    /// รูปติดกันของคนเดียวกันอยู่แถวเดียว
+    private func photoLine(_ list: [Row], _ i: Int, _ n: Int, _ marks: [String: Bool], _ queue: WaitingPhotos?) -> some View {
+        let run: [ChatMessage] = list[i..<(i + n)].compactMap { r -> ChatMessage? in
+            if case .message(let m) = r { return m }
+            return nil
+        }
+        let last = run[run.count - 1]
+        let joined = isJoined(list, i + n - 1, marks)
+        return HStack(alignment: .bottom) {
+            if last.mine { Spacer(minLength: 48) }
+            VStack(alignment: last.mine ? .trailing : .leading, spacing: 4) {
+                PhotoRow(pics: run.map(pic) + (queue?.pics ?? [])) { viewing = PhotoStart(pics: photos, first: $0.id) }
+                if let queue { PhotoSendNote(items: queue.photos) } else if !joined { caption(last, marks[last.id]) }
+            }
+            if !last.mine { Spacer(minLength: 48) }
+        }
+        .padding(.bottom, joined ? -8 : 0)
+    }
+
+    private func caption(_ m: ChatMessage, _ read: Bool?) -> some View {
+        HStack(spacing: 6) {
+            Text([m.teamName, BKK.time(m.createdAt)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(Theme.muted)
+            if let read { Receipt(read: read) }
+        }
+        .font(.kCaption2)
+    }
+
     @ViewBuilder
     private func rowView(_ r: Row, _ marks: [String: Bool], _ joined: Bool) -> some View {
         switch r {
@@ -438,13 +493,7 @@ struct ChatRoom: View {
                     if m.mine { Spacer(minLength: 48) }
                     VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
                         bubble(m)
-                        if !joined {
-                            HStack(spacing: 6) {
-                                Text([m.teamName, BKK.time(m.createdAt)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(Theme.muted)
-                                if let read = marks[m.id] { Receipt(read: read) }
-                            }
-                            .font(.kCaption2)
-                        }
+                        if !joined { caption(m, marks[m.id]) }
                     }
                     if !m.mine { Spacer(minLength: 48) }
                 }
@@ -455,12 +504,6 @@ struct ChatRoom: View {
     @ViewBuilder
     private func bubble(_ m: ChatMessage) -> some View {
         switch m.kind ?? "text" {
-        case "image":
-            Button { viewing = m } label: {
-                ChatThumb(path: "/orders/\(orderId)/messages/\(m.id)/photo")
-            }
-            .buttonStyle(RowButtonStyle())
-            .accessibilityLabel(m.mine ? "รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ" : "รูปจากลูกค้า แตะเพื่อดูเต็มจอ")
         case "order":
             let st = m.meta?.status ?? ""
             ChatCard(title: "ออเดอร์ #\(m.meta?.code ?? "")", status: (Labels.status(st), CardTone.status(st))) {
@@ -586,8 +629,7 @@ struct ChatRoom: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Group {
                     if let img = box.image(p.id) {
-                        Image(uiImage: img).resizable().scaledToFill().frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 16))
-                            .accessibilityLabel("รูปที่กำลังส่ง")
+                        PhotoRow(pics: [ChatPic(p, image: img)]) { _ in }
                     } else {
                         textBubble(p.body, mine: true)
                     }
@@ -610,12 +652,12 @@ struct ChatRoom: View {
                     if plus {
                         ShopChatPanel(
                             orderId: orderId, status: d.order?.status ?? "", quick: d.quick ?? Self.defaults, place: d.shop, busy: busy,
-                            onPhoto: { send("รูปภาพ", $0) }, onCamera: { camera = true }, onText: { send($0, nil) }, onSpot: spot, onSwap: swap
+                            onPhoto: { picking = true }, onCamera: { camera = true }, onText: { send($0) }, onSpot: spot, onSwap: swap
                         )
                     } else if let quick = stacked {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("แตะเพื่อส่งเลย").font(.b(13, .semibold)).foregroundStyle(Theme.muted)
-                            ForEach(quick, id: \.self) { q in Button(q) { send(q, nil) }.buttonStyle(OutlineButtonStyle(height: 46)) }
+                            ForEach(quick, id: \.self) { q in Button(q) { send(q) }.buttonStyle(OutlineButtonStyle(height: 46)) }
                         }
                         .padding(.horizontal, 12)
                     }
@@ -641,7 +683,7 @@ struct ChatRoom: View {
                         Button {
                             let body = text
                             text = ""
-                            send(body, nil)
+                            send(body)
                         } label: {
                             Image(systemName: "arrow.up").font(.headline).foregroundStyle(.white).frame(width: 46, height: 46)
                                 .background(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.muted.opacity(0.5) : Theme.brand, in: Circle())
@@ -725,10 +767,14 @@ struct ChatRoom: View {
     }
 
     /// เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (Store/Outbox.swift) · ส่งจากแผงเมนู = พับแผง
-    private func send(_ body: String, _ image: UIImage?) {
+    private func send(_ body: String) { sendPhotos([], body) }
+
+    /// รูปไปก่อน แล้วตามด้วยข้อความ
+    private func sendPhotos(_ images: [UIImage], _ body: String) {
         error = nil
         withAnimation(Motion.move) { plus = false }
-        box.send(path, body, image: image)
+        for image in images { box.send(path, "รูปภาพ", image: image) }
+        if !body.isEmpty { box.send(path, body) }
         Haptic.tap()
     }
 
@@ -781,44 +827,6 @@ struct ChatRoom: View {
                 try await APIClient.shared.run("POST", "/orders/\(orderId)/chat/mute", ["muted": on])
                 await loadSoon()
             } catch { Toast.show(error) }
-        }
-    }
-}
-
-/// ดูรูปในแชทเต็มจอ + บันทึก/ส่งต่อ
-struct PhotoViewer: View {
-    let path: String
-    let title: String
-    let at: Int
-    var note = "รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้"
-    @Environment(\.dismiss) private var dismiss
-    @State private var image: UIImage?
-    var body: some View {
-        NavigationStack {
-            VStack {
-                Spacer()
-                ZoomImage(path: path)
-                Spacer()
-                Text(note).font(.kCaption).foregroundStyle(.white.opacity(0.7))
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.black)
-            .navigationTitle("\(title) · \(BKK.dayTime(at))")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if let image { ShareLink(item: Image(uiImage: image), preview: SharePreview("รูปในแชท", image: Image(uiImage: image))) }
-                }
-            }
-        }
-        .task {
-            for _ in 0..<20 where image == nil {
-                image = ImageCache.get(path)
-                try? await Task.sleep(nanoseconds: 300_000_000)
-            }
         }
     }
 }
@@ -925,7 +933,9 @@ struct SupportPage: View {
     private static let path = "/shop/support/messages"
     private var pending: [Outbox.Item] { box.pending(Self.path) }
     @State private var form: AdminForm?
-    @State private var viewing: SupportMessage?
+    @State private var viewing: PhotoStart?
+    @State private var allPhotos = false
+    @State private var picking = false
     /// ยังไม่มีเคสเปิดอยู่: ต้องเลือกเรื่องก่อนถึงพิมพ์ได้
     private var asking: Bool { support.data?.help != nil && topic == nil }
 
@@ -953,8 +963,18 @@ struct SupportPage: View {
                         if d.messages.isEmpty, pending.isEmpty, !asking { Text("ยังไม่มีข้อความ ทักทีมงานได้เลย").hint().frame(maxWidth: .infinity) }
                         if let k = d.case, k.open { Text("เคส #\(k.no) · \(k.title)").hint().frame(maxWidth: .infinity) }
                         let marks = receiptMarks(d.messages.filter { $0.sender != "system" }, mine: \.mine) { (d.peerSeenAt ?? 0) >= $0.createdAt }
-                        ForEach(d.messages) { m in message(m, marks[m.id]) }
-                        ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in pendingRow(p, next: i + 1 < pending.count ? pending[i + 1] : nil) }
+                        let runs = PhotoRuns(d.messages) { m in m.kind == "image" ? (who: m.mine ? "me" : m.authorName ?? "", at: m.createdAt) : nil }
+                        ForEach(Array(d.messages.enumerated()), id: \.element.id) { i, m in
+                            if let n = runs.starts[i] {
+                                let run = d.messages[i..<(i + n)]
+                                message(run[run.endIndex - 1], marks[run[run.endIndex - 1].id], photos: run.map(pic))
+                            } else if !runs.inside.contains(i) {
+                                message(m, marks[m.id])
+                            }
+                        }
+                        let queue = WaitingPhotos(pending)
+                        SendingPhotos(waiting: queue)
+                        ForEach(Array(queue.rest.enumerated()), id: \.element.id) { i, p in pendingRow(p, next: i + 1 < queue.rest.count ? queue.rest[i + 1] : nil) }
                         if peerTyping, !asking { TypingBubble(name: "แอดมิน") }
                         if let k = d.case, !k.open, !d.messages.isEmpty { ClosedChatRow(deletesAt: k.deletesAt, busy: busy) { clearChat() } }
                         if let k = d.case, !k.open { RateCaseCard(info: k, send: { rate(k.no, $0, $1) }, busy: busy).id(k.no) }
@@ -977,8 +997,13 @@ struct SupportPage: View {
         }
         .background(Theme.bgSoft)
         .safeAreaInset(edge: .bottom, spacing: 0) { if support.data != nil, !asking { composer } }
-        .fullScreenCover(isPresented: $camera) { CameraPicker { img in photo(img) }.ignoresSafeArea() }
-        .fullScreenCover(item: $viewing) { m in PhotoViewer(path: "/shop/support/photos/\(m.id)", title: m.mine ? "คุณ" : "แอดมิน", at: m.createdAt, note: "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้") }
+        .fullScreenCover(isPresented: $camera) { CameraPicker { img in sendPhotos([img], "") }.ignoresSafeArea() }
+        .chatPhotos(photos, viewing: $viewing, all: $allPhotos, picking: $picking) { sendPhotos($0, $1) }
+        .toolbar {
+            if !photos.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) { Button { allPhotos = true } label: { Image(systemName: "photo.on.rectangle") }.accessibilityLabel("รูปในแชท") }
+            }
+        }
         .sheet(item: $form) { f in AdminFormSheet(form: f) { json in post(json) } }
         .onChange(of: support.data?.case) { _, k in if k?.open == true { topic = nil } }
         .navigationTitle("แอดมินกินแถวนี้")
@@ -994,7 +1019,7 @@ struct SupportPage: View {
         VStack(spacing: 8) {
             if let error = support.error { Text(error).font(.kFootnote).foregroundStyle(Theme.bad) }
             if plus {
-                AdminPanel(busy: busy, onPhoto: { photo($0) }, onCamera: { camera = true }, onForm: { form = $0 })
+                AdminPanel(busy: busy, onPhoto: { picking = true }, onCamera: { camera = true }, onForm: { form = $0 })
             }
             HStack(alignment: .bottom, spacing: 8) {
                 Button { withAnimation(Motion.move) { plus.toggle() } } label: {
@@ -1089,7 +1114,7 @@ struct SupportPage: View {
     }
 
     @ViewBuilder
-    private func message(_ m: SupportMessage, _ read: Bool?) -> some View {
+    private func message(_ m: SupportMessage, _ read: Bool?, photos run: [ChatPic] = []) -> some View {
         if m.kind == "grant", let g = m.meta {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
@@ -1106,10 +1131,8 @@ struct SupportPage: View {
                 if m.mine { Spacer(minLength: 48) }
                 VStack(alignment: m.mine ? .trailing : .leading, spacing: 3) {
                     if !m.mine, let n = m.authorName { Text(n).font(.kCaption.weight(.semibold)) }
-                    if m.kind == "image" {
-                        Button { viewing = m } label: { ChatThumb(path: "/shop/support/photos/\(m.id)") }
-                            .buttonStyle(RowButtonStyle())
-                            .accessibilityLabel("รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ")
+                    if !run.isEmpty {
+                        PhotoRow(pics: run) { viewing = PhotoStart(pics: photos, first: $0.id) }
                     } else if let meta = m.meta { SupportCard(kind: m.kind ?? "", meta: meta) } else { Text(richText(m.body)).font(.kBody).tint(m.mine ? .white : Theme.ink)
                         .padding(.horizontal, 14).padding(.vertical, 10)
                         .foregroundStyle(m.mine ? .white : Theme.ink)
@@ -1154,8 +1177,7 @@ struct SupportPage: View {
             VStack(alignment: .trailing, spacing: 3) {
                 Group {
                     if let img = box.image(p.id) {
-                        Image(uiImage: img).resizable().scaledToFill().frame(width: 180, height: 180).clipShape(RoundedRectangle(cornerRadius: 16))
-                            .accessibilityLabel("รูปที่กำลังส่ง")
+                        PhotoRow(pics: [ChatPic(p, image: img)]) { _ in }
                     } else {
                         Text(p.body).font(.kBody).padding(.horizontal, 14).padding(.vertical, 10).foregroundStyle(.white)
                             .background(Theme.shop, in: RoundedRectangle(cornerRadius: 18))
@@ -1181,9 +1203,16 @@ struct SupportPage: View {
         }
     }
 
-    private func photo(_ img: UIImage) {
+    private var photos: [ChatPic] { (support.data?.messages ?? []).filter { $0.kind == "image" }.map(pic) }
+    private func pic(_ m: SupportMessage) -> ChatPic {
+        ChatPic(id: m.id, path: "/shop/support/photos/\(m.id)", who: m.mine ? "คุณ" : "แอดมิน", at: m.createdAt, w: m.meta?.w, h: m.meta?.h)
+    }
+
+    /// รูปไปก่อน แล้วตามด้วยข้อความ
+    private func sendPhotos(_ images: [UIImage], _ body: String) {
         withAnimation(Motion.move) { plus = false }
-        box.send(Self.path, "รูปภาพ", topic: topic, image: img)
+        for image in images { box.send(Self.path, "รูปภาพ", topic: topic, image: image) }
+        if !body.isEmpty { box.send(Self.path, body, topic: topic) }
     }
 
     private func clearChat() {

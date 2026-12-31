@@ -1,7 +1,7 @@
 import type { Env } from "../types.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { openMeta } from "../lib/chat-crypt.ts";
-import { deleteSlip } from "./storage.ts";
+import { deleteImage } from "./storage.ts";
 
 /** ระยะเวลาเก็บข้อมูลที่เจ้าของตัดสิน 28 ธ.ค. 2569 (ตารางเต็มใน docs/PRODUCT-RULES.md) · บิล Token และการโอนคืนไม่ลบอัตโนมัติ */
 const DAY = 86400;
@@ -33,9 +33,9 @@ export async function purgeClosedChats(env: Env, t: number) {
   ]);
   for (const m of shopPhotos.results) {
     const file = ((await openMeta(env, m.meta)) as { photo?: string } | null)?.photo;
-    if (file) await deleteSlip(env, `support/${m.shop_id}/${file}`);
+    if (file) await deleteImage(env, `support/${m.shop_id}/${file}`);
   }
-  for (const m of teamPhotos.results) await deleteSlip(env, `team/${m.user_id}/${m.id}`);
+  for (const m of teamPhotos.results) await deleteImage(env, `team/${m.user_id}/${m.id}`);
   const [shop, team] = await env.DB.batch([
     env.DB.prepare(`DELETE ${SHOP_DONE}`).bind(cut),
     env.DB.prepare(`DELETE ${TEAM_DONE}`).bind(cut),

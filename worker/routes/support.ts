@@ -24,7 +24,8 @@ import {
   touchCase,
   clearOwnChat,
 } from "../services/cases.ts";
-import { deleteSlip, getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { PHOTO_EXT, photoFile, putChatPhoto, sendChatPhoto } from "../services/chat-photo.ts";
+import { deleteImage, maxSlipBytes, readImageUpload } from "../services/storage.ts";
 import { ADMIN_INBOX, openRoom, roomSeen, supportRoom, teamRoomChanged } from "../services/live-room.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { liveOrderCards } from "../services/chat-live.ts";
@@ -349,7 +350,6 @@ shopSupport.post("/support/messages", async (c) => {
 });
 
 /** รูปในห้องแอดมิน: เก็บแบบเข้ารหัสใน support/{shopId}/ ลบพร้อมข้อความเมื่อครบ 90 วัน */
-const PHOTO_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 shopSupport.post("/support/photo", async (c) => {
   const s = await ownShop(c);
@@ -359,8 +359,8 @@ shopSupport.post("/support/photo", async (c) => {
   const id = c.var.sendId ?? newId();
   const file = `${id}.${PHOTO_EXT[up.type]}`;
   const waiting = await teamWaiting(c.env, s.id);
-  await putSlip(c.env, `support/${s.id}/${file}`, up.buf, up.type);
-  await postSupport(c.env, s.id, "shop", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta: { photo: file }, topic: c.req.query("topic") });
+  const meta = await putChatPhoto(c.env, `support/${s.id}`, file, up);
+  await postSupport(c.env, s.id, "shop", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta, topic: c.req.query("topic") });
   if (!waiting) tellAdmins(c, s.id, "ส่งรูป");
   return c.json({ ok: true, id });
 });
@@ -369,11 +369,8 @@ async function sendPhoto(c: Context<AppEnv>, shopId: string) {
   const m = await c.env.DB.prepare("SELECT meta FROM support_messages WHERE id = ? AND shop_id = ? AND kind = 'image'")
     .bind(c.req.param("mid"), shopId)
     .first<{ meta: string | null }>();
-  const file = ((await openMeta(c.env, m?.meta ?? null)) as { photo?: unknown } | null)?.photo;
-  if (typeof file !== "string" || !/^[\w-]+\.(jpg|png|webp)$/.test(file)) return c.text("not found", 404);
-  const obj = await getSlip(c.env, `support/${shopId}/${file}`);
-  if (!obj) return c.text("not found", 404);
-  return c.body(obj.body as ArrayBuffer, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=3600" });
+  const file = photoFile(await openMeta(c.env, m?.meta ?? null));
+  return file ? sendChatPhoto(c, `support/${shopId}/${file}`) : c.text("not found", 404);
 }
 
 shopSupport.get("/support/photos/:mid", async (c) => {
@@ -543,8 +540,8 @@ adminSupport.post("/support/:shopId/photo", async (c) => {
   if ("error" in up) return c.json({ error: up.error }, 400);
   const id = c.var.sendId ?? newId();
   const file = `${id}.${PHOTO_EXT[up.type]}`;
-  await putSlip(c.env, `support/${shopId}/${file}`, up.buf, up.type);
-  await postSupport(c.env, shopId, "team", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta: { photo: file } });
+  const meta = await putChatPhoto(c.env, `support/${shopId}`, file, up);
+  await postSupport(c.env, shopId, "team", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta });
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ส่งรูปให้ร้าน" });
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
@@ -615,7 +612,7 @@ adminSupport.delete("/support/:shopId/messages/:mid", async (c) => {
     .bind(await sealChat(c.env, UNSENT_TEXT), mid)
     .run();
   const file = m.kind === "image" ? ((await openMeta(c.env, m.meta)) as { photo?: string } | null)?.photo : null;
-  if (file) c.executionCtx.waitUntil(deleteSlip(c.env, `support/${shopId}/${file}`));
+  if (file) c.executionCtx.waitUntil(deleteImage(c.env, `support/${shopId}/${file}`));
   const shop = await c.env.DB.prepare("SELECT owner_id FROM shops WHERE id = ?").bind(shopId).first<{ owner_id: string }>();
   if (shop) c.executionCtx.waitUntil(dropNote(c.env, shop.owner_id, "support", m.created_at));
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ยกเลิกข้อความ" });

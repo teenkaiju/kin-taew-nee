@@ -213,7 +213,9 @@ final class Outbox: ObservableObject {
         if let image = images[item.id] {
             let file = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(image) }.value
             let photo = item.path.hasPrefix("/orders/") ? item.path + "/photo" : item.path.replacingOccurrences(of: "/messages", with: "/photo")
-            return try await APIClient.shared.sayPhoto(photo + (item.topic.map { "?topic=\($0)" } ?? ""), file, key: item.id, attempt: attempt)
+            let said = try await APIClient.shared.sayPhoto(photo + (item.topic.map { "?topic=\($0)" } ?? ""), file, key: item.id, attempt: attempt)
+            ChatPhotoStore.keep(image, item.path.hasPrefix("/orders/") ? "\(item.path)/\(said.id)/photo" : photo + "s/\(said.id)")
+            return said
         }
         return try await APIClient.shared.say(item.path, ["body": item.body, "topic": item.topic], key: item.id, attempt: attempt)
     }

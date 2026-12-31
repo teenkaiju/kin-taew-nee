@@ -78,12 +78,12 @@ function withRef(data: { error?: string; ref?: string }): string {
 /** อัปโหลดไฟล์แบบ multipart (field ชื่อ file) · thumb = รูปเล็กสำหรับการ์ด (ร้าน/เมนู) */
 export async function upload<T = any>(
   path: string,
-  file: File,
+  file: File | FormData,
   thumb?: File | null,
   init: { headers?: Record<string, string>; signal?: AbortSignal } = {}
 ): Promise<T> {
-  const form = new FormData();
-  form.append("file", file);
+  const form = file instanceof FormData ? file : new FormData();
+  if (file instanceof File) form.append("file", file);
   if (thumb) form.append("thumb", thumb);
   const res = await reach(`/api${path}`, {
     method: "POST",

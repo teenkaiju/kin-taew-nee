@@ -4,10 +4,13 @@ import { messageBody } from "@/components/chat/MessageBody.tsx";
 import type { ChatEvent, Msg } from "@/components/chat/types.ts";
 import type { OrderRoom } from "@/components/chat/useOrderRoom.ts";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
+import { PhotoNote, PhotoRow, waiting, type Pic } from "@/components/ChatPhotos.tsx";
 import { PendingMsg } from "@/components/ChatRoomParts.tsx";
 import { NEWS, NewsCard, PlacedCard, RefundCard } from "@/components/OrderRoomCards.tsx";
 import { timeTH } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
+import type { OutItem } from "@/lib/outbox-core.ts";
+import { PHOTO_GAP, photoRun } from "@/lib/photo-groups.ts";
 
 type Item = { at: number; m?: Msg; ev?: ChatEvent };
 
@@ -47,25 +50,62 @@ function EventRow({ ev, room, news }: { ev: ChatEvent; room: OrderRoom; news?: C
   );
 }
 
-function MessageRow({ m, next, read, room, peerName }: { m: Msg; next?: Msg; read?: boolean; room: OrderRoom; peerName: string }) {
-  const { content, wide } = messageBody(m, room, peerName);
+/** รูปของข้อความ (แถวรูป ตัวดูรูป และรูปทั้งหมดในห้องใช้ร่วมกัน) */
+export const picOf = (m: Msg, room: OrderRoom, peerName: string): Pic => ({
+  id: m.id,
+  src: `/api/orders/${room.ctx.orderId}/messages/${m.id}/photo`,
+  who: m.mine ? t("คุณ") : room.me === "customer" && m.by?.role === "courier" ? t("คนส่ง") : peerName,
+  at: m.created_at,
+  w: m.meta?.w,
+  h: m.meta?.h,
+});
+
+type RowProps = {
+  m: Msg;
+  /** รูปที่อยู่แถวเดียวกัน (m = รูปท้ายแถว) · ว่าง = ไม่ใช่รูป */
+  photos: Msg[];
+  /** รูปที่กำลังส่งซึ่งต่อท้ายแถวนี้ */
+  tail: OutItem[];
+  next?: Msg;
+  read?: boolean;
+  room: OrderRoom;
+  peerName: string;
+  onPhoto: (id: string) => void;
+};
+function MessageRow({ m, photos, tail, next, read, room, peerName, onPhoto }: RowProps) {
+  const { content, wide } = photos.length
+    ? {
+        content: <PhotoRow pics={[...photos.map((x) => picOf(x, room, peerName)), ...tail.map(waiting)]} onOpen={onPhoto} onRetry={room.retry} />,
+        wide: false,
+      }
+    : messageBody(m, room, peerName);
   const who = whoSaid(m, room.me, peerName);
   // ข้อความติดกันในนาทีเดียวกันโชว์เวลาครั้งเดียว
   const joined = read === undefined && sameGroup(m, next) && authorKey(m) === authorKey(next);
   return (
     <div className={`kc-msg${m.mine ? " mine" : ""}${wide ? " wide" : ""}${joined ? " joined" : ""}${room.isNew(m.id) ? " an-in" : ""}`}>
       {content}
-      {!joined && (
-        <span className="kc-meta">
-          {who ? `${who} · ${timeTH(m.created_at)}` : timeTH(m.created_at)}
-          {read !== undefined && <Receipt read={read} />}
-        </span>
+      {tail.length ? (
+        <PhotoNote items={tail} onDrop={room.drop} />
+      ) : (
+        !joined && (
+          <span className="kc-meta">
+            {who ? `${who} · ${timeTH(m.created_at)}` : timeTH(m.created_at)}
+            {read !== undefined && <Receipt read={read} />}
+          </span>
+        )
       )}
     </div>
   );
 }
 
-export function ChatRows({ room, peerName }: { room: OrderRoom; peerName: string }) {
+/** รูปที่กำลังส่งซึ่งอยู่หน้าคิว */
+function photosFirst(pending: OutItem[]) {
+  const end = pending.findIndex((p) => !p.file);
+  return end < 0 ? pending : pending.slice(0, end);
+}
+
+export function ChatRows({ room, peerName, onPhoto }: { room: OrderRoom; peerName: string; onPhoto: (id: string) => void }) {
   const { me, msgs, events, pending } = room;
   const items = msgs === null ? [] : roomItems(room);
   // ลูกค้า: ข่าวล่าสุดของออเดอร์เป็นการ์ด ข่าวก่อนหน้าเป็นบรรทัดเล็ก
@@ -86,13 +126,49 @@ export function ChatRows({ room, peerName }: { room: OrderRoom; peerName: string
       </div>
     );
   };
-  for (const [n, { at, m, ev }] of items.entries()) {
+  const list = items.map((x) => x.m);
+  const sending = photosFirst(pending);
+  let drawn = 0;
+  let skipTo = 0;
+  for (const [n, { at, m: first, ev }] of items.entries()) {
+    if (n < skipTo) continue;
     divider(at);
     if (ev) rows.push(<EventRow key={`e-${ev.at}-${ev.key}-${ev.text}`} ev={ev} room={room} news={news} />);
-    if (m)
-      rows.push(<MessageRow key={m.id} m={m} next={items[n + 1]?.m} read={m.mine ? marks.get(said.indexOf(m)) : undefined} room={room} peerName={peerName} />);
+    if (!first) continue;
+    // รูปติดกันของคนเดียวกันอยู่แถวเดียว · รูปที่กำลังส่งต่อท้ายแถวของตัวเอง
+    const run = photoRun(list, n, authorKey);
+    skipTo = n + Math.max(run, 1);
+    const photos = list.slice(n, n + run) as Msg[];
+    const m = photos.at(-1) ?? first;
+    const mine = run && skipTo === items.length && m.mine && sending[0] && sending[0].at - m.created_at <= PHOTO_GAP;
+    const tail = mine ? sending : [];
+    drawn += tail.length;
+    rows.push(
+      <MessageRow
+        key={first.id}
+        m={m}
+        photos={photos}
+        tail={tail}
+        next={items[skipTo]?.m}
+        read={m.mine ? marks.get(said.indexOf(m)) : undefined}
+        room={room}
+        peerName={peerName}
+        onPhoto={onPhoto}
+      />
+    );
+  }
+  if (sending.length && !drawn) {
+    divider(sending[0].at);
+    drawn = sending.length;
+    rows.push(
+      <div key="sending" className="kc-msg mine">
+        <PhotoRow pics={sending.map(waiting)} onOpen={onPhoto} onRetry={room.retry} />
+        <PhotoNote items={sending} onDrop={room.drop} />
+      </div>
+    );
   }
   for (const [n, p] of pending.entries()) {
+    if (n < drawn) continue;
     divider(p.at);
     rows.push(<PendingMsg key={p.key} item={p} next={pending[n + 1]} onRetry={room.retry} onDrop={room.drop} onEdit={room.setText} />);
   }

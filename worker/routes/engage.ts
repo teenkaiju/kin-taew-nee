@@ -24,7 +24,8 @@ import { inboxSql } from "../../shared/inbox.ts";
 import { kindsOf } from "../../shared/shop-notes.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
 import { chatInsert, chatPending, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
-import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { PHOTO_EXT, photoFile, putChatPhoto, sendChatPhoto } from "../services/chat-photo.ts";
+import { maxSlipBytes, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
 import { placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { orderQueue } from "../services/queue.ts";
@@ -346,7 +347,6 @@ function notifyChat(env: Env, order: Order, shop: { id: string; owner_id: string
 // ---------- รูปในแชท ----------
 /** ขนาดไฟล์สูงสุดต่อรูป: แอปย่อเป็น WebP 1280px ก่อนส่ง (ปกติไม่เกิน 300 KB) */
 const CHAT_PHOTO_BYTES = 3 * 1024 * 1024;
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 /** ส่งรูปในแชท (ลูกค้าหรือร้าน): เก็บแบบเข้ารหัสใน chat/{orderId}/ ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด */
 engage.post("/orders/:id/messages/photo", requireUser, async (c) => {
@@ -361,9 +361,9 @@ engage.post("/orders/:id/messages/photo", requireUser, async (c) => {
   const sender = role === "shop" ? "shop" : "customer";
   const id = c.var.sendId ?? newId();
   const t = nextAt(order);
-  await putSlip(c.env, `chat/${order.id}/${id}.${EXT[up.type]}`, up.buf, up.type);
+  const meta = await putChatPhoto(c.env, `chat/${order.id}`, `${id}.${PHOTO_EXT[up.type]}`, up);
   await c.env.DB.batch([
-    await chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id, c.var.user!.id),
+    await chatInsert(c.env, order.id, sender, "image", "ส่งรูป", meta, t, id, c.var.user!.id),
     c.env.DB.prepare(
       `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?1, ${found.courier ? "chat_seen_courier = ?1, " : ""}${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?2`
     ).bind(t, order.id),
@@ -390,11 +390,8 @@ engage.get("/orders/:id/messages/:mid/photo", requireUser, async (c) => {
   } else if (role === "customer" && m.sender === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id))) {
     return c.text("not found", 404);
   }
-  const file = ((await openMeta(c.env, m.meta)) as { photo?: unknown } | null)?.photo;
-  if (typeof file !== "string" || !/^[\w-]+\.(jpg|png|webp)$/.test(file)) return c.text("not found", 404);
-  const obj = await getSlip(c.env, `chat/${order.id}/${file}`);
-  if (!obj) return c.text("not found", 404);
-  return c.body(obj.body as ArrayBuffer, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=3600" });
+  const file = photoFile(await openMeta(c.env, m.meta));
+  return file ? sendChatPhoto(c, `chat/${order.id}/${file}`) : c.text("not found", 404);
 });
 
 // ---------- ข้อพิพาทเรื่องเงิน: ยินยอมให้แอดมินดูสลิป ----------

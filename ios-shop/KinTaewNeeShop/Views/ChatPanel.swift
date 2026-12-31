@@ -20,7 +20,7 @@ struct ShopChatPanel: View {
     let quick: [String]
     let place: ChatResponse.Place?
     let busy: Bool
-    let onPhoto: (UIImage) async -> Void
+    let onPhoto: () -> Void
     let onCamera: () -> Void
     let onText: (String) -> Void
     /// จุดรับของ (ข้อความ, แนบแผนที่ร้าน)
@@ -63,7 +63,7 @@ struct ShopChatPanel: View {
     private var tiles: some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
-                PickImageButton(onPick: onPhoto) { PanelTile(icon: "photo", title: "รูปภาพ") }
+                Button(action: onPhoto) { PanelTile(icon: "photo", title: "รูปภาพ") }
                 Button(action: onCamera) { PanelTile(icon: "camera", title: "ถ่ายรูป") }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 Button { page = .quick } label: { PanelTile(icon: "text.bubble", title: "ข้อความด่วน") }
                 Button { page = .eta } label: { PanelTile(icon: "clock", title: "แจ้งเวลา") }

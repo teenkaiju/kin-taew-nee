@@ -106,10 +106,8 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
   const live = useLiveRoom(`/orders/${encodeURIComponent(orderId)}/ws`, load, open, onMsg);
   const out = useOutbox(path, (m) => {
     haptic("success");
-    if (!m.photo) {
-      seenIds.current?.add(String(m.id));
-      put({ id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: "text" });
-    }
+    seenIds.current?.add(String(m.id));
+    put({ id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: m.photo ? "image" : "text" });
     live.sent();
     load(); // รูป ข้อความตอบอัตโนมัติ และ "อ่านแล้ว" มาตามหลัง
   });
@@ -121,11 +119,11 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     }, [load])
   );
 
-  /** ส่งข้อความหรือรูปเข้าคิว (รูปย่อเป็น WebP ในเครื่องก่อนส่ง) */
-  function say(body: string, file?: File) {
+  /** ส่งรูปและข้อความเข้าคิว รูปไปก่อน (ย่อเป็น WebP ในเครื่องก่อนส่ง) */
+  function say(body: string, files: File[] = []) {
     setError(null);
-    if (file) out.sendPhoto(file);
-    else out.send(body);
+    for (const f of files) out.sendPhoto(f);
+    if (body) out.send(body);
   }
 
   /** ส่งข้อความที่พิมพ์อยู่ · ว่าง = ไม่ทำอะไร */

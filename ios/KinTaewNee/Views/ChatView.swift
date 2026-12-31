@@ -43,9 +43,9 @@ struct ChatView: View {
     @State private var paidCount: Int?
     @State private var paidPing = 0
     @State private var showPhotoPicker = false
-    @State private var photoItem: PhotosPickerItem?
     @State private var showCamera = false
-    @State private var viewing: ChatMessage?
+    @State private var viewing: PhotoStart?
+    @State private var allPhotos = false
     @State private var peerSeen = 0
     @State private var peerTyping = false
     @State private var muted = false
@@ -138,7 +138,7 @@ struct ChatView: View {
 
     private var options: some View {
         Menu {
-            Button("รูปและออเดอร์ในแชทนี้", systemImage: "photo.on.rectangle") { sheet = .media }
+            Button("รูปในแชท", systemImage: "photo.on.rectangle") { allPhotos = true }
             if open {
                 Button(muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้", systemImage: muted ? "bell" : "bell.slash") {
                     Task { await setMuted(!muted) }
@@ -200,6 +200,7 @@ struct ChatView: View {
         let list: [Item] = items
         let news = events.last { ChatNews.title($0.key) != nil }
         let marks: [String: Bool] = receiptMarks(messages, mine: \.mine) { peerSeen > $0.createdAt }
+        let runs = PhotoRuns(list, photo: photoKey)
         ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
             if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
             switch it {
@@ -207,16 +208,66 @@ struct ChatView: View {
             case .refund(_, let r): auto { RefundCard(refund: r) { t in openOrder { Text(t) }.buttonStyle(CardButtonStyle(main: true)) } }
             case .event(let e):
                 if e == news, let t = ChatNews.title(e.key) { auto { DoneCard(title: t, time: clock(e.at)) } } else { eventLine(e) }
-            case .msg(let m): messageLine(m, mark: marks[m.id], joined: isJoined(list, i, marks))
+            case .msg(let m):
+                if let n = runs.starts[i] { photoLine(list, i, n, marks) } else if !runs.inside.contains(i) { messageLine(m, mark: marks[m.id], joined: isJoined(list, i, marks)) }
             }
         }
     }
 
     @ViewBuilder private var waiting: some View {
-        let list: [Outbox.Item] = pending
+        let queue = WaitingPhotos(pending)
+        if !photosJoin { SendingPhotos(waiting: queue) }
+        let list: [Outbox.Item] = queue.rest
         ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
             pendingRow(p, next: i + 1 < list.count ? list[i + 1] : nil)
         }
+    }
+
+    /// รูปทุกรูปในห้อง
+    private var photos: [ChatPic] { messages.filter { $0.kind == "image" }.map(pic) }
+    private func pic(_ m: ChatMessage) -> ChatPic {
+        ChatPic(id: m.id, path: "\(path)/\(m.id)/photo", who: m.mine ? "คุณ" : m.by?.role == "courier" ? "คนส่ง" : shopName, at: m.createdAt, w: m.meta?.w, h: m.meta?.h)
+    }
+
+    private func photoKey(_ it: Item) -> (who: String, at: Int)? {
+        guard case .msg(let m) = it, m.kind == "image" else { return nil }
+        return (m.mine ? "me" : m.who, m.createdAt)
+    }
+
+    /// รูปที่กำลังส่งต่อท้ายแถวรูปล่าสุดของเรา
+    private var photosJoin: Bool {
+        guard let last = items.last, case .msg(let m) = last, m.mine, m.kind == "image", let first = pending.first, box.image(first.id) != nil else { return false }
+        return first.at - m.createdAt <= photoGap
+    }
+
+    /// รูปติดกันของคนเดียวกันอยู่แถวเดียว
+    private func photoLine(_ list: [Item], _ i: Int, _ n: Int, _ marks: [String: Bool]) -> some View {
+        let run: [ChatMessage] = list[i..<(i + n)].compactMap { it -> ChatMessage? in
+            if case .msg(let m) = it { return m }
+            return nil
+        }
+        let last = run[run.count - 1]
+        let queue: WaitingPhotos? = i + n == list.count && photosJoin ? WaitingPhotos(pending) : nil
+        let joined = isJoined(list, i + n - 1, marks)
+        return HStack(alignment: .bottom) {
+            if last.mine { Spacer(minLength: 48) }
+            VStack(alignment: last.mine ? .trailing : .leading, spacing: 4) {
+                PhotoRow(pics: run.map(pic) + (queue?.pics ?? [])) { viewing = PhotoStart(pics: photos, first: $0.id) }
+                if let queue { PhotoSendNote(items: queue.photos) } else if !joined { caption(last, marks[last.id]) }
+            }
+            if !last.mine { Spacer(minLength: 48) }
+        }
+        .contextMenu { if !last.mine { Button("แจ้งข้อความนี้", systemImage: "exclamationmark.bubble") { reporting = last } } }
+        .padding(.bottom, joined ? -8 : 0)
+        .id(run[0].id)
+    }
+
+    private func caption(_ m: ChatMessage, _ mark: Bool?) -> some View {
+        HStack(spacing: 6) {
+            Text((m.mine || (pushed && m.by?.role != "courier") ? "" : "\(m.who) · ") + clock(m.createdAt)).foregroundStyle(Theme.muted)
+            if let mark { Receipt(read: mark) }
+        }
+        .font(.kCaption)
     }
 
     private func auto<C: View>(@ViewBuilder _ card: () -> C) -> some View {
@@ -334,17 +385,10 @@ struct ChatView: View {
             ReportChatView(orderId: orderId, messageId: nil, quoted: nil, onBlock: blocked ? nil : { Task { await setBlocked(true) } })
         }
         .sheet(item: $sheet) { s in sheetView(s) }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            Task { await sendPicked(item) }
-        }
+        .chatPhotos(photos, viewing: $viewing, all: $allPhotos, picking: $showPhotoPicker) { sendPhotos($0, $1) }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { image in sendPhoto(image) }
+            CameraPicker { image in sendPhotos([image], "") }
                 .ignoresSafeArea()
-        }
-        .fullScreenCover(item: $viewing) { m in
-            PhotoViewer(orderId: orderId, messageId: m.id)
         }
     }
 
@@ -459,23 +503,13 @@ struct ChatView: View {
                 if m.mine { Spacer(minLength: 48) }
                 VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
                     bubble(m)
-                    if !joined {
-                        HStack(spacing: 6) {
-                            Text((m.mine || (pushed && m.by?.role != "courier") ? "" : "\(m.who) · ") + clock(m.createdAt)).foregroundStyle(Theme.muted)
-                            if let mark { Receipt(read: mark) }
-                        }
-                        .font(.kCaption)
-                    }
+                    if !joined { caption(m, mark) }
                 }
                 if !m.mine { Spacer(minLength: 48) }
             }
             .contextMenu {
                 if !m.mine { Button("แจ้งข้อความนี้", systemImage: "exclamationmark.bubble") { reporting = m } }
-                if m.kind == "image" {
-                    Button("ดูรูปเต็ม", systemImage: "arrow.up.left.and.arrow.down.right") { viewing = m }
-                } else {
-                    Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body }
-                }
+                Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body }
             }
         }
     }
@@ -489,11 +523,6 @@ struct ChatView: View {
     @ViewBuilder
     private func bubble(_ m: ChatMessage) -> some View {
         switch m.kind ?? "text" {
-        case "image":
-            Button { viewing = m } label: { ChatPhotoBubble(orderId: orderId, messageId: m.id) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(m.mine ? "รูปที่คุณส่ง" : "รูปจาก\(shopName)")
-                .accessibilityHint("แตะเพื่อดูรูปเต็ม")
         case "order": OrderCardBubble(meta: m.meta)
         case "arrived": DoneCard(title: "บอกร้านแล้วว่าคุณมาถึง")
         case "pickup": PickupCardBubble(meta: m.meta)
@@ -708,13 +737,12 @@ struct ChatView: View {
     // MARK: - แผ่นล่าง
 
     enum ChatSheet: Identifiable {
-        case pickOrder, addMenu, pickupPoint, media, payExtra(OrderExtra)
+        case pickOrder, addMenu, pickupPoint, payExtra(OrderExtra)
         var id: String {
             switch self {
             case .pickOrder: "order"
             case .addMenu: "menu"
             case .pickupPoint: "pickup"
-            case .media: "media"
             case .payExtra(let e): "pay-\(e.id)"
             }
         }
@@ -733,12 +761,6 @@ struct ChatView: View {
             PickupPointSheet { note, coord in
                 Task { await send(["kind": "pickup", "note": note, "lat": coord?.latitude, "lng": coord?.longitude]) }
             }
-        case .media:
-            ChatMediaSheet(
-                orderId: orderId,
-                photos: messages.filter { $0.kind == "image" },
-                messages: messages.filter { ["order", "arrived", "pickup", "extra", "swap"].contains($0.kind ?? "") }
-            )
         case .payExtra(let ex):
             PayExtraSheet(orderId: orderId, extra: ex) { Task { await load() } }
         }
@@ -802,8 +824,7 @@ struct ChatView: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Group {
                     if let img = box.image(p.id) {
-                        Image(uiImage: img).resizable().scaledToFill().frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .accessibilityLabel("รูปที่กำลังส่ง")
+                        PhotoRow(pics: [ChatPic(p, image: img)]) { _ in }
                     } else {
                         Text(p.body)
                             .font(.kBody)
@@ -853,20 +874,12 @@ struct ChatView: View {
         }
     }
 
-    private func sendPicked(_ item: PhotosPickerItem) async {
-        defer { photoItem = nil }
-        guard let raw = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
-            error = "เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น"
-            return
-        }
-        sendPhoto(image)
-    }
-
-    /// ย่อเป็น WebP แล้วส่งขึ้นแชทผ่านคิวเดียวกับข้อความ
-    private func sendPhoto(_ image: UIImage) {
+    /// ย่อเป็น WebP แล้วส่งขึ้นแชทผ่านคิวเดียวกับข้อความ · รูปไปก่อน แล้วตามด้วยข้อความ
+    private func sendPhotos(_ images: [UIImage], _ body: String) {
         error = nil
         withAnimation { showAttach = false }
-        box.send(path, "รูปภาพ", image: image)
+        for image in images { box.send(path, "รูปภาพ", image: image) }
+        if !body.isEmpty { box.send(path, body) }
     }
 
     private func cancelExtra(_ ex: OrderExtra) async {
@@ -1132,53 +1145,6 @@ private struct PickupPointSheet: View {
     }
 }
 
-// MARK: - รูปและออเดอร์ในแชทนี้
-
-private struct ChatMediaSheet: View {
-    let orderId: String
-    let photos: [ChatMessage]
-    let messages: [ChatMessage]
-    @Environment(\.dismiss) private var dismiss
-    @State private var viewing: ChatMessage?
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("รูป") {
-                    if photos.isEmpty {
-                        Text("ยังไม่มีรูปในแชทนี้").font(.kSubheadline).foregroundStyle(Theme.muted)
-                    } else {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                            ForEach(photos.reversed()) { m in
-                                Button { viewing = m } label: {
-                                    ChatPhotoBubble(orderId: orderId, messageId: m.id, side: 100)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("รูปเวลา \(timeText(m.createdAt))")
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-                Section("ออเดอร์และการ์ด") {
-                    if messages.isEmpty {
-                        Text("ยังไม่มี").font(.kSubheadline).foregroundStyle(Theme.muted)
-                    }
-                    ForEach(messages.reversed()) { m in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(m.body).font(.kSubheadline)
-                            Text(timeText(m.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
-                        }
-                    }
-                }
-            }
-            .fullScreenCover(item: $viewing) { m in PhotoViewer(orderId: orderId, messageId: m.id) }
-            .navigationTitle("รูปและออเดอร์ในแชทนี้")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("เสร็จ") { dismiss() } } }
-        }
-    }
-}
-
 // MARK: - จ่ายส่วนเพิ่ม
 
 private struct PayExtraSheet: View {
@@ -1327,147 +1293,6 @@ struct SettingsLinkButton: View {
     var body: some View {
         if let url = URL(string: UIApplication.openSettingsURLString) {
             Link("เปิดการตั้งค่า", destination: url).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-        }
-    }
-}
-
-// MARK: - รูปในแชท
-
-/// โหลดรูปแชทพร้อม token แล้วเก็บไว้ในหน่วยความจำ (รูปไม่เปลี่ยน ใช้ซ้ำได้ทั้งในแชทและหน้ารวมรูป)
-enum ChatPhotoCache {
-    private static let cache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        c.countLimit = 60
-        return c
-    }()
-
-    static func cached(_ orderId: String, _ messageId: String) -> UIImage? {
-        cache.object(forKey: "\(orderId)/\(messageId)" as NSString)
-    }
-
-    static func load(_ orderId: String, _ messageId: String) async -> UIImage? {
-        if let hit = cached(orderId, messageId) { return hit }
-        guard let r = try? await APIClient.shared.raw(orderId == teamRoom ? "/team-chat/photos/\(messageId)" : "/orders/\(orderId)/messages/\(messageId)/photo"),
-              let image = UIImage(data: r.0) else { return nil }
-        cache.setObject(image, forKey: "\(orderId)/\(messageId)" as NSString)
-        return image
-    }
-}
-
-/// รูปในห้องทีมงาน (/team-chat) ใช้ตัวโหลดและหน้าดูรูปเดียวกับแชทออเดอร์
-let teamRoom = "team"
-
-struct ChatPhotoBubble: View {
-    let orderId: String
-    let messageId: String
-    /// ด้านยาวในแชท (หน้ารวมรูปใช้สี่เหลี่ยมจัตุรัสเล็ก)
-    var side: CGFloat = 220
-    @State private var image: UIImage?
-    @State private var failed = false
-
-    /// ในแชทเห็นเต็มรูปทั้งแนวตั้งและแนวนอน ไม่ตัดขอบ (ไม่เกิน 220×300)
-    private var box: CGSize {
-        guard side == 220 else { return CGSize(width: side, height: side) }
-        guard let s = image?.size, s.width > 0, s.height > 0 else { return CGSize(width: 220, height: 220) }
-        let k = min(220 / s.width, 300 / s.height)
-        return CGSize(width: max(80, s.width * k), height: max(60, s.height * k))
-    }
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.fill)
-            if let image, side == 220 {
-                Image(uiImage: image).resizable().scaledToFit()
-            } else if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else if failed {
-                Image(systemName: "photo").foregroundStyle(Theme.muted)
-            } else {
-                ProgressView()
-            }
-        }
-        .frame(width: box.width, height: box.height)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .task(id: messageId) {
-            image = ChatPhotoCache.cached(orderId, messageId)
-            if image == nil {
-                image = await ChatPhotoCache.load(orderId, messageId)
-                failed = image == nil
-            }
-        }
-    }
-}
-
-/// ดูรูปเต็มจอ: ซูมด้วยสองนิ้ว · แตะสองครั้งซูม/คืน
-struct PhotoViewer: View {
-    let orderId: String
-    let messageId: String
-    @Environment(\.dismiss) private var dismiss
-    @State private var image: UIImage?
-    @State private var zoom: CGFloat = 1
-    @State private var base: CGFloat = 1
-    @State private var saved = false
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .scaleEffect(zoom)
-                    .gesture(
-                        MagnifyGesture()
-                            .onChanged { zoom = min(4, max(1, base * $0.magnification)) }
-                            .onEnded { _ in base = zoom }
-                    )
-                    .onTapGesture(count: 2) {
-                        withAnimation(.spring(duration: 0.25)) { zoom = zoom > 1 ? 1 : 2; base = zoom }
-                    }
-                    .accessibilityLabel("รูปในแชท")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.headline)
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(.white)
-                    .background(.white.opacity(0.18), in: Circle())
-            }
-            .accessibilityLabel("ปิด")
-            .padding()
-        }
-        .safeAreaInset(edge: .bottom) {
-            if image != nil {
-                VStack(spacing: 10) {
-                    Text(saved ? "บันทึกรูปแล้ว" : "รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้")
-                        .font(.kCaption).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
-                    Button(saved ? "บันทึกแล้ว" : "บันทึกรูปลงเครื่อง") { Task { await save() } }
-                        .font(.kSubheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(.white)
-                        .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .disabled(saved)
-                }
-                .padding()
-            }
-        }
-        .sensoryFeedback(.success, trigger: saved)
-        .task { image = await ChatPhotoCache.load(orderId, messageId) }
-    }
-
-    /// บันทึกลงคลังรูป (สิทธิ์เพิ่มรูปอย่างเดียว เหมือนบันทึก QR)
-    private func save() async {
-        guard let image else { return }
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else { return }
-        do {
-            try await PHPhotoLibrary.shared().performChanges { _ = PHAssetChangeRequest.creationRequestForAsset(from: image) }
-            saved = true
-        } catch {
-            saved = false
         }
     }
 }

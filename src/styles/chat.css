@@ -157,21 +157,452 @@
   border: 0;
   cursor: zoom-in;
 }
-/* เห็นเต็มรูปทั้งแนวตั้งและแนวนอน ไม่ตัดขอบ */
 .kc-photo img {
   display: block;
+  max-width: 180px;
+  max-height: 160px;
+}
+/* แถวรูป: รูปเดียวไม่ตัด ไม่เกิน 180 × 160 · หลายรูปช่องละ 84 แถวเดียว */
+.kc-pics {
+  display: flex;
+  gap: 3px;
+  width: fit-content;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.kc-pic {
+  position: relative;
+  flex: none;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 0;
+  background: var(--kc-edge);
+  color: #fff;
+  font: inherit;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.kc-pics.one .kc-pic {
+  max-width: 180px;
+}
+/* รูปเก่าไม่รู้ขนาด: กว้างตามรูป */
+.kc-pics.one .kc-pic:not([style]) {
   width: auto;
   height: auto;
-  min-width: 96px;
-  min-height: 72px;
-  max-width: min(240px, 56vw);
-  max-height: 320px;
+  min-width: 84px;
+  min-height: 60px;
+}
+.kc-pics.one .kc-pic:not([style]) img {
+  width: auto;
+  height: auto;
+  max-width: 180px;
+  max-height: 160px;
+}
+.kc-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.kc-pic:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: -3px;
+}
+.kc-pic .veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgb(0 0 0 / 0.55);
+  font-size: 13px;
+  font-weight: 700;
+}
+.kc-pic .veil.big {
+  font-size: 24px;
+}
+.kc-pic .veil.dim {
+  background: rgb(0 0 0 / 0.35);
+}
+.kc-pic .veil.gone {
+  background: var(--kc-soft);
+  color: var(--kc-muted);
+}
+.kc-pic .spin {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  border: 3px solid rgb(255 255 255 / 0.4);
+  border-top-color: #fff;
+  animation: kc-spin 0.8s linear infinite;
+}
+@keyframes kc-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kc-pic .spin {
+    animation-duration: 3s;
+  }
+}
+/* ดูรูปเต็มจอ: เลื่อนซ้ายขวา ซูม ปัดลงเพื่อปิด */
+.kc-gallery {
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #000;
+  color: #fff;
+  overflow: hidden;
+}
+.kc-gallery[open] {
+  display: flex;
+  flex-direction: column;
+}
+.kc-gallery::backdrop {
+  background: transparent;
+}
+.kc-gallery header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) 16px 12px 12px;
+  background: linear-gradient(rgb(0 0 0 / 0.6), transparent);
+}
+.kc-gallery header .tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.kc-gallery header strong {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kc-gallery header small {
+  font-size: 13px;
+  color: #d6d3d1;
+}
+.kc-gallery header .n {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kc-g-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.kc-g-btn.nav {
+  display: none;
+  position: absolute;
+  top: calc(50% - 28px);
+  background: rgb(0 0 0 / 0.5);
+  width: 56px;
+  height: 56px;
+  border-radius: 28px;
+}
+.kc-g-btn.prev {
+  left: 24px;
+}
+.kc-g-btn.next {
+  right: 24px;
+}
+@media (hover: hover) and (min-width: 700px) {
+  .kc-g-btn.nav {
+    display: flex;
+  }
+}
+.kc-gallery :is(button):focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.kc-track {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.kc-track.hold {
+  overflow: hidden;
+}
+.kc-slide {
+  flex: none;
+  width: 100%;
+  height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  touch-action: pan-x;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.kc-slide.zoomed {
+  touch-action: none;
+  cursor: grab;
+}
+.kc-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: center / contain no-repeat;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.kc-gone {
+  color: #d6d3d1;
+}
+.kc-gallery footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px max(20px, env(safe-area-inset-bottom));
+}
+.kc-strip {
+  max-width: 100%;
+  display: flex;
+  gap: 7px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.kc-strip button {
+  flex: none;
+  width: 44px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #292524;
+  opacity: 0.5;
+  cursor: pointer;
+}
+.kc-strip button[aria-current] {
+  opacity: 1;
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+.kc-strip img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.kc-g-save {
+  height: 46px;
+  min-width: 160px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 23px;
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+/* รูปทั้งหมดในห้อง และดูก่อนส่ง: เต็มจอบนมือถือ กล่องกลางจอบนจอกว้าง */
+.kc-allpics,
+.kc-pick {
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  color: var(--kc-ink);
+}
+.kc-allpics[open],
+.kc-pick[open] {
+  display: flex;
+  flex-direction: column;
+}
+.kc-allpics::backdrop,
+.kc-pick::backdrop {
+  background: rgb(12 10 9 / 0.6);
+}
+@media (min-width: 700px) {
+  .kc-allpics,
+  .kc-pick {
+    width: 560px;
+    height: min(760px, calc(100dvh - 48px));
+    margin: auto;
+    border-radius: 24px;
+  }
+}
+:is(.kc-allpics, .kc-pick) header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: max(8px, env(safe-area-inset-top)) 12px 8px 8px;
+  font-size: 17px;
+}
+.kc-allpics .in {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 14px 24px;
+}
+.kc-allpics h2 {
+  margin: 14px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--kc-muted);
+}
+.kc-allpics .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 4px;
+}
+.kc-allpics .kc-pic {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 8px;
+}
+.kc-pick .big {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  background: var(--kc-soft);
+}
+.kc-pick .big img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
-.bubble > .kc-photo {
-  margin: -4px -8px 0;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.06);
+.kc-pick form {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+}
+.kc-picked {
+  display: flex;
+  gap: 14px;
+  padding: 8px 8px 2px 2px;
+  overflow-x: auto;
+}
+.kc-picked > span {
+  position: relative;
+  flex: none;
+}
+.kc-picked button {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.kc-picked > span > button:first-child {
+  display: block;
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--kc-soft);
+}
+.kc-picked .on > button:first-child {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.kc-picked img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.kc-picked .x {
+  position: absolute;
+  right: -10px;
+  top: -10px;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #fff;
+  border-radius: 14px;
+  background: #1c1917;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* พื้นที่กดเต็ม 44 */
+.kc-picked .x::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.kc-picked .add {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  background: var(--kc-soft);
+  color: var(--kc-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kc-pick-note {
+  font-size: 13px;
+  color: #92400e;
+}
+.kc-pick .row {
+  display: flex;
+  gap: 10px;
+}
+.kc-pick .row input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--kc-soft);
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 16px;
+}
+.kc-undo {
+  min-height: 32px;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--kc-muted);
+  text-decoration: underline;
+  cursor: pointer;
 }
 /* การ์ดในแชท: ออเดอร์ จุดรับของ ถึงร้าน ขอเพิ่มเมนู */
 .kc-card {
@@ -1277,18 +1708,6 @@
   outline: 1.5px solid #dc2626;
   outline-offset: 1px;
 }
-.bubble-wait img {
-  display: block;
-  max-width: min(240px, 56vw);
-  max-height: 320px;
-  border-radius: 10px;
-}
-button.kc-photo {
-  border: 0;
-  padding: 0;
-  background: none;
-  cursor: zoom-in;
-}
 .kc-typing {
   display: inline-flex;
   gap: 4px;
@@ -1716,10 +2135,6 @@ button.kc-photo {
 .ch-edits li span {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.kc-photo:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
 }
 .ch-chips {
   display: flex;

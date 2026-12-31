@@ -284,6 +284,22 @@ final class PhoneTests: XCTestCase {
         shot("19i-holiday-saved")
     }
 
+    /// รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง
+    func test2ChatPhotos() {
+        open("?chat=ci-o4")
+        see("และอีก 2 รูป")
+        shot("37e-photos-row")
+        tap(button("รูปที่คุณส่ง"), "รูปในแชท")
+        see("จาก 5")
+        shot("37f-photo-open")
+        app.swipeLeft()
+        shot("37g-photo-next")
+        tap(app.buttons["ปิด"].firstMatch, "ปิดรูป")
+        tap(button("ตัวเลือกแชท"), "ตัวเลือกแชท")
+        tap(app.buttons["รูปในแชท"].firstMatch, "รูปในแชท")
+        shot("37h-photos-all")
+    }
+
     /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     func test2ChatPanel() {
         open("?chat=ci-o2")

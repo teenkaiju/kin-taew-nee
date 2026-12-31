@@ -49,6 +49,7 @@
 
 | งาน | แอป | ต้นแบบ iOS / เว็บ | API และข้อควรรู้ |
 |---|---|---|---|
+| **รูปในแชท: แถวเดียว ดูเต็มจอ ส่งครั้งละ 10** | ลูกค้า + ร้านค้า | `Views/ChatPhotos.swift` (ไฟล์เดียวกันทั้งสองแอป) · ใช้ใน `ChatView.swift` `TeamChatView.swift` (ลูกค้า) `ChatViews.swift` (ร้าน) | กติกาใน CHAT-UI.md ข้อ 7 · โหลดรูปเล็กด้วย `?s=1` · ตอนส่งเพิ่มช่อง `thumb` `w` `h` (ไม่ส่งก็ยังใช้ได้) |
 | **ใบเสร็จแบบใหม่** | ลูกค้า | `Views/ReceiptViews.swift` (`ReceiptPaper` `ReceiptView` `ReceiptsView`) · `ChatCards.swift` (`DoneCard` ช่อง `link`) · แบบ [design/receipt](design/receipt/README.md) | ยอดคิดจากหลังบ้าน แอปไม่ต้องบวกเอง: `GET /orders/:id` → `receipt` · `GET /orders/history` → `orders[].paid_total pay_at receipt_state` · `GET /orders/:id/messages` → `order.receipt` = มีลิงก์ "ดูใบเสร็จ" (docs/APP-API.md หัวข้อใบเสร็จ) · เปลี่ยนชื่อเมนู "ประวัติการจ่าย" เป็น "ใบเสร็จ" |
 | **การ์ดในแชทแบบใหม่ และการ์ดออเดอร์อัปเดตเอง** | ลูกค้า + ร้านค้า | `Views/ChatCards.swift` ทั้งสองแอป · ลูกค้า `ChatView.swift` (`auto` `openOrder`) · ร้าน `ChatViews.swift` | หน้าตาและกติกาอยู่ใน CHAT-UI.md ข้อ 6 · ช่องใหม่ `order.placed_at items ahead reason refund` และ `events[].key` (docs/APP-API.md) · `placed_at` เป็น `null` = ใช้หัวห้องแบบเดิม |
 | **แนบสลิปส่วนเพิ่มหลังออเดอร์จบ และยอดคืนรวมส่วนเพิ่ม** | ลูกค้า + ร้านค้า | ลูกค้า `ExtraCardBubble` `PayExtraSheet` ใน `ChatView.swift` · ร้าน `ShopOrder.refundDue` ใน `Models.swift` | `extras[].can_slip` = โชว์ปุ่ม "โอนไปแล้ว แนบสลิป" (ไม่มี QR) · ร้าน `orders[].extras_paid` บวกกับ `total` ตอนบอกยอดที่ต้องคืน |

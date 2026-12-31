@@ -3,8 +3,8 @@
  * - ข้อมูลและการส่ง: chat/useOrderRoom.ts · แถวในห้อง: chat/ChatRows.tsx · เนื้อหาแต่ละแบบ: chat/MessageBody.tsx
  * - แถบพิมพ์: chat/Composer.tsx · แผง ＋: chat/CustomerMenu.tsx (ลูกค้า) ShopChatMenu.tsx (ร้าน) · ข้อความด่วน: chat/quick.ts
  */
-import { useState, type ReactNode } from "react";
-import { ChatRows } from "@/components/chat/ChatRows.tsx";
+import { useEffect, useState, type ReactNode } from "react";
+import { ChatRows, picOf } from "@/components/chat/ChatRows.tsx";
 import { Composer, usePhotoPicker } from "@/components/chat/Composer.tsx";
 import { CustomerSheetPanel, CustomerTiles, type CustomerSheet } from "@/components/chat/CustomerMenu.tsx";
 import { satangText } from "@/components/chat/money.ts";
@@ -12,10 +12,14 @@ import { customerQuick, shopQuick } from "@/components/chat/quick.ts";
 import { ClosedRoom, EmptyRoom, OrderBar, RoomSkeleton } from "@/components/chat/RoomStates.tsx";
 import type { ChatResp } from "@/components/chat/types.ts";
 import { useOrderRoom } from "@/components/chat/useOrderRoom.ts";
+import { useChatPhotos } from "@/components/ChatPhotos.tsx";
 import { useStick } from "@/components/ChatRoomParts.tsx";
 import { ShopChatMenu } from "@/components/ShopChatMenu.tsx";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
+
+/** หน้าที่ครอบเรียก current() เพื่อเปิด "รูปในแชท" */
+export type PhotosRef = { current: (() => void) | null };
 
 export function ChatPanel({
   orderId,
@@ -28,6 +32,7 @@ export function ChatPanel({
   foot,
   bare = false,
   rider = false,
+  photosRef,
 }: {
   orderId: string;
   peerName: string;
@@ -45,6 +50,8 @@ export function ChatPanel({
   bare?: boolean;
   /** คนส่งเปิดอยู่: เสนอเมนูแทนไม่ได้ (เป็นงานของหน้าร้าน) */
   rider?: boolean;
+  /** ให้เมนูของหน้าที่ครอบเปิด "รูปในแชท" ได้ */
+  photosRef?: PhotosRef;
 }) {
   const room = useOrderRoom({ orderId, rider, onSeen, onData });
   const { me, order, msgs, open, busy, deletesAt } = room;
@@ -64,9 +71,9 @@ export function ChatPanel({
     setMenu(false);
     setSheet(null);
   };
-  const say = (body: string, file?: File) => {
+  const say = (body: string, files?: File[]) => {
     setMenu(false);
-    room.say(body, file);
+    room.say(body, files);
     stick.toEnd();
   };
   const send = () => {
@@ -74,6 +81,13 @@ export function ChatPanel({
     setMenu(false);
     stick.toEnd();
   };
+  const photos = useChatPhotos(
+    (msgs ?? []).filter((m) => m.kind === "image").map((m) => picOf(m, room, peerName)),
+    (files, body) => say(body, files)
+  );
+  useEffect(() => {
+    if (photosRef) photosRef.current = photos.showAll;
+  });
   const pickPhoto = () => picker.photo.current?.click();
   const pickCamera = () => picker.camera.current?.click();
 
@@ -89,7 +103,7 @@ export function ChatPanel({
       <div className="kc-list" ref={stick.ref} role="log" aria-live="polite">
         {msgs === null && <RoomSkeleton />}
         {msgs?.length === 0 && !room.pending.length && !room.events.length && <EmptyRoom room={room} />}
-        <ChatRows room={room} peerName={peerName} />
+        <ChatRows room={room} peerName={peerName} onPhoto={photos.open} />
       </div>
       {stick.jump}
       {foot}
@@ -146,10 +160,12 @@ export function ChatPanel({
           menuOpen={menu || !!sheet}
           onMenu={() => (menu || sheet ? closeMenus() : setMenu(true))}
           onFocus={() => setMenu(false)}
-          onFile={(f) => say(t("รูปภาพ"), f)}
+          onPick={photos.pick}
+          onShoot={(f) => say("", [f])}
           onSend={send}
         />
       )}
+      {photos.layer}
     </section>
   );
 }

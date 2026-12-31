@@ -23,7 +23,8 @@ struct TeamChatView: View {
     @State private var atEnd = true
     /// ข้อความล่าสุดของทีมงานที่เห็นแล้ว (nil = เพิ่งเปิดห้อง ยังไม่ดัง)
     @State private var heard: String?
-    @State private var viewing: TeamMessage?
+    @State private var viewing: PhotoStart?
+    @State private var allPhotos = false
     @FocusState private var typing: Bool
 
     static let name = "ทีมงานกินแถวนี้"
@@ -36,7 +37,14 @@ struct TeamChatView: View {
             if session.isLoggedIn { room } else { LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อแชทกับทีมงาน") }
         }
         .background(Theme.bgSoft)
-        .fullScreenCover(item: $viewing) { m in PhotoViewer(orderId: teamRoom, messageId: m.id) }
+        .chatPhotos(photos, viewing: $viewing, all: $allPhotos, picking: .constant(false))
+        .toolbar {
+            if !photos.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { allPhotos = true } label: { Image(systemName: "photo.on.rectangle").foregroundStyle(Theme.ink) }.accessibilityLabel("รูปในแชท")
+                }
+            }
+        }
         .navigationTitle(Self.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
@@ -61,6 +69,7 @@ struct TeamChatView: View {
                             .padding(.top, 48)
                         }
                         let marks = receiptMarks(list.filter { $0.kind != "system" }, mine: \.mine) { peerSeen >= $0.createdAt }
+                        let runs = PhotoRuns(list) { m in m.kind == "image" ? (who: m.mine ? "me" : m.authorName ?? "", at: m.createdAt) : nil }
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, m in
                             if i == 0 || dayText(list[i - 1].createdAt) != dayText(m.createdAt) {
                                 Text(dayText(m.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
@@ -69,17 +78,14 @@ struct TeamChatView: View {
                             }
                             if m.kind == "system" {
                                 Text("\(m.body) · \(timeText(m.createdAt))").font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity).id(m.id)
-                            } else if m.kind == "image" {
+                            } else if let n = runs.starts[i] {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Button { viewing = m } label: { ChatPhotoBubble(orderId: teamRoom, messageId: m.id) }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel("รูปจากทีมงาน")
-                                        .accessibilityHint("แตะเพื่อดูรูปเต็ม")
-                                    Text(timeText(m.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
+                                    PhotoRow(pics: list[i..<(i + n)].map(pic)) { viewing = PhotoStart(pics: photos, first: $0.id) }
+                                    Text(timeText(list[i + n - 1].createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .id(m.id)
-                            } else {
+                            } else if !runs.inside.contains(i) {
                                 let next = i + 1 < list.count && list[i + 1].kind != "system" ? list[i + 1] : nil
                                 let joined = marks[m.id] == nil && next.map { sameGroup(m.mine, m.createdAt, $0.mine, $0.createdAt) } == true
                                 SayBubble(text: m.body, mine: m.mine, meta: joined ? nil : (m.mine ? "" : m.authorName.map { "\($0) · " } ?? "") + timeText(m.createdAt), read: marks[m.id])
@@ -111,6 +117,11 @@ struct TeamChatView: View {
             .onChange(of: messages?.count) { _, _ in if asking { withAnimation { proxy.scrollTo("help", anchor: .bottom) } } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if messages != nil, !asking { composer } else { ErrorBanner(message: error).padding(error == nil ? 0 : 16) } }
+    }
+
+    private var photos: [ChatPic] { (messages ?? []).filter { $0.kind == "image" }.map(pic) }
+    private func pic(_ m: TeamMessage) -> ChatPic {
+        ChatPic(id: m.id, path: "/team-chat/photos/\(m.id)", who: m.mine ? "คุณ" : "ทีมงาน", at: m.createdAt)
     }
 
     private var composer: some View {
