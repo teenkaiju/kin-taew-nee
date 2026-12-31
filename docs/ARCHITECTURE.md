@@ -51,6 +51,7 @@ kin-taew-nee/
   ข้อมูลที่ผู้ใช้พิมพ์ (ชื่อร้าน เมนู แชท) ไม่แปล · `npm run i18n:check` ฟ้องข้อความที่ยังไม่มีคำแปล
 - ชื่อตัวแปร/ฟังก์ชันเป็นภาษาอังกฤษ, คอมเมนต์ใช้ภาษาไทยได้
 - **รูปแบบโค้ด**: Prettier (`npm run format`) · ก่อน push ให้ผ่าน `npm run check`
+- **ตัวเตือนโค้ด**: `npm run lint` (อยู่ใน `check`) จับการลืม `await` ตัวแปรที่ไม่ได้ใช้ และกฎของ hook · กฎอยู่ใน `tools/lint/` ติดตั้งแยกเพราะ typescript-eslint ยังไม่รองรับ TypeScript 7 · หลังบ้านลืม `await` = ไม่ผ่าน · หน้าเว็บเป็นคำเตือน จำนวนคำเตือนมีเพดาน แก้ได้เท่าไรให้ลดเพดานตาม
 
 ## เพิ่มฟีเจอร์ต้องแก้ตรงไหน (31 ธ.ค. 2569)
 
@@ -67,6 +68,9 @@ kin-taew-nee/
 | ข้อมูลใหม่จากเซิร์ฟเวอร์ | `types.ts` แล้วส่งออกจาก `useOrderRoom.ts` |
 
 **หลังบ้าน**: `routes/` ตรวจสิทธิ์และแปลงคำขอเป็นคำตอบ · ขั้นตอนและคำสั่งฐานข้อมูลอยู่ใน `services/` · คำนวณหรือข้อความล้วนอยู่ใน `lib/` และมีเทสต์ · ตัวอย่างให้ทำตาม: แนบสลิป `routes/customer.ts` → `services/order-slip.ts` → `lib/order-slip-note.ts`
+
+- เช็กร้านและสิทธิ์: ใส่ `withShop` · `withApproved` (เจ้าของร้านที่อนุมัติแล้ว) · `withOrder` (ออเดอร์ของร้านนี้) จาก `services/shop-access.ts` ไว้ก่อน handler แล้วใช้ `c.var.shop` / `c.var.order` ห้ามเขียนเช็กซ้ำเอง
+- ออเดอร์: คิดราคาและบันทึก `order-create.ts` · เปลี่ยนสถานะ `order-moves.ts` · สลิป `order-slip.ts` `order-rest-slip.ts` · คืนเงิน `refunds.ts` `refund-slip.ts`
 
 **เปลี่ยนสถานะออเดอร์ รายการเติม Token เรื่องคืนเงิน และเรื่องร้องเรียน**: ใส่สถานะเดิมใน `WHERE` ทุกครั้ง แล้วเช็ก `meta.changes` ก่อนแจ้งเตือนหรือทำอย่างอื่นต่อ · มีหลายคำสั่งใน `batch` ให้ใส่ `orderStillIn()` ในคำสั่งอื่นและวาง UPDATE สถานะไว้ท้ายสุด · ตัวอย่าง: `reject` ใน `routes/shop.ts` · เทสต์ `tests/unit/order-status-race.test.ts` และ `money-status-race.test.ts`
 
@@ -120,7 +124,8 @@ kin-taew-nee/
 ดู [SECURITY.md](SECURITY.md) (ใครเห็นข้อมูลอะไร, การเข้ารหัส, rate limit) และ [SCALING.md](SCALING.md) (แคช, คอขวด, แผนทำแอปมือถือ)
 
 ## API สำหรับแอปมือถือในอนาคต
-ทุกอย่างอยู่ใต้ `/api` ใช้ JSON · เว็บใช้คุกกี้ · แอปมือถือ/ระบบอื่นใช้ `Authorization: Bearer <access_token>` (1 ชม.) + refresh token (90 วัน หมุนทุกครั้ง) จาก `/api/auth/app/*` — คู่มือเต็ม [APP-API.md](APP-API.md)
+ทุกอย่างอยู่ใต้ `/api` ใช้ JSON · เว็บใช้คุกกี้ · แอปมือถือ/ระบบอื่นใช้ `Authorization: Bearer <access_token>` (1 ชม.) + refresh token (90 วัน หมุนทุกครั้ง) จาก `/api/auth/app/*` — คู่มือเต็ม [APP-API.md](APP-API.md) · รายการคำสั่งทั้งหมดที่สร้างจากโค้ด [API-LIST.md](API-LIST.md)
+- **กันแอปรุ่นเก่าพัง**: `scripts/api-list.mjs` (`npm run api:check` รายการตรงกับโค้ด คำสั่งที่แอปใช้ไม่หาย) และ `tests/unit/api-shape.test.ts` (ช่องในคำตอบเทียบกับที่จดไว้ใน `tests/shapes/`) · กติกาใน APP-API.md "แก้ API โดยไม่ให้แอปรุ่นเก่าพัง"
 - โค้ด: `worker/routes/app-auth.ts`, `worker/services/app-tokens.ts` (ตาราง `app_grants` = เครื่องที่เข้าสู่ระบบ), `worker/services/google-id.ts` + `worker/lib/jwt.ts` (ตรวจ Google ID token)
 - ที่อยู่เว็บ/API/คุกกี้ทั้งหมดมาจาก `shared/site-config.ts` → `shared/sites.ts` (พร้อมย้ายไปโดเมนของตัวเอง เช่น `api.<โดเมน>`) · CORS อนุญาตเฉพาะเว็บของเรา (`worker/services/security.ts`)
 

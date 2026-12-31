@@ -9,7 +9,7 @@ import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { AcctIcon } from "@/features/customer/pages/AccountSettingsPage.tsx";
 import type { SavedRefundAccount } from "@/features/customer/components/RefundBlock.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
-import { enablePush, pushState, type PushState } from "@/lib/push.ts";
+import { pushState, type PushState } from "@/lib/push.ts";
 import { customerSound, setSoundEnabled, soundEnabled, unlockSound } from "@/lib/sound.ts";
 import { CopyIcon, useCopied } from "@/lib/transitions.tsx";
 import { locale, t } from "@/lib/i18n.ts";
@@ -93,8 +93,8 @@ export function PhoneAccount({ user, me, summary, invite, counts, problemHref, r
             <PhRow icon={<AcctIcon name="ticket" />} label={t("โค้ดส่วนลด")} href="/account/codes">
               {counts.codes ? <span className="ph-pill brand">{t("ใช้ได้ {0}", { 0: counts.codes })}</span> : undefined}
             </PhRow>
-            {!user.is_demo && <PhRow icon={<AcctIcon name="wallet" />} label={t("ประวัติการจ่าย")} href="/account/payments" />}
-            <PhRow icon={<AcctIcon name="receipt" />} label={t("ประวัติการสั่ง")} href="/account/history" />
+            {!user.is_demo && <PhRow icon={<AcctIcon name="receipt" />} label={t("ใบเสร็จ")} href="/account/payments" />}
+            <PhRow icon={<AcctIcon name="doc" />} label={t("ประวัติการสั่ง")} href="/account/history" />
           </div>
           <div className="ph-group">
             {me.staff ? (
@@ -144,8 +144,6 @@ function Invite({ code }: { code: string }) {
 }
 
 /* ---------- ตั้งค่า ---------- */
-
-type Prefs = Record<"order" | "chat" | "promo", boolean>;
 
 export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
   const { reload } = useSession();

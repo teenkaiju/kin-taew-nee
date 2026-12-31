@@ -30,7 +30,18 @@ npm run check
 git add -A && git commit -m "อธิบายสิ่งที่เปลี่ยน"
 git push -u origin feat/ชื่องานสั้นๆ
 ```
+
+ทดสอบแบบเปิดหน้าเว็บแล้วกดจริง (GitHub รันให้ทุก PR อยู่แล้ว · ใช้หลังบ้านจำลองในเครื่อง ไม่แตะเว็บจริง)
+
+```bash
+npx playwright install chromium   # ครั้งแรกครั้งเดียว
+npm run build && bash scripts/ci-shop-backend.sh
+for f in seed-ci-customer seed-e2e; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/$f.sql; done
+npx playwright test
+```
 แล้วเปิด PR บน GitHub → ขอรีวิว → แก้ตามคอมเมนต์ → กด **Squash and merge** → ลบ branch
+
+ส่ง commit ใหม่ใน PR เดิม GitHub จะหยุดรอบตรวจของ commit เก่าเอง (ขึ้นว่า cancelled) ดูผลเฉพาะ commit ล่าสุด
 
 ## ทดสอบแอป iOS บน Mac ของเรา
 ไม่ต้องรอคิวเครื่อง Mac ของ GitHub (ต้องมี Xcode และเครื่องจำลอง iOS)

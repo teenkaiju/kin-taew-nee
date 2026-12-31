@@ -3,6 +3,15 @@
 แอป Android/iOS ใช้ API ตัวเดียวกับเว็บทั้ง 3 (worker `kin-taew-nee`) ต่างกันแค่วิธีล็อกอิน:
 เว็บใช้คุกกี้ · แอปใช้ **token** ส่งใน header `Authorization: Bearer …`
 
+> รายชื่อคำสั่งทั้งหมด (สร้างจากโค้ด ตรงกันเสมอ) อยู่ใน [API-LIST.md](API-LIST.md) · รายละเอียดที่แอปต้องรู้อยู่ในไฟล์นี้
+
+## สารบัญ
+1. พื้นฐาน: [ที่อยู่ API](#ที่อยู่-api) · [แก้ API โดยไม่ให้แอปรุ่นเก่าพัง](#แก้-api-โดยไม่ให้แอปรุ่นเก่าพัง) · [รูปแบบที่ใช้ร่วมกัน](#รูปแบบที่ใช้ร่วมกัน) · [ข้อผิดพลาด](#ข้อผิดพลาดที่เจอได้ทุกคำสั่ง) · [สถานะออเดอร์](#สถานะออเดอร์และเงินคืน)
+2. บัญชี: [token สองตัว](#token-สองตัว) · [ล็อกอิน](#ล็อกอิน) · [หลังล็อกอิน](#หลังล็อกอิน) · [ลบบัญชี](#ลบบัญชี--delete-account)
+3. ตารางคำสั่งของแอปลูกค้า: [ล็อกอินและเริ่มใช้](#ล็อกอินและเริ่มใช้) · [หน้าแรกและร้าน](#หน้าแรกและร้าน) · [สั่งและจ่าย](#สั่งและจ่าย) · [ออเดอร์ของฉัน](#ออเดอร์ของฉัน) · [แชท](#แชท) · [หน้าบัญชี](#หน้าบัญชี) · [แจ้งเตือนและวิดเจ็ต](#แจ้งเตือนและวิดเจ็ต)
+4. ตารางคำสั่งของแอปร้าน: [ร้านและสมัครร้าน](#ร้านและสมัครร้าน) · [ออเดอร์ของร้าน](#ออเดอร์ของร้าน) · [งานส่ง](#งานส่ง) · [เมนูและวัตถุดิบ](#เมนูและวัตถุดิบ) · [โปรและโค้ด](#โปรและโค้ด) · [แชทกับแอดมิน](#แชทกับแอดมิน) · [พนักงาน](#พนักงาน) · [รายงาน รีวิว และการเงิน](#รายงาน-รีวิว-และการเงิน)
+5. [ตัวอย่างข้อมูล](#ตัวอย่างข้อมูล) (ข้อมูลสมมติทั้งหมด)
+
 ## ที่อยู่ API
 | ช่วง | Base URL |
 |---|---|
@@ -14,6 +23,86 @@
 - แอปไม่ต้องส่ง `Origin` (Bearer ไม่โดนตรวจ CSRF) · จำกัดอัตราเหมือนเว็บ (ตอบ 429)
 
 เว็บของเราที่อยู่คนละโดเมนย่อยกับ API (เช่น เว็บ `kintaewnee.com` เรียก `api.kintaewnee.com`) เรียกได้ด้วย CORS อัตโนมัติ · เว็บอื่นไม่ได้ · แอปมือถือไม่ต้องใช้ CORS
+
+## แก้ API โดยไม่ให้แอปรุ่นเก่าพัง
+คนที่ไม่กดอัปเดตยังใช้แอปรุ่นเก่ากับหลังบ้านตัวใหม่ หลังบ้านจึงต้องตอบแบบที่รุ่นเก่าอ่านได้เสมอ
+
+**ทำได้เลย:** เพิ่มคำสั่งใหม่ · เพิ่มช่องใหม่ในคำตอบ · รับช่องใหม่ที่ไม่บังคับ
+
+**ห้ามทำ**
+| ห้าม | เพราะ |
+|---|---|
+| ลบหรือเปลี่ยนชื่อคำสั่ง | แอปรุ่นเก่ายังเรียกอยู่ |
+| ลบหรือเปลี่ยนชื่อช่องในคำตอบ | แอปอ่านไม่เจอ หน้าอาจว่างหรือเปิดไม่ได้ |
+| เปลี่ยนชนิดของช่อง (รวมถึงจำนวนเต็มเป็นทศนิยม และช่องที่มีค่าเสมอให้เป็น `null`) | แอปอ่านค่าไม่ได้ ทั้งหน้าอาจพัง |
+| บังคับช่องที่แอปรุ่นเก่าไม่ได้ส่ง | รุ่นเก่าจะทำรายการไม่ได้ |
+
+ค่าใหม่ในช่องเดิม (เช่น สถานะออเดอร์ใหม่ `kind` ข้อความใหม่) แอปรุ่นเก่าไม่รู้จัก: ดูก่อนว่ารุ่นเก่าจะแสดงอะไร และให้ `body` หรือข้อความสำรองอ่านรู้เรื่องเสมอ
+
+**ตัวเช็กอัตโนมัติ** (อยู่ใน `npm run check` ทุก PR ต้องผ่าน)
+| ตัวเช็ก | ไม่ผ่านเมื่อ | ทำอย่างไร |
+|---|---|---|
+| `npm run api:check` | `docs/API-LIST.md` ไม่ตรงกับโค้ด · คำสั่งที่แอปเคยใช้หายไป · แอปเรียกคำสั่งที่ไม่มี · คำสั่งที่แอปใช้ยังไม่มีในไฟล์นี้ | เพิ่มหรือเปลี่ยนคำสั่ง: รัน `npm run api:list` แล้วเขียนแถวในไฟล์นี้ · คำสั่งหาย: เอากลับมา |
+| `tests/unit/api-shape.test.ts` | ช่องในคำตอบหายไปหรือเปลี่ยนชนิด · คำขอแบบที่แอปส่งอยู่ถูกปฏิเสธ | แก้โค้ดให้ตอบแบบเดิม · ช่องใหม่ไม่ทำให้ตก มีแค่คำเตือนให้รัน `npm run api:shapes` |
+
+- `tests/shapes/*.json` จดทุกช่องและชนิดที่หลังบ้านตอบ (เช่น `"orders[].total": "int"`) แยกตามกลุ่ม: `home` หน้าแรกและร้าน · `orders` ออเดอร์ · `chat` แชท · `account` บัญชี · `shop-orders` `shop-menu` `shop-manage` ร้าน · **อยากรู้ทุกช่องของคำสั่งไหน เปิดไฟล์นี้**
+- ยังไม่ได้จดช่องในคำตอบ (เช็กแค่ว่าคำสั่งยังอยู่): ล็อกอินที่ต้องใช้ Google Apple หรืออีเมล · สายสด · รูปบางชนิด · ค้นหาสถานที่ `POST /places` · จ่ายส่วนที่ขาด · ตรวจสลิปซ้ำ
+- `tests/shapes/app-commands.json` จดคำสั่งที่แอปเคยใช้ เพิ่มได้ ห้ามลบ (รุ่นเก่าในเครื่องคนยังเรียกอยู่)
+- `npm run api:shapes` เพิ่มช่องใหม่ให้เท่านั้น ไม่ลบและไม่แก้ชนิดให้ · คำสั่งใหม่ที่แอปใช้ ให้เพิ่มการเรียกใน `api-shape.test.ts` ด้วย
+
+**ถ้าจำเป็นต้องเลิกช่องหรือคำสั่งจริง ๆ:** ถามเจ้าของก่อน → ออกแอปรุ่นที่ไม่ใช้แล้ว → ตั้งรุ่นต่ำสุดในหน้าแอดมิน (`GET /app/version` บอกให้รุ่นเก่ากว่าอัปเดต ดู [RELEASE-APPS.md](RELEASE-APPS.md)) → ค่อยลบออกจากโค้ดและแก้ไฟล์ใน `tests/shapes` ด้วยมือ พร้อมบอกเหตุผลใน PR
+
+## รูปแบบที่ใช้ร่วมกัน
+- **เงิน** เป็นสตางค์ จำนวนเต็ม (4500 = 45 บาท) · **Token** เป็นจำนวนเต็ม 1 = 1 Token ไม่ใช่สตางค์ · **เวลา** เป็น Unix วินาที · ช่วงเวลาในวันเป็นนาทีจากเที่ยงคืน (540 = 9:00) · วันในสัปดาห์ 0 = อาทิตย์
+- **ตอบสำเร็จ**: คำสั่งที่แค่บันทึกตอบ `{ "ok": true }` · คำสั่งที่สร้างของใหม่ตอบ `{ "id": "…" }`
+- **ค่าใช่/ไม่ใช่** บางช่องที่มาจากฐานข้อมูลตรง ๆ เป็น `1`/`0` (เช่น `available` `is_open` ใน `GET /shop`) บางช่องเป็น `true`/`false` ดูใน `tests/shapes`
+- **อัปโหลดรูป** ส่งแบบ `multipart/form-data` ช่อง `file` (JPG PNG WEBP) · รูปร้านและเมนูแนบรูปเล็กช่อง `thumb` เพิ่มได้ · สลิปแนบ `qr` (ข้อความที่แอปอ่านจาก QR บนสลิป) และ `text` (ตัวหนังสือที่แอปอ่านจากรูป) เพิ่มได้ ไม่บังคับ
+- **รูปส่วนตัว** (สลิป รูปในแชท QR) ต้องแนบ token ทุกครั้ง · ห้ามแอปเก็บถาวร · **รูปร้านและเมนู** (`image_url`) เปิดได้เลย ต่อท้าย `?s=sm` ได้รูปเล็ก
+- **ส่งข้อความซ้ำอย่างปลอดภัย** ใส่หัว `X-Send-Id` และ `X-Send-Try` ดู [CHAT-REALTIME.md](CHAT-REALTIME.md)
+- **สายสด (WebSocket)** ใช้แค่บอกว่ามีของใหม่ แล้วแอปโหลดคำสั่งปกติซ้ำ · ต่อไม่ได้ให้ดึงเป็นระยะแทน · รายละเอียดใน [CHAT-REALTIME.md](CHAT-REALTIME.md)
+- **ภาษา** ข้อความจากเซิร์ฟเวอร์เป็นไทย · กล่องแจ้งเตือนขออังกฤษได้ด้วย `?lang=en`
+
+## ข้อผิดพลาดที่เจอได้ทุกคำสั่ง
+```json
+{ "error": "ร้านปิดอยู่ตอนนี้", "code": "shop_closed" }
+```
+`error` เป็นข้อความไทยพร้อมแสดง · `code` มีเฉพาะเรื่องที่แอปต้องทำต่างออกไป (ไม่มี = แสดง `error` อย่างเดียว)
+
+| status | ความหมาย | แอปทำอะไร |
+|---|---|---|
+| 400 | ข้อมูลที่ส่งไม่ครบหรือไม่ถูก | แสดง `error` ให้แก้ |
+| 401 | `login_required` ยังไม่ล็อกอิน · `invalid_token` token หมดอายุ | ต่ออายุแล้วส่งซ้ำ 1 ครั้ง ไม่ได้ = หน้าล็อกอิน |
+| 403 | ไม่มีสิทธิ์ · มี `needs` = ต้องทำอะไรก่อน: `terms` ยอมรับข้อกำหนด `profile` กรอกชื่อ `shop_terms` ข้อกำหนดร้าน | พาไปหน้าที่ต้องทำแล้วกลับมาทำต่อ |
+| 404 | ไม่พบ (หรือเป็นของคนอื่น) | กลับหน้าก่อนหรือโหลดใหม่ |
+| 409 | ทำตอนนี้ไม่ได้ เพราะสถานะเปลี่ยนไปแล้วหรือติดเงื่อนไข | แสดง `error` แล้วโหลดใหม่ |
+| 410 | QR หมดอายุ | ขอใหม่ |
+| 422 | รูปหรือสลิปใช้ไม่ได้ | ให้เลือกรูปใหม่ |
+| 429 | กดถี่เกินไป | รอแล้วลองใหม่ ห้ามวนส่งเอง |
+| 5xx | ระบบมีปัญหา | แสดงปุ่มลองใหม่ |
+
+`code` ที่ใช้อยู่ · แอปต้องรับ `code` ที่ไม่รู้จักได้ด้วย (แสดง `error`)
+| เรื่อง | `code` |
+|---|---|
+| บัญชี | `login_required` `invalid_token` `suspended` `invalid_grant` `reused` `refresh_in_progress` `invalid_id_token` `bad_request` `not_configured` `not_found` · อีเมลดูที่ [ล็อกอิน](#ล็อกอิน) |
+| บล็อก | `blocked` คู่สนทนาบล็อกไว้ · `blocked_by_shop` ร้านไม่รับออเดอร์จากบัญชีนี้ |
+| สั่งและจ่าย | `order_too_old` สั่งไว้นานเกินไป · `shop_closed` · `item_gone` เมนูหมด · `slip_qr_unreadable` `slip_date_mismatch` `slip_too_old` `slip_refused` แนบสลิปไม่ผ่าน ให้แสดง `error` · `refund_short` ยอดบนสลิปคืนเงินไม่พอ |
+| แชทและค้นหา | `chat_pending` มีเรื่องค้างตอบ ลบแชทไม่ได้ · `search_down` ค้นแผนที่ไม่ได้ตอนนี้ |
+| ลบบัญชีไม่ได้ | `open_orders` `open_refund` `has_shop` `is_staff` `is_admin` `is_demo` `shop_orders` `shop_refunds` `shop_disputes` |
+
+## สถานะออเดอร์และเงินคืน
+`method` วิธีรับ: `pickup` รับที่ร้าน · `delivery` ร้านส่ง · `dinein` กินที่ร้าน — `pay_method`: `promptpay` โอนแล้วแนบสลิป · `payshop` จ่ายตรงกับร้าน
+
+| `status` | ความหมาย | ไปต่อ |
+|---|---|---|
+| `pending_payment` | รอจ่าย | `slip_review` · `awaiting_slip` |
+| `awaiting_slip` | QR หมดเวลาแล้ว ยังแนบสลิปหรือขอ QR ใหม่ได้ | `slip_review` |
+| `slip_review` | จ่ายแล้ว รอร้านยืนยันเงินเข้าและรับออเดอร์ | `preparing` · `rejected` |
+| `preparing` | กำลังทำ | รับที่ร้าน `ready` · ร้านส่ง `delivering` · กินที่ร้าน `served` |
+| `ready` `delivered` `served` | พร้อมรับ / ส่งถึงแล้ว / เสิร์ฟแล้ว | `completed` (ลูกค้ากดได้รับแล้ว หรือร้านกดจบ) |
+| `delivering` | กำลังไปส่ง | `delivered` |
+| `completed` `cancelled` `rejected` | จบแล้ว / ลูกค้ายกเลิก / ร้านปฏิเสธ | จบ |
+
+`refund.status`: `awaiting_info` รอลูกค้าบอกบัญชี → `awaiting_transfer` รอร้านโอน → `sent` ร้านโอนแล้ว → `done` ลูกค้าได้รับ หรือ `disputed` ลูกค้าแจ้งว่าไม่ได้รับ
 
 ## token สองตัว
 | | access token | refresh token |
@@ -201,6 +290,16 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 `{token, environment: "sandbox"|"production"}` เก็บ device token ไว้ (`DELETE /push/apns/:token` ตอนออกจากระบบ) · ยังไม่ส่งจริง ต้องมีบัญชี Apple Developer แบบเสียเงิน + คีย์ APNs ก่อน
 
+## ใบเสร็จของลูกค้า
+หลังบ้านคิดยอดให้ทั้งหมด (`shared/receipt.ts` `worker/services/receipt.ts`) แอปแสดงตามนั้น ช่องใหม่ทุกช่องต้องอ่านแบบ "ไม่มีก็ได้"
+- `GET /orders/:id` → `receipt` หรือ `null` (ร้านยังไม่ยืนยันเงิน หรือไม่เคยได้รับเงิน):
+  - `state`: `paid` · `free` (0฿) · `refunding` รอเงินคืน · `refunded` คืนแล้ว
+  - `paid` จ่ายจริงทั้งหมด · `order_paid` เฉพาะออเดอร์ · `extras[]{name,qty,price}` และ `extras_paid` ส่วนเพิ่มในแชทที่ร้านยืนยันเงินแล้ว
+  - `paid_at` · `refund_amount` `refunded_at` (น้อยกว่า `paid` = คืนบางส่วน) · `cancelled_by` `shop`/`customer`/`null` · `reason`
+  - `receipt_down: true` = คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว ให้บอกว่าลองใหม่ ไม่ใช่ "ไม่มีใบเสร็จ"
+- `GET /orders/history?month=YYYY-MM` → `orders[]` เพิ่ม `pay_at` (เวลาที่จ่าย ใช้จัดเดือนและวัน) `paid_total` (รวมส่วนเพิ่ม) `receipt_state` (`null` = ยังไม่มีใบเสร็จ) · `paid` `refunded` `spent` นับจากเงินที่จ่ายจริง · `partial: true` = ใบเก่ายังไม่ครบ
+- `GET /orders/:id/messages` → `order.receipt` (`true` เมื่อออเดอร์จบแล้วและมีใบเสร็จ เฉพาะลูกค้า)
+
 ## แจ้งเตือนสด — ช่อง `live` ใน `GET /orders/:id`
 
 `{phase, ahead, pin, left, waited}` หรือ `null` · `POST /orders/:id/live` และ `DELETE /live/:token` สำหรับ iPhone · รายละเอียดทั้งหมดใน [LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md)
@@ -305,3 +404,439 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 ## ลบแชททีมงานฝั่งตัวเอง (28 ธ.ค. 2569)
 - `case.deletes_at` ใน `GET /shop/support` และ `GET /team-chat`: เวลาที่แชทของเคสที่ปิดแล้วจะลบเอง (48 ชม. หลังปิด) · เคสเปิดอยู่ = `null`
 - `DELETE /shop/support/chat` และ `DELETE /team-chat/chat`: ลบฝั่งตัวเอง ได้หลังปิดเคสแล้ว ไม่งั้นได้ 409 · อีกฝั่งยังเห็นจนครบ 48 ชม.
+
+# คำสั่งที่แอปใช้
+อ่านตาราง: **ส่ง** = ช่องใน JSON (มี `?` ท้าย = ไม่บังคับ) · **ได้** = ช่องหลักในคำตอบ ทุกช่องพร้อมชนิดอยู่ใน `tests/shapes/` · **ผิดพลาด** = เฉพาะที่ต่างจาก [ข้อผิดพลาดที่เจอได้ทุกคำสั่ง](#ข้อผิดพลาดที่เจอได้ทุกคำสั่ง) (ไม่พบของที่ขอ = 404 ทุกคำสั่ง จึงไม่เขียนซ้ำ) · 🌐 = ไม่ต้องล็อกอิน
+
+## ล็อกอินและเริ่มใช้
+รายละเอียดการล็อกอินแต่ละแบบอยู่ที่ [ล็อกอิน](#ล็อกอิน) · ล็อกอินสำเร็จได้คู่ token เหมือนกันทุกแบบ
+
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /auth/config` 🌐 | | `app{google, line, apple, email, google_web_client_id}` เปิดปุ่มไหนได้ · ช่องนอก `app` เป็นของเว็บ | |
+| `POST /auth/app/google` 🌐 | `id_token` `nonce?` `device_name?` `platform?` | คู่ token | 401 `invalid_id_token` · 403 `suspended` · 503 `not_configured` |
+| `POST /auth/app/apple` 🌐 | `identity_token` `nonce` `name?` `authorization_code?` `device_name?` `platform?` | คู่ token | เหมือน Google |
+| `POST /auth/email/signup` 🌐 | `email` `password` `name?` | `resend_in` ส่งรหัสทางอีเมลแล้ว | 400 `bad_email` `weak_password` · 409 `exists` · 429 `too_soon` |
+| `POST /auth/email/verify` 🌐 | `email` `code` + หัว `X-Client: app` | คู่ token | 400 `wrong_code` `code_expired` · 429 `code_locked` |
+| `POST /auth/email/login` 🌐 | `email` `password` + หัว `X-Client: app` | คู่ token | 401 `wrong_password` · 429 `locked` |
+| `POST /auth/email/reset` 🌐 | `email` | `resend_in` ตอบเหมือนกันเสมอ | 429 `too_soon` |
+| `POST /auth/email/reset/confirm` 🌐 | `email` `code` `password` + หัว `X-Client: app` | คู่ token (เครื่องอื่นออกจากระบบหมด) | เหมือน verify |
+| `POST /auth/demo` 🌐 | `as`: `customer` `shop` `admin` + หัว `X-Client: app` | คู่ token ของบัญชีทดลอง | 403 ปิดอยู่ |
+| `POST /auth/app/refresh` 🌐 | `refresh_token` | คู่ token ใหม่ | ดู [ต่ออายุ](#ต่ออายุ--post-authapprefresh) |
+| `POST /auth/app/logout` | `refresh_token?` | `ok` เสมอ | |
+| `GET /me` 🌐 | | `user` หรือ `null` · `needs{terms, profile, shop_terms}` ต้องทำอะไรก่อน · `shop{id, name, status, is_open}` ร้านของฉัน · `staff{id, name, role}` ร้านที่เป็นพนักงาน · `removed_from{name, at}` เพิ่งถูกนำออกจากร้าน · `unread` แจ้งเตือนที่ยังไม่อ่าน | ไม่ตอบ 401 |
+| `POST /account/terms` | ลูกค้า: `accept` `privacy` `promo?` · ร้าน: `kind: "shop"` `accept` `customer_data` | `ok` | 400 ยังไม่ติ๊ก |
+| `POST /account/profile` | `name` `nickname` `home_note?` `promo?` | `ok` | 400 |
+| `GET /app/version` 🌐 | | `ios` และ `android`: `min_version` ต่ำกว่านี้ต้องอัปเดต · `latest_version` · `notes` · `store_url` | |
+| `GET /app/version/shop` 🌐 | | เหมือนบน สำหรับแอปร้าน | |
+| `POST /funnel` 🌐 | `step`: `view_shop` `add_cart` | 204 ไม่มีเนื้อหา · นับแบบไม่ระบุตัวคน | 400 |
+
+## หน้าแรกและร้าน
+คำสั่งกลุ่มนี้ดูได้โดยไม่ล็อกอิน ล็อกอินแล้วร้านที่บล็อกไว้จะหายไป
+
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /shops` 🌐 | | `shops[]`: `id` `name` `description` `image_url` `cuisine` `groups[]` `lat` `lng` · เปิดไหม `is_open` `hours` `closure` `closure_part` · คิว `queue_count` `queue_minutes` `prep_minutes` `busy` · รับแบบไหน `methods{pickup, delivery, dinein}` `payshop` `pickup_slots` · ค่าส่ง `delivery` `delivery_summary` · `rating` `rating_count` · `sponsored` การ์ดโฆษณา | |
+| `GET /demo/shops` | | เหมือน `/shops` แต่เป็นร้านตัวอย่าง (บัญชีทดลองเท่านั้น คนอื่นได้รายการว่าง) | |
+| `GET /shops/:id` 🌐 | | `shop` เหมือนบน · `categories[]{id, name}` · `items[]{id, category_id, name, description, price, available, image_url, options[]}` · `promos[]` โปรของร้าน · `deals` เมนูที่ลดราคา (คีย์ = รหัสเมนู) | 404 |
+| `GET /shops/:id/slots` 🌐 | | `slots[]{at, left}` ช่วงเวลานัดรับที่เลือกได้ | |
+| `GET /shops/:id/codes` 🌐 | | `codes[]{code, description, audience, ends_at, left}` โค้ดที่ร้านเปิดให้เห็น | |
+| `GET /shops/:id/reviews` 🌐 | | `reviews[]{id, name, rating, body, tags[], reply, team_reply, created_at}` | |
+| `GET /search` 🌐 | `?q=` ไม่เกิน 60 ตัว | `results[]{shop_id, count, items[], named, score}` เรียงแล้ว · `similar[]` เมื่อไม่เจอ · `suggest[]{text, kind, shops}` · `query{text, fixed}` · `items[]` แบบเดิม | |
+| `GET /spin/menu` 🌐 | | `items[]{id, name, price, image_url, shop_id, shop_name}` สำหรับวงล้อสุ่มเมนู | |
+| `GET /banners` 🌐 | | `banners[]{id, shop_id, shop_name, image_url, weight, new_shop}` `weight` = โอกาสขึ้นก่อน | |
+| `POST /ads/banner-events` 🌐 | `views[]` รหัสแบนเนอร์ที่เห็น (ไม่เกิน 5) · `tap` รหัสที่แตะ | 204 | 400 |
+| `POST /ads/card-views` 🌐 | `shops[]` รหัสร้านของการ์ดโฆษณาที่ขึ้นจอ (ไม่เกิน 5) | 204 | 400 |
+| `POST /ads/click` 🌐 | `shopId` | `ok` | 400 |
+| `GET /favorites` | | `shop_ids[]` | |
+| `PUT /favorites/:shopId` | | `ok` (ซ้ำได้) | 404 |
+| `DELETE /favorites/:shopId` | | `ok` | |
+| `POST /places` 🌐 | `q` | `places[]{name, detail, lat, lng}` ไม่เกิน 6 | 503 `search_down` |
+| `POST /places/near` 🌐 | `lat` `lng` ของหมุดที่ลูกค้าปักเอง | `auto` ชื่อที่เติมให้ได้หรือ `null` · `list[]{name, detail, lat, lng, m}` | |
+| `GET /places/names` 🌐 | | `names[]` = `[ชื่อ, lat, lng]` | |
+| `GET /img/*` 🌐 | `?s=sm` รูปเล็ก | ไฟล์รูป ใช้ตาม `image_url` ที่ได้มา ไม่ต้องประกอบเอง | 404 |
+
+`closure` = ช่วงที่ร้านหยุดทั้งวัน `{from, to, now, reopen, note}` วันที่แบบ `YYYY-MM-DD` · `closure_part` = หยุดบางเวลา/บางวิธี `{from, to, now, at: [นาทีเริ่ม, นาทีจบ], only: ["delivery"]}` · `hours` = `{auto, days: 7 วันเริ่มวันอาทิตย์ แต่ละวันเป็นช่วง [นาทีเปิด, นาทีปิด]}`
+
+`options[]` ตัวเลือกเมนู: `{id, name, min, max, choices: [{id, name, price, sold_out}]}` · `price` บวกเพิ่มจากราคาเมนู · `min` 1 = ต้องเลือก
+
+## สั่งและจ่าย
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `POST /quote` 🌐 | ตะกร้า (ข้างล่าง) | `subtotal` `delivery_fee` `free_delivery` `next_free_at` `distance_m` · `discount` จากโค้ด `discount_code` `discount_error` โค้ดใช้ไม่ได้เพราะอะไร · `promo_discount` `promos[]{id, name, amount}` · `platform_discount` · `total` | 400 ร้านปิด เมนูหมด ไม่ถึงขั้นต่ำ ไกลเกิน · `needsPin: true` = ยังไม่ปักหมุด · `distanceM` = ระยะที่ไกลเกิน |
+| `POST /orders` | ตะกร้า | `id` `code` เลขที่ลูกค้าเห็น | 400 เหมือน `/quote` หรือโค้ดใช้ไม่ได้ · 403 + `needs` · 403 `blocked_by_shop` · 409 ช่วงนัดรับเต็ม โค้ดหมด |
+| `GET /orders/:id/qr.svg` | | รูป QR พร้อมเพย์ (SVG) เมื่อ `status = pending_payment` | 410 QR หมดอายุ |
+| `POST /orders/:id/new-qr` | | `qr_expires_at` (ยังไม่หมดอายุ = เวลาเดิม) | 409 `order_too_old` `shop_closed` `item_gone` หรือขอไม่ได้แล้ว |
+| `POST /orders/:id/slip` | multipart `file` `qr?` `text?` | `status: "slip_review"` · `check` ผลอ่านสลิปไว้แสดง (`verdict` `amount_expected` `amount_read` `needs_shop_confirm` …) | 400/422 รูปหรือ QR ใช้ไม่ได้ · 409 สลิปใช้กับออเดอร์นี้ไม่ได้ หรือแนบไม่ได้แล้ว · แสดง `error` ตามที่ได้ |
+| `GET /orders/:id/slip` | | รูปสลิปของออเดอร์ (ลูกค้าและร้าน) | 404 |
+| `GET /orders/:id/rest-qr` | | `payload` ข้อความทำ QR · `amount` ส่วนที่ขาด · `promptpay_name` | 409 ไม่มียอดค้าง |
+| `POST /orders/:id/rest-slip` | multipart เหมือนสลิป | `paid` ครบแล้วหรือรอร้านตรวจ | เหมือนสลิป |
+| `GET /orders/:id/rest-slip` | | รูปสลิปส่วนที่จ่ายเพิ่ม | 404 |
+| `GET /orders/:id/payshop-qr` | | รูป QR ของร้าน เมื่อ `pay_method = payshop` | 404 |
+| `POST /orders/:id/paid-at-shop` | | `ok` ลูกค้าแจ้งว่าจ่ายกับร้านแล้ว | 409 |
+
+**ตะกร้า** (ใช้ทั้ง `/quote` และ `/orders`)
+| ช่อง | ชนิด | ความหมาย |
+|---|---|---|
+| `shopId` | ข้อความ | รหัสร้าน |
+| `items[]` | รายการ | `{id, qty, choices?: ["g1:c1"], note?}` · `id` = รหัสเมนู หรือ `combo:<รหัสโปร>` · `choices` = `รหัสกลุ่ม:รหัสตัวเลือก` |
+| `method` | ข้อความ | `pickup` `delivery` `dinein` |
+| `payMethod?` | ข้อความ | `promptpay` (ไม่ส่ง = ค่านี้) `payshop` |
+| `lat?` `lng?` `phone?` `note?` `placeBy?` | | บังคับเมื่อร้านส่ง: หมุดและเบอร์โทร · `note` จุดส่ง · `placeBy` = `typed` `search` `near` |
+| `pickupAt?` | เวลา | นัดรับ ใช้ค่า `at` จาก `/shops/:id/slots` · ไม่ส่ง = เร็วที่สุด |
+| `tableLabel?` `tableSession?` | ข้อความ | กินที่ร้าน: โต๊ะ และรหัสรอบโต๊ะที่แอปสร้างเอง (สั่งเพิ่มหลายรอบ) |
+| `discountCode?` | ข้อความ | โค้ดร้าน รหัสชวน หรือโค้ดรางวัล 1 โค้ดต่อออเดอร์ |
+| `sendDiet?` `fromAd?` | ใช่/ไม่ใช่ | ส่งข้อมูลการกินให้ร้าน · เข้าร้านจากการ์ดโฆษณา |
+
+## ออเดอร์ของฉัน
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /orders` | `?filter=` `pickup` `delivery` `dinein` `cancelled` · `?q=` · `?before=<created_at>` · `?limit=` (สูงสุด 50) | `orders[]` ช่องเดียวกับ `order` ข้างล่าง เพิ่ม `shop_name` `item_count` `item_summary` `refund_status` | |
+| `GET /orders/:id` | | `order` · `items[]{id, menu_item_id, name, qty, price, choices[], options_text, note}` · `shop{id, name, phone, lat, lng, promptpay_name}` · `queue{no, ahead, calling, wait_min, slip_wait_min}` หรือ `null` · `refund` หรือ `null` · `rounds[]` ออเดอร์อื่นของโต๊ะเดียวกัน · `extras_total` · `chat_unread` · `live` ดู [LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md) · `promptpay_hint` | 404 |
+| `GET /orders/history` | `?month=YYYY-MM` | `month` `months[]` · `orders[]{id, code, shop_name, status, method, total, refund_status, refund_amount, paid_at, created_at}` · `paid` `refunded` `spent` ของเดือน | |
+| `GET /orders/again` | | `orders[]{id, total, items[], shop}` สั่งซ้ำได้ทันที | |
+| `POST /orders/:id/cancel` | `reason?` | `refund` = ร้านต้องคืนเงินไหม | 409 ร้านรับไปแล้ว |
+| `POST /orders/:id/received` | | `ok` ลูกค้าได้รับแล้ว → `completed` | 409 ยังไม่ถึงขั้น |
+| `POST /orders/:id/refund-info` | `channel` `promptpay` หรือ `bank` · `account_no` `account_name` · `bank` (เมื่อเป็นธนาคาร) · `save?` เก็บไว้ใช้ครั้งหน้า · หรือ `use_saved: true` อย่างเดียว | `ok` | 400 เลขไม่ถูก · 409 แก้ไม่ได้แล้ว |
+| `GET /orders/:id/refund-slip` | | รูปสลิปที่ร้านโอนคืน | 404 |
+| `POST /orders/:id/refund-received` | | `ok` ปิดเรื่องคืนเงิน | 409 |
+| `POST /orders/:id/refund-not-received` | `note?` | `ok` ส่งเรื่องให้ทีมงาน | 409 |
+| `GET /orders/:id/dispute` | | `dispute{kind, can_share, slip_shared}` หรือ `null` | |
+| `POST /orders/:id/dispute/share-slip` | | `ok` ยินยอมให้ทีมงานดูสลิปของเรื่องนี้ | 409 |
+| `GET /orders/:id/review` | | `can_review` · `review{rating, body, tags[], reply, team_reply, created_at}` หรือ `null` | |
+| `POST /orders/:id/review` | `rating` 1–5 · `body?` ไม่เกิน 300 ตัว · `tags?` `tasty` `generous` `fast` `kind` | `ok` | 400 · 409 รีวิวแล้วหรือเกิน 7 วัน |
+| `PATCH /orders/:id/review` | เหมือนบน (ไม่ส่ง `tags` = ป้ายเดิม) | `ok` | 409 เกิน 7 วัน |
+| `DELETE /orders/:id/review` | | `ok` | 409 เกิน 7 วัน |
+| `POST /orders/:id/problem` | `category` `missing` `wrong` `food` `not_confirmed` `no_refund` `other` · `body?` (`other` ต้องมี) | `id` | 409 แจ้งไว้แล้ว ยังไม่จ่าย หรือเกิน 7 วัน |
+| `GET /orders/:id/problem` | | `problem{id, category, category_text, body, status, created_at, shop_replied_at, escalated_at, closed_at}` หรือ `null` | |
+| `POST /reviews/:id/report` | `reason` · `part?` `review` หรือ `reply` | `id` | 400 |
+
+ช่องหลักใน `order`: `id` `code` `status` `method` `pay_method` · เงิน `subtotal` `delivery_fee` `discount` `promo_discount` `platform_discount` `total` · รับของ `pickup_code` `pickup_at` `queue_no` `table_label` · ส่ง `delivery_lat` `delivery_lng` `delivery_note` `distance_m` `phone` `delivered_photo` · จ่าย `qr_active` `qr_expires_at` `has_slip` `slip_check` `paid_at` · เหตุผล `cancel_reason` `reject_reason` · เวลา `created_at` `ready_at` `arrived_at` `updated_at`
+
+## แชท
+มี 4 ห้อง: ออเดอร์ (`/orders/:id/messages`) · ถามร้านก่อนสั่ง (`/shops/:id/ask`) · ลูกค้ากับทีมงาน (`/team-chat`) · ร้านกับแอดมิน ([ข้างล่าง](#แชทกับแอดมิน)) · การ์ดในแชทดู [การ์ดในแชทและขอเพิ่มเมนู](#การ์ดในแชทและขอเพิ่มเมนู-12-ธค-2569)
+
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /chats` | | `chats[]` แชทตามออเดอร์ · `asks[]` ถามก่อนสั่ง · `team{unread, last}` | |
+| `GET /chats/unread` | | `chats` `asks` `team` จำนวนที่ยังไม่อ่าน · `latest` ข้อความใหม่สุด `{order_id, code, shop_name, body, at}` · `latest_ask` | |
+| `GET /orders/:id/messages` | `?open=1` เปิดห้องอยู่ (นับว่าอ่านแล้ว) | `messages[]{id, sender, kind, body, meta, mine, by, created_at}` · `me` `open` `blocked` `muted` `courier` · `peer_seen_at` `peer_typing` · `extras[]` `events[]` `order` `shop` · `quick[]` ข้อความด่วนของร้าน · `deletes_at` | |
+| `POST /orders/:id/messages` | `body` ไม่เกิน 500 ตัว · หรือการ์ด `kind` `order` + `order_id` / `arrived` / `pickup` + `note` หรือ `lat` `lng` | `id` `created_at` | 403 `blocked` · 409 แชทปิดแล้ว |
+| `POST /orders/:id/messages/photo` | multipart `file` ไม่เกิน 3 MB | `id` `created_at` | 400 · 403 `blocked` · 409 |
+| `GET /orders/:id/messages/:mid/photo` | | รูป | 404 |
+| `POST /orders/:id/typing` | | `ok` บอกว่ากำลังพิมพ์ (ใช้เมื่อสายสดต่อไม่ได้) | |
+| `GET /orders/:id/ws` | WebSocket | สัญญาณว่ามีของใหม่ | ดู CHAT-REALTIME |
+| `POST /orders/:id/chat/mute` | `muted` | `muted` | |
+| `DELETE /orders/:id/chat` | | `ok` ลบฝั่งตัวเอง | 409 `chat_pending` |
+| `POST /orders/:id/report` | `reason` `message_id?` | `id` | 400 |
+| `GET /orders/:id/chat/shareable` | | `orders[]{id, code, item_summary, method, status, total, created_at}` ออเดอร์ที่ส่งเป็นการ์ดได้ | |
+| `POST /orders/:id/extras` | `items[]{item_id, qty}` ไม่เกิน 10 เมนู · `note?` | `id` `amount` `status: "pending"` | 409 ขอไม่ได้ตอนนี้ เมนูหมด หรือค้างครบ 3 คำขอ |
+| `POST /orders/:id/extras/:eid/cancel` | | `ok` | 409 |
+| `POST /orders/:id/extras/:eid/answer` | (ร้าน) `accept` | `status` `accepted` หรือ `rejected` | 409 ตอบไปแล้ว |
+| `GET /orders/:id/extras/:eid/qr` | | `payload` ข้อความทำ QR · `amount` · `promptpay_name` | 410 |
+| `POST /orders/:id/extras/:eid/slip` | multipart เหมือนสลิปออเดอร์ | `status: "paid_review"` | เหมือนสลิปออเดอร์ |
+| `GET /orders/:id/extras/:eid/slip` | | รูปสลิป | 404 |
+| `POST /orders/:id/extras/:eid/confirm` | (ร้าน) `ok` เงินเข้าไหม | `status` | 409 |
+| `GET /orders/:id/swaps` | (ร้าน) | `lines[]{id, name, qty, price, choices[]}` เมนูที่เสนอแทนได้ (ราคาเท่ากัน) | |
+| `POST /orders/:id/swaps` | (ร้าน) `line_id` `menu_item_id` | `id` | 403 `blocked` · 409 |
+| `POST /orders/:id/swaps/:mid/answer` | (ลูกค้า) `accept` | `ok` | 409 ตอบไปแล้ว |
+| `GET /shops/:id/ask` | | `messages[]{id, sender, body, mine, auto, created_at}` · `shop{id, name, open}` · `blocked` `keep_days` `peer_seen_at` `now` | |
+| `POST /shops/:id/ask` | `body` ไม่เกิน 500 ตัว | `id` `created_at` | 403 `blocked_by_shop` · 409 ร้านของตัวเอง หรือบล็อกร้านอยู่ |
+| `DELETE /shops/:id/ask` | | `ok` ลบฝั่งตัวเอง | |
+| `GET /shops/:id/ask/ws` | WebSocket | | |
+| `POST /shops/:id/ask/report` | `reason` | `ok` | 400 |
+| `GET /team-chat` | | `messages[]{id, sender, kind, body, author_name, mine, created_at}` · `case{no, topic, title, open, opened_at, closed_at, deletes_at, can_rate, stars, note}` หรือ `null` · `help[]` คำถามที่พบบ่อย · `peer_seen_at` `now` | |
+| `POST /team-chat/messages` | `body` ไม่เกิน 1,000 ตัว · `topic?` เรื่องที่ถาม (รหัสจาก `help[]`) | `id` `created_at` | 400 |
+| `GET /team-chat/photos/:id` | | รูปที่ทีมงานส่ง | 404 |
+| `GET /team-chat/ws` | WebSocket | | |
+| `POST /team-chat/cases/:no/rate` | `stars` 1–5 · `note?` | `ok` | 400 ให้คะแนนไม่ได้แล้ว |
+| `DELETE /team-chat/chat` | | `ok` ลบฝั่งตัวเอง | 409 เคสยังไม่ปิด |
+| `GET /blocks` | | `shop_ids[]` · `shops[]{id, name, image_url}` | |
+| `POST /shops/:id/block` | | `ok` | |
+| `DELETE /shops/:id/block` | | `ok` | |
+
+## หน้าบัญชี
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /account/summary` | `?month=YYYY-MM` | `month` `orders` `spent` `avg` `prev_spent` `weekly[]` `top_shops[]` `top_menu` `usual_hour` | |
+| `GET /account/diet` | | `diet{allergies[], spice, diets[], note}` | |
+| `PUT /account/diet` | ช่องใน `diet` (ส่งทั้งชุด) · `spice` `none` `mild` `normal` `hot` หรือ `null` | `diet` ที่บันทึก | |
+| `GET /account/notify-prefs` | | `prefs{order, chat, daily_spin, review, fav_open, promo}` | |
+| `PUT /account/notify-prefs` | เฉพาะหมวดที่เปลี่ยน | `prefs` ทั้งชุด | |
+| `GET /account/addresses` | | `addresses[]{id, label, place, note, lat, lng, is_default, created_at}` · `max` | |
+| `POST /account/addresses` | `label` `lat` `lng` · `place?` `note?` `is_default?` | `id` | 400 · 409 ครบ 10 ที่ |
+| `PATCH /account/addresses/:id` | เฉพาะช่องที่เปลี่ยน | `ok` | 400 |
+| `DELETE /account/addresses/:id` | | `ok` | |
+| `GET /account/favorites` | | `shops[]{id, name, image_url, rating}` · `menus[]{id, name, price, available, image_url, shop_id, shop_name}` | |
+| `PUT /account/favorite-menus/:id` | | `ok` | 404 |
+| `DELETE /account/favorite-menus/:id` | | `ok` | |
+| `GET /account/codes` | | `codes[]{id, code, source, shop_id, shop_name, description, discount{kind, value, min_order, max_discount}, expires_at, state}` | |
+| `POST /account/codes` | `code` `shop_id?` | `ok` | 400 · 404 · 409 โค้ดนี้ใส่ตอนสั่งได้เลย |
+| `DELETE /account/codes/:id` | | `ok` | |
+| `GET /account/invite` | | `enabled: false` = ซ่อนการ์ด · เปิดอยู่ได้ `code` `friend_amount` `reward_amount` `min_order` `reward_days` `invited_count` `invited[]{name, state, at}` | |
+| `GET /account/reviews` | | `pending[]` รอรีวิว · `written[]` เขียนแล้ว (`editable`) · `shown_as` ชื่อที่คนอื่นเห็น | |
+| `GET /account/problems` | | `problems[]` ช่องเดียวกับ `GET /orders/:id/problem` เพิ่ม `code` `shop_name` | |
+| `GET /account/refund-account` | | `saved{channel, bank, account_hint, account_name, updated_at}` หรือ `null` · เลขแสดงแค่ท้าย | |
+| `DELETE /account/refund-account` | | `ok` | |
+| `GET /account/delete-check` | `?with_shop=1` | `ok` ลบได้ไหม · `block{error, code}` ติดอะไร · `shop{role, name, tokens, staff, payback}` | |
+| `DELETE /account` | `?with_shop=1` | `ok` | 409 + `code` ดู [ลบบัญชี](#ลบบัญชี--delete-account) |
+
+## แจ้งเตือนและวิดเจ็ต
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /notifications` | `?lang=en` | `notifications[]{id, kind, title, body, url, read, created_at}` · `days` เก็บกี่วัน · `url` คือหน้าที่จะเปิดเมื่อแตะ | |
+| `POST /notifications/read` | `ids[]` หรือ `category` · ไม่ส่งอะไร = อ่านทั้งหมด | `ok` | 400 |
+| `POST /push/apns` | `token` `environment` `sandbox` หรือ `production` | `ok` | 400 |
+| `DELETE /push/apns/:token` | | `ok` เรียกตอนออกจากระบบ | |
+| `POST /push/fcm` | `token` | `ok` | 400 |
+| `DELETE /push/fcm/:token` | | `ok` | |
+| `POST /orders/:id/live` | `token` ของการ์ดสดบน iPhone · `environment` | `push` เซิร์ฟเวอร์ส่งสดได้ไหม | 400 |
+| `DELETE /live/:token` | | `ok` | |
+| `POST /widget/token` | `site` `customer` หรือ `shop` | `token` สำหรับวิดเจ็ตเท่านั้น อ่านได้อย่างเดียว | 403 ใช้ได้เฉพาะแอป |
+| `GET /widget` | หัว `X-Widget-Token` | ลูกค้า: `at` `order{id, code, shop, method, live}` หรือ `null` · `more` · `again` · `favs[]{id, name, queue}` — ร้าน: `kind` `none` / `jobs` (งานส่ง `out` `total` `jobs[]`) / `board` (`shop` `state` `wait` `cooking` `ready`) | 401 `invalid_token` ขอใหม่ |
+
+## ร้านและสมัครร้าน
+คำสั่งที่ขึ้นต้นด้วย `/shop` ใช้กับร้านของบัญชีที่ล็อกอิน (เจ้าของหรือพนักงาน) · ใครใช้คำสั่งไหนได้ดูช่อง "ใครใช้ได้" ใน [API-LIST.md](API-LIST.md) · ไม่มีสิทธิ์ = 403 · บัญชีที่ไม่มีร้าน = 404 "ยังไม่มีร้าน"
+
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /shop` | | `shop` (ข้างล่าง) หรือ `null` · `role` `owner` `front` `delivery` `help` · `on_duty` พนักงานส่งเปิดรับงานไหม | |
+| `POST /shop` | `name` `promptpay_id` `promptpay_name` · `description?` `phone?` `lat?` `lng?` `ref_code?` | `id` ร้านใหม่ รออนุมัติ | 400 · 403 + `needs: "shop_terms"` · 409 มีร้านแล้ว |
+| `POST /shop/code-check` | `ref_code` | `kind` `free` หรือ `invite` · `title` `months` `tokens` | 400 ไม่พบโค้ด |
+| `GET /shop/signup-offer` | | `free_months` | |
+| `GET /shop/signup-code` | | `code` ที่ใส่ไว้ตอนสมัคร หรือ `null` | 404 อนุมัติแล้ว |
+| `PUT /shop/signup-code` | `ref_code` | `code{kind, code, title, months, tokens}` | 400 · 409 อนุมัติแล้ว |
+| `PATCH /shop` | เฉพาะช่องที่เปลี่ยน (ข้างล่าง) | `shop` | 400 · 409 เปิดร้านไม่ได้ตอนนี้ |
+| `POST /shop/image` | multipart `file` `thumb?` | `image_url` รูปปก | 400 |
+| `GET /shop/setup` | | `steps{cover, menu, photos, hours, groups}` ทำอะไรไปแล้ว · `menus` `photos` `auto[]` | |
+| `POST /shop/busy` | `action` `extra` + `minutes` 10 20 · `pause_delivery` + `minutes` 15 30 · `clear` | `shop` | 400 · 409 ร้านไม่ได้เปิดส่ง |
+| `POST /shop/payshop-qr` | multipart `file` | `ok` | 400 |
+| `GET /shop/payshop-qr` | | รูป QR ของร้าน | 404 |
+| `GET /shop/slip-bank` | | `available` `on` `used` `cap` เช็กเงินเข้ากับธนาคาร | |
+| `POST /shop/slip-bank` | `on` | เหมือนบน | 409 ยังเปิดไม่ได้ |
+| `GET /shop/payout-history` | | `changes[]{id, kind, by_name, device, old_name, old_tail, new_name, new_tail, created_at}` เปลี่ยนบัญชีรับเงินเมื่อไร เห็นแค่เลขท้าย | |
+
+ช่องหลักใน `shop`: `id` `name` `status` (`pending` `changes_requested` `approved` …) `admin_note` · เปิดไหม `open_state` (`open` `paused` `closed`) `is_open` `opens_at` `closed_until` `hours` `closures[]` `hold` · `accept_pickup` `accept_delivery` `accept_dinein` · คิว `prep_minutes` `queue_minutes` `queue_auto` `slot_capacity` `busy_extra_min` `busy_until` `delivery_pause_until` · `delivery_config` · `payshop_*` · `food_groups[]` · ช่องเรื่องเงิน (`promptpay_*` `token_balance` `fee_overdue`) ส่งให้เจ้าของเท่านั้น พนักงานไม่ได้ช่องเหล่านี้เลย
+
+`PATCH /shop` รับ: `name` `description` `phone` `lat` `lng` `cuisine` `food_groups` (ไม่เกิน 3 หรือ `null`) · `open_state` `open` `paused` `closed` · `hours{auto, days}` · `closures[]{from, to, note?, at?, only?, ahead?}` · `accept_pickup` `accept_delivery` `accept_dinein` · `prep_minutes` 1–120 · `queue_minutes` 1–30 · `queue_auto` · `slot_capacity` 0–50 · `delivery_config{min_order, fee_tiers[]{up_to_km, fee}, rules[]{type, min_subtotal, discount?}}` · `payshop_enabled` `payshop_pickup` `payshop_dinein` · `promptpay_id` `promptpay_name`
+
+## ออเดอร์ของร้าน
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /shop/orders` | | `orders[]` ออเดอร์บนบอร์ด · `walkins[]` คิวหน้าร้าน · `chats[]` ออเดอร์ที่มีแต่แชท ห้ามขึ้นบอร์ด · `asks[]` ลูกค้าถามก่อนสั่ง · `stats{today, sales_today, month_completed, refunds_pending, platform}` (เงินเห็นเฉพาะเจ้าของ) | |
+| `GET /shop/orders/done` | | `since` `orders[]` `walkins[]` ที่จบแล้ววันนี้ | |
+| `GET /shop/badges` | | `new_orders` `chat_unread` `ask_unread` `support_unread` `alerts_unread` `refunds_pending` ตัวเลขบนแท็บ | |
+| `GET /shop/live/ws` | WebSocket | สัญญาณว่าออเดอร์ของร้านเปลี่ยน | |
+| `POST /shop/orders/:id/confirm-payment` | | `ok` เงินเข้าแล้ว รับออเดอร์ → `preparing` | 409 ไม่ได้รอตรวจสลิป |
+| `POST /shop/orders/:id/recheck-slip` | | `found` ธนาคารตอบว่าเจอไหม | 409 ตรวจไม่ได้ตอนนี้ |
+| `POST /shop/orders/:id/advance` | | `status` ขั้นถัดไปตามวิธีรับ | 409 ไปต่อไม่ได้ |
+| `POST /shop/orders/:id/reject` | `reason?` ลูกค้าเห็น · `not_paid?` ไม่พบเงินเข้า | `ok` | 409 · `not_paid` หลังทีมงานตรวจแล้วว่าเงินเข้า |
+| `POST /shop/orders/:id/not-paid` | `note?` | `ok` แจ้งทีมงานภายหลังว่าเงินไม่เข้า | 409 ยังไม่ยืนยัน เกิน 7 วัน หรือทีมงานปิดเรื่องของออเดอร์นี้แล้ว |
+| `POST /shop/orders/:id/assign` | `courier_id` หรือ `null` ให้หน้าร้านส่งเอง | `ok` | 409 มอบไม่ได้ หรือคนส่งปิดรับงาน |
+| `POST /shop/orders/:id/report-customer` | `reason` | `id` | 400 |
+| `POST /shop/orders/:id/block-customer` | | `ok` | |
+| `GET /shop/blocked` | | `customers[]{id, name, created_at}` | |
+| `DELETE /shop/blocked/:id` | | `ok` | |
+| `POST /shop/walkins` | `items[]{id, qty}` · `dine_in?` `note?` | `walkin{id, queue_no, status, dine_in, items[], note, total, created_at, ready_at, updated_at}` | 400 |
+| `POST /shop/walkins/:id/advance` | | `status` | 409 |
+| `POST /shop/walkins/:id/cancel` | | `ok` | 409 |
+| `GET /shop/asks/:id` | | `messages[]` `customer_name` `blocked` `keep_days` `peer_seen_at` `now` | |
+| `POST /shop/asks/:id/messages` | `body` ไม่เกิน 500 ตัว | `id` `created_at` | 403 `blocked` |
+| `GET /shop/asks/:id/ws` | WebSocket | | |
+| `DELETE /shop/asks/:id` | | `ok` ลบฝั่งร้าน | |
+| `POST /shop/asks/:id/block` | | `ok` | 403 เจ้าของเท่านั้น |
+| `POST /shop/asks/:id/report` | `reason` | `ok` | 400 |
+| `GET /shop/chat-settings` | | `quick[]` ข้อความด่วน · `auto_reply` · `defaults[]` · `max` | |
+| `PUT /shop/chat-settings` | `quick[]` `auto_reply` (ว่าง = ปิด) | `quick[]` `auto_reply` | 400 |
+
+`orders[]` ฝั่งร้านมีช่องของ `order` ปกติ เพิ่ม: `customer_name` `customer_flagged` ทีมงานตั้งธงไว้ · `courier_id` `courier_name` · `items[]{menu_item_id, name, qty, price, options_text, note}` (`price` เฉพาะเจ้าของ) · `chat_unread` `chat_last` `chat_hidden` · `not_paid_report` (`null` ยังไม่เคยแจ้ง · `open` รอทีมงานตรวจ · `closed` ปิดเรื่องแล้ว: ซ่อนปุ่มแจ้งไม่ได้รับเงิน) · `extras_paid`
+
+## งานส่ง
+ใช้ได้เฉพาะพนักงานส่งของร้าน เห็นเฉพาะงานที่ร้านมอบให้
+
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /shop/deliveries` | | `jobs[]{id, code, status, queue_no, items[], total, paid, customer_name, phone, delivery_lat, delivery_lng, delivery_note, distance_m, arrived_at, photo, chat_unread, chat_last, updated_at}` · `on_duty` · `shop{name, lat, lng}` · `phone` มีค่าเฉพาะตอนกำลังไปส่ง | 403 |
+| `POST /shop/duty` | `on` | `on_duty` | 403 |
+| `POST /shop/deliveries/:id/out` | | `status: "delivering"` ออกจากร้าน | 409 สถานะเปลี่ยนแล้ว |
+| `POST /shop/deliveries/:id/here` | | `ok` ถึงจุดส่งแล้ว ลูกค้าได้แจ้งเตือน | 409 |
+| `POST /shop/deliveries/:id/done` | JSON เปล่า หรือ multipart `file` | `status: "delivered"` · `photo` | 400 · 409 |
+| `POST /shop/deliveries/:id/photo` | multipart `file` ส่งรูปตามหลัง | `photo` | 409 |
+
+## เมนูและวัตถุดิบ
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /shop/menu` | | `categories[]{id, name, sort}` · `items[]{id, category_id, name, description, price, available, sellable, stock_out[], options[], ingredients[], image_url, sort}` · `ingredients[]{id, name, available}` · `category_ideas[]` `cuisines[]` · `sellable` = ขายได้จริงตอนนี้ (เปิดอยู่และวัตถุดิบไม่หมด) | |
+| `POST /shop/menu/items` | `name` `price` · `category_id?` `description?` `options?` `ingredient_names?` ไม่เกิน 8 · `available?` | `id` | 400 |
+| `PATCH /shop/menu/items/:id` | เฉพาะช่องที่เปลี่ยน · `ingredients[]` รหัส หรือ `ingredient_names[]` · `deleted: true` = ลบ | `ok` | 400 |
+| `POST /shop/menu/items/:id/image` | multipart `file` `thumb?` | `image_url` | 400 |
+| `PATCH /shop/menu/bulk` | `ids[]` ไม่เกิน 300 · `available?` `price_add?` `category_id?` `deleted?` | `changed` | 400 ราคาจะติดลบ |
+| `PUT /shop/menu/order` | `items[]` หรือ `categories[]` รหัสตามลำดับใหม่ | `ok` | 400 |
+| `POST /shop/menu/reopen` | | `ok` เปิดของที่หมดทั้งหมด | |
+| `POST /shop/menu/categories` | `name` ไม่เกิน 40 ตัว | `id` | 400 |
+| `PATCH /shop/menu/categories/:id` | `name` หรือ `deleted: true` | `ok` | 400 |
+| `POST /shop/ingredients` | `name` หรือ `names[]` · `item_ids?` ผูกกับเมนู · `set_item?` ตั้งวัตถุดิบทั้งชุดของเมนูเดียว | `id` `ids[]` `added` | 400 เกิน 60 รายการ |
+| `PATCH /shop/ingredients/:id` | `available?` `name?` `deleted?` | `ok` | |
+| `GET /shop/ingredient-names` | `?for=ชื่อเมนู` | `groups[]{title, names[]{name, also[]}}` · `suggest[]` น่าจะใช้ในเมนูนี้ | |
+
+## โปรและโค้ด
+เจ้าของร้านเท่านั้น
+
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /shop/promotions` | | `promotions[]{id, kind, name, config, schedule, active, starts_at, ends_at}` · `month{orders, saving}` · `max` | |
+| `POST /shop/promotions` | `kind` `name` `config` · `schedule?{days[], from, to}` `starts_at?` `ends_at?` `active?` | `id` | 400 · 409 ครบ 30 โปร |
+| `PATCH /shop/promotions/:id` | `active` อย่างเดียว หรือส่งทั้งชุด (เปลี่ยน `kind` ไม่ได้) | `ok` | 400 |
+| `POST /shop/promotions/:id/delete` | | `ok` | |
+| `GET /shop/discount-codes` | | `codes[]{id, code, description, kind, value, min_order, max_discount, total_limit, per_user_limit, audience, show_public, active, expired, used, starts_at, ends_at}` · `month{uses, discount_total}` | |
+| `POST /shop/discount-codes` | `code` อังกฤษหรือเลข 3–16 ตัว · `kind` `baht` `percent` · `value` · `min_order?` `max_discount?` `total_limit?` `per_user_limit?` `audience?` `all` `new` · `show_public?` `starts_at?` `ends_at?` | `id` | 400 · 409 ชื่อซ้ำ |
+| `PATCH /shop/discount-codes/:id` | `active` อย่างเดียว หรือช่องที่เปลี่ยน (เปลี่ยน `code` ไม่ได้) | `ok` | 400 · 409 ถูกทีมงานระงับ |
+| `GET /shop/discount-codes/:id/stats` | | `days[]{d, uses}` · `total{uses, discount, sales}` · `orders[]{code, total, discount, paid_at}` | |
+
+`config` ตาม `kind`: `combo` `{items: [{id, qty}], price}` · `item` `{item_ids, mode, value, max}` · `spend` `{min, mode, value, max}` (`mode` มี `free_delivery` ด้วย) · `bogo` `{item_id}` · `mode` = `baht` (สตางค์) หรือ `percent` (1–90)
+
+## แชทกับแอดมิน
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /shop/support` | `?peek=1` ดูแค่ข้อความล่าสุด ไม่นับว่าอ่าน | `messages[]{id, sender, kind, body, meta, mine, created_at}` · `case` เหมือน `/team-chat` · `grant{id, status, requested_at, expires_at}` แอดมินขอช่วยตั้งค่า · `edits[]` แอดมินแก้อะไรไป · `help[]` — แบบ `peek`: `unread` `last` | |
+| `POST /shop/support/messages` | `body` · หรือ `kind` `order` + `order_id` / `problem` + `note` `topic?` / `setup` + `note` / `callback` + `phone` `when?` `note?` | `id` `created_at` | 400 |
+| `POST /shop/support/photo` | multipart `file` · `?topic=` | `id` | 400 |
+| `GET /shop/support/photos/:mid` | | รูป | 404 |
+| `GET /shop/support/ws` | WebSocket | | |
+| `POST /shop/support/cases/:no/rate` | `stars` 1–5 · `note?` | `ok` | 400 |
+| `DELETE /shop/support/chat` | | `ok` ลบฝั่งร้าน | 409 เคสยังไม่ปิด |
+| `POST /shop/support/grants/:id/accept` | | `grant` อนุญาตให้แอดมินช่วยตั้งค่าร้าน (หมดเวลาเอง) | 404 ตอบไปแล้ว |
+| `POST /shop/support/grants/:id/decline` | | `grant: null` | 404 |
+| `POST /shop/support/grants/revoke` | | `ok` เลิกอนุญาตทันที | 404 |
+
+## พนักงาน
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /shop/staff` | | `owner{name}` · `staff[]{id, user_id, name, email, role, on_duty, active_jobs, created_at}` · `invites[]{code, role, created_at, expires_at}` · `invite_hours` | 403 |
+| `POST /shop/staff/invites` | `role` `front` หน้าร้าน `delivery` คนส่ง | `code` 6 ตัว · `role` `expires_at` | 400 |
+| `POST /shop/staff/invites/:code/revoke` | | `ok` | |
+| `PATCH /shop/staff/:id` | `role` | `ok` | 400 |
+| `POST /shop/staff/:id/remove` | | `ok` | |
+| `GET /shop/staff/couriers` | | `couriers[]{id, name, on_duty, active_jobs}` ใช้เลือกคนส่ง | |
+| `POST /staff/preview` | `code` | `shop{name, image_url}` `role` `expires_at` ดูก่อนเข้าร่วม | 404 รหัสไม่ถูก ใช้แล้ว หรือหมดอายุ |
+| `POST /staff/join` | `code` | `role` | 403 + `needs: "shop_terms"` · 404 · 409 มีร้านอยู่แล้ว |
+| `POST /staff/leave` | | `ok` | |
+
+## รายงาน รีวิว และการเงิน
+| คำสั่ง | ส่ง | ได้ | ผิดพลาด |
+|---|---|---|---|
+| `GET /shop/inbox` | `?lang=en` | `todo[]{kind, title, action, url}` เรื่องที่ต้องทำ · `notes[]{id, kind, category, title, body, url, thread, read, created_at}` · `categories[]` `prefs` `days` | 403 |
+| `PUT /shop/inbox/prefs` | เฉพาะหมวดที่เปลี่ยน `money` `chat` `problem` `promote` `shop` (`order` ปิดไม่ได้) | `prefs` | 403 |
+| `GET /shop/report` | | `today` `days[]{d, orders, revenue}` `month` `months[]` `methods[]` `top_items[]` `top_today[]` `hours_today[]` `rejected_today` `rejected_this_month` | |
+| `GET /shop/reviews` | | `rating` `rating_count` `can_reply` · `reviews[]{order_id, code, name, rating, body, tags[], reply, team_reply, created_at}` | |
+| `POST /shop/reviews/:orderId/reply` | `reply` ไม่เกิน 300 ตัว | `ok` | 400 · 409 ปิดการตอบชั่วคราว |
+| `GET /shop/refunds` | | `refunds[]{id, order_id, code, amount, reason, status, channel, bank, account_no, account_name, deadline_at, has_slip, updated_at}` · เลขบัญชีลูกค้ามีเฉพาะช่วงที่ร้านต้องโอน | |
+| `POST /shop/refunds/:id/slip` | multipart `file` `qr?` `text?` | `ok` | 400 · 409 สลิปใช้ไม่ได้หรือยังไม่ถึงขั้น · `refund_short` |
+| `GET /shop/problems` | | `problems[]{id, order_id, code, category, category_text, body, status, created_at, shop_replied_at, escalated_at, closed_at}` | |
+| `GET /shop/payback` | | `today_amount` `due_amount` `next_round_at` · `orders[]` · `history[]{id, amount, order_count, cutoff_at, paid_at, slip_ref}` ส่วนลดที่แอปออกให้แล้วโอนคืนร้าน | |
+| `GET /shop/referral` | | `code` `reward` `orders` · `invited[]` ร้านที่ชวนมา | 403 ยังไม่อนุมัติ |
+| `GET /shop/tokens` | | `balance` `ledger[]{kind, delta, note, created_at}` · `platform` ค่าบริการเดือนนี้และประวัติ · `ads{search, banner, order_price}` · `fee_overdue` · `topup` เป็นของเว็บ แอปห้ามแสดงปุ่มหรือลิงก์เติม | 403 ยังไม่อนุมัติ |
+| `PUT /shop/ads/search` | `active` `daily_budget` Token ต่อวัน | `ok` | 400 งบอยู่นอกช่วง |
+| `POST /shop/ads/banner` | multipart `file` · `?daily_budget=` | `id` `review: "pending"` รอตรวจ | 400 · 409 Token ไม่พอ หรือมีแบนเนอร์อยู่แล้ว |
+| `PUT /shop/ads/banner/budget` | `daily_budget` | `ok` | 400 |
+| `POST /shop/ads/banner/stop` | | `ok` | 404 ไม่มีแบนเนอร์ |
+
+## ตัวอย่างข้อมูล
+ชื่อ รหัส เบอร์ และยอดทั้งหมดเป็นข้อมูลสมมติ · ตัดช่องที่ไม่จำเป็นออกเพื่อให้อ่านง่าย ทุกช่องอยู่ใน `tests/shapes/`
+
+**ร้านในหน้าแรก** `GET /shops`
+```json
+{
+  "shops": [
+    {
+      "id": "shop-demo-1",
+      "name": "ครัวตัวอย่าง",
+      "description": "ข้าวราดแกงและตามสั่ง",
+      "image_url": "/api/img/images/demo/cover.webp",
+      "is_open": true,
+      "groups": ["ตามสั่ง"],
+      "lat": 13.8, "lng": 100.5,
+      "rating": 4.5, "rating_count": 12,
+      "queue_count": 3, "queue_minutes": 3, "prep_minutes": 10,
+      "methods": { "pickup": true, "delivery": true, "dinein": false },
+      "delivery": { "min_order": 5000, "fee_tiers": [{ "up_to_km": 1.5, "fee": 1000 }], "rules": [{ "type": "free_over", "min_subtotal": 20000 }] },
+      "sponsored": false
+    }
+  ]
+}
+```
+
+**เมนูในหน้าร้าน** หนึ่งรายการใน `items[]` ของ `GET /shops/:id`
+```json
+{
+  "id": "menu-demo-1", "category_id": "cat-demo-1", "name": "ข้าวกะเพรา", "description": "",
+  "price": 4500, "available": 1, "image_url": null,
+  "options": [
+    { "id": "g1", "name": "เพิ่มไข่", "min": 0, "max": 1, "choices": [{ "id": "c1", "name": "ไข่ดาว", "price": 1000, "sold_out": false }] }
+  ]
+}
+```
+
+**คิดราคาและสั่ง** `POST /quote` และ `POST /orders` ส่งตะกร้าเดียวกัน
+```json
+{
+  "shopId": "shop-demo-1",
+  "method": "delivery",
+  "items": [{ "id": "menu-demo-1", "qty": 2, "choices": ["g1:c1"], "note": "ไม่เผ็ด" }],
+  "lat": 13.8, "lng": 100.5, "phone": "0800000000", "note": "หอตัวอย่าง · ชั้น 2",
+  "discountCode": "DEMO10"
+}
+```
+`POST /quote` ตอบ
+```json
+{
+  "subtotal": 11000, "delivery_fee": 1000, "distance_m": 400, "free_delivery": false, "next_free_at": 20000,
+  "discount": 1000, "discount_code": "DEMO10", "discount_error": null,
+  "promo_discount": 0, "promos": [], "platform_discount": 0, "total": 11000
+}
+```
+`POST /orders` ตอบ `{ "id": "order-demo-1", "code": "A12" }`
+
+**ออเดอร์** `GET /orders/:id`
+```json
+{
+  "order": {
+    "id": "order-demo-1", "code": "A12", "status": "preparing", "method": "pickup", "pay_method": "promptpay",
+    "subtotal": 11000, "delivery_fee": 0, "discount": 1000, "promo_discount": 0, "platform_discount": 0, "total": 10000,
+    "pickup_code": "00", "queue_no": 5, "has_slip": true, "qr_active": false, "paid_at": 1800000300, "created_at": 1800000000
+  },
+  "items": [{ "id": "line-1", "menu_item_id": "menu-demo-1", "name": "ข้าวกะเพรา", "qty": 2, "price": 5500, "choices": ["g1:c1"], "options_text": "ไข่ดาว", "note": "ไม่เผ็ด" }],
+  "shop": { "id": "shop-demo-1", "name": "ครัวตัวอย่าง", "phone": "0800000000", "lat": 13.8, "lng": 100.5, "promptpay_name": "ชื่อสมมติ" },
+  "queue": { "no": 5, "ahead": 2, "calling": 3, "wait_min": 10, "slip_wait_min": null },
+  "refund": null, "rounds": [], "extras_total": 0, "chat_unread": 1
+}
+```
+
+**แชทของออเดอร์** `GET /orders/:id/messages`
+```json
+{
+  "me": "customer", "open": true, "blocked": false, "muted": false, "peer_seen_at": 1800000400, "peer_typing": false,
+  "messages": [
+    { "id": "msg-1", "sender": "customer", "kind": "text", "body": "ขอช้อนด้วยครับ", "meta": null, "mine": true, "created_at": 1800000350 },
+    { "id": "msg-2", "sender": "shop", "kind": "text", "body": "ได้ค่ะ", "meta": null, "mine": false, "created_at": 1800000390 }
+  ],
+  "extras": [], "deletes_at": null
+}
+```
+ส่ง `POST /orders/:id/messages` ด้วย `{ "body": "ถึงหน้าร้านแล้วครับ" }` ได้ `{ "id": "msg-3", "created_at": 1800000500 }`
+
+**ออเดอร์ฝั่งร้าน** `GET /shop/orders`
+```json
+{
+  "orders": [
+    {
+      "id": "order-demo-1", "code": "A12", "status": "slip_review", "method": "pickup", "queue_no": 5, "total": 10000,
+      "customer_name": "ลูกค้าสมมติ", "customer_flagged": false, "has_slip": true, "chat_unread": 0,
+      "items": [{ "menu_item_id": "menu-demo-1", "name": "ข้าวกะเพรา", "qty": 2, "price": 5500, "options_text": "ไข่ดาว", "note": null }]
+    }
+  ],
+  "walkins": [{ "id": "walkin-1", "queue_no": 6, "status": "preparing", "dine_in": false, "items": [{ "name": "ข้าวไข่เจียว", "qty": 1 }], "note": "", "total": 4000, "created_at": 1800000200, "updated_at": 1800000200 }],
+  "chats": [], "asks": [],
+  "stats": { "today": 8, "sales_today": 65000, "month_completed": 120, "refunds_pending": 0 }
+}
+```

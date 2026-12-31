@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SlideMark } from "@/lib/transitions.tsx";
 import { api } from "@/lib/api.ts";
-import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
