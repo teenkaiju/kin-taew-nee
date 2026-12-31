@@ -63,12 +63,11 @@ class LocationStore(private val context: Context) {
         }
     }
 
-    /** "สั่งจาก": รู้ย่านก่อนแบบเร็ว แล้วหาให้แม่นขึ้นพอจะรู้ชื่อหอ · รอบหลังหาไม่ได้ก็ใช้รอบแรก */
+    /** "สั่งจาก": รู้ย่านก่อนแบบเร็ว แล้วหาให้แม่นขึ้นพอจะรู้ชื่อหอ · รอบไหนหาไม่ได้ก็ใช้อีกรอบ (เครื่องที่ไม่มีตำแหน่งจากเน็ตต้องใช้ GPS) */
     suspend fun here() {
         fetch()
-        if (location.value == null) return
         fetch(exact = true)
-        error.value = null
+        if (location.value != null) error.value = null
     }
 
     suspend fun refreshSpot() {
