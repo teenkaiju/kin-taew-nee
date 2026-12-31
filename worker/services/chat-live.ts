@@ -38,6 +38,11 @@ export async function liveProblemCards<T extends Card>(env: Env, list: T[]): Pro
   });
 }
 
+/** นับเป็นยอดรวมใหม่ของออเดอร์: จ่ายแล้ว หรือร้านรับคำขอของลูกค้าแล้ว · ที่ร้านขอเก็บเพิ่มนับเมื่อลูกค้าจ่ายแล้วเท่านั้น */
+export const inTotal = (e: { status: string; asked_by?: string }) =>
+  e.status === "paid_review" || e.status === "paid" || (e.status === "accepted" && e.asked_by !== "shop");
+export const IN_TOTAL = "(status IN ('paid_review','paid') OR (status = 'accepted' AND asked_by = 'customer'))";
+
 const ENDED = ["completed", "cancelled", "rejected"];
 /** คำขอเพิ่มเมนูที่ยังไม่จ่ายตอนออเดอร์จบ: ปิดไปพร้อมออเดอร์ ไม่เหลือปุ่มที่กดแล้วใช้ไม่ได้
  * can_slip = ร้านรับคำขอไปแล้ว ลูกค้าอาจโอนไปก่อนออเดอร์จบ จึงยังแนบสลิปได้ (30 ธ.ค. 2569) */

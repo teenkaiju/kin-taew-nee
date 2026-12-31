@@ -13,6 +13,7 @@ import { promptPayPayload } from "../lib/promptpay.ts";
 import { deliverySummary, imageUrl, openShop, publicShop } from "../services/shops.ts";
 import { notifyShopTeam } from "../services/staff.ts";
 import {
+  orderStillIn,
   CUSTOMER_CAN_COMPLETE,
   ORDER_MOVED,
   countCleanOrder,
@@ -56,7 +57,8 @@ import {
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { liveOf, syncLive } from "../services/live.ts";
-import { refundDue } from "../services/refund-due.ts";
+import { IN_TOTAL, inTotal } from "../services/chat-live.ts";
+import { openRefund, refundDue } from "../services/refund-due.ts";
 import { customerAskUnread, customerAsks } from "../services/ask.ts";
 import { canRenewQr } from "../../shared/live.ts";
 import { pickupSlots } from "../../shared/queue.ts";
@@ -772,12 +774,10 @@ customer.get("/orders/:id", requireUser, async (c) => {
     ).catch(() => 0),
     // ขอเพิ่มเมนูในแชท: ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total)
     order.archived_at
-      ? archivedDetail(c.env, order.id).then((d) =>
-          (d?.extras ?? []).reduce((n, e) => n + (["accepted", "paid_review", "paid"].includes(e.status) ? e.amount : 0), 0)
-        )
+      ? archivedDetail(c.env, order.id).then((d) => (d?.extras ?? []).reduce((n, e) => n + (inTotal(e) ? e.amount : 0), 0))
       : count(
           // ออเดอร์จบแล้ว: ส่วนเพิ่มที่ยังไม่จ่ายปิดไปแล้ว ไม่นับเป็นยอด
-          `SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND status IN (${["completed", "cancelled", "rejected"].includes(order.status) ? "" : "'accepted',"}'paid_review','paid')`,
+          `SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND ${["completed", "cancelled", "rejected"].includes(order.status) ? "status IN ('paid_review','paid')" : IN_TOTAL}`,
           order.id
         ),
     unseal(c.env, shop.promptpay_id),
@@ -1012,15 +1012,16 @@ customer.post("/orders/:id/cancel", requireUser, async (c) => {
   }
   // แนบสลิปพร้อมเพย์แล้ว แต่ร้านยังไม่รับ → ยกเลิกได้ ร้านโอนคืนเต็ม (ขั้นตอนเดียวกับร้านปฏิเสธ)
   if (order.status === "slip_review" && order.pay_method !== "payshop") {
-    const r = await c.env.DB.prepare("UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = 'slip_review'")
-      .bind(reason, t, order.id)
-      .run();
-    if (!r.meta.changes) return c.json({ error: "ร้านรับออเดอร์ไปแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท" }, 409);
+    const res = await c.env.DB.batch([
+      ...openRefund(c.env, order, { reason: `ลูกค้ายกเลิกก่อนร้านรับ${reason ? `: ${reason}` : ""}`, t, still: orderStillIn("slip_review") }),
+      c.env.DB.prepare("UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = 'slip_review'").bind(
+        reason,
+        t,
+        order.id
+      ),
+    ]);
+    if (!res.at(-1)!.meta.changes) return c.json({ error: "ร้านรับออเดอร์ไปแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท" }, 409);
     const due = await refundDue(c.env, order);
-    if (due > 0)
-      await c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(newId(), order.id, due, `ลูกค้ายกเลิกก่อนร้านรับ${reason ? `: ${reason}` : ""}`, t, t)
-        .run();
     c.executionCtx.waitUntil(
       notifyShopTeam(c.env, shop, {
         kind: "order_cancelled",

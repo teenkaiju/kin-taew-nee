@@ -21,7 +21,7 @@ import { NEXT_STATUS, ORDER_MOVED, countCleanOrder, orderStillIn, refreshExpiry 
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.ts";
 import { shopAskUnread, shopAsks } from "../services/ask.ts";
-import { extrasPaid, refundDue } from "../services/refund-due.ts";
+import { openRefund } from "../services/refund-due.ts";
 import { chargeAdOrder } from "../services/ads.ts";
 import { REFUND_MOVED, refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
@@ -1071,8 +1071,6 @@ shop.post("/orders/:id/reject", async (c) => {
   const notPaid = body.not_paid === true && f.o.total > 0 && (f.o.status === "slip_review" || (f.o.status === "preparing" && autoPassed(f.o)));
   const reason = str(body.reason, 120) || (notPaid ? "ร้านตรวจแล้วไม่พบเงินเข้า" : "ร้านปฏิเสธออเดอร์");
   const t = now();
-  // เงินออเดอร์ไม่เข้า แต่ส่วนเพิ่มที่ร้านยืนยันว่าเข้าแล้วต้องคืน
-  const due = notPaid ? await extrasPaid(c.env, f.o.id, ["paid"]) : await refundDue(c.env, f.o);
   // ทุกคำสั่งในชุดทำเมื่อออเดอร์ยังอยู่สถานะที่อ่านมาเท่านั้น · เปลี่ยนสถานะเป็นคำสั่งสุดท้าย
   const still = orderStillIn(f.o.status);
   const stmts: D1PreparedStatement[] = [];
@@ -1088,20 +1086,9 @@ shop.post("/orders/:id/reject", async (c) => {
     if (((f.s as any).false_reports ?? 0) < 3)
       stmts.push(c.env.DB.prepare(`UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ? AND ${still}`).bind(f.o.customer_id, f.o.id));
   }
-  if (due > 0) {
-    // ลูกค้าโอนมาแล้ว แต่ร้านทำไม่ได้ → เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี)
-    stmts.push(
-      c.env.DB.prepare(`INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${still}`).bind(
-        newId(),
-        f.o.id,
-        due,
-        reason,
-        t,
-        t,
-        f.o.id
-      )
-    );
-  }
+  // ลูกค้าโอนมาแล้ว แต่ร้านทำไม่ได้ → เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี)
+  // เงินออเดอร์ไม่เข้า แต่ส่วนเพิ่มที่ร้านยืนยันว่าเข้าแล้วต้องคืน
+  stmts.push(...openRefund(c.env, f.o, { reason, t, still, notPaid }));
   if (soldOut.length)
     stmts.push(
       c.env.DB.prepare(`UPDATE menu_items SET available = 0 WHERE shop_id = ? AND id IN (${soldOut.map(() => "?").join(",")}) AND ${still}`).bind(
