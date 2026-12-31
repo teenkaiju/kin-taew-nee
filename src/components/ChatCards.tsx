@@ -38,9 +38,11 @@ export function DoneCard({ tone = "ok", title, sub, link }: { tone?: Tone; title
   return (
     <div className={`kc-done ${tone}`}>
       {kcIcon(TONE_ICON[tone], 18)}
-      <strong>{title}</strong>
-      {sub && <small>{sub}</small>}
-      {link}
+      <span className="t">
+        <strong>{title}</strong>
+        {sub && <small>{sub}</small>}
+        {link}
+      </span>
     </div>
   );
 }

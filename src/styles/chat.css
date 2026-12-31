@@ -265,8 +265,15 @@
   font-size: 13px;
   color: var(--kc-muted);
 }
+/* ข้อความยาว: เหตุผลและลิงก์ลงบรรทัดใหม่ ไม่เบียดกันในแถวเดียว */
+.kc-done .t {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
 .kc-done a {
-  flex: none;
   margin: -10px -8px;
   padding: 0 8px;
   min-height: 44px;
