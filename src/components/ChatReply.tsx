@@ -16,7 +16,16 @@ export type Quote = {
   author_name?: string | null;
 };
 
-const ICON: Record<string, KcIcon> = { image: "photo", extra: "qr", order: "receipt", pickup: "pin", arrived: "store", problem: "flag", swap: "swap" };
+const ICON: Record<string, KcIcon> = {
+  image: "photo",
+  extra: "qr",
+  charge: "qr",
+  order: "receipt",
+  pickup: "pin",
+  arrived: "store",
+  problem: "flag",
+  swap: "swap",
+};
 
 export function quoteText(q: Quote) {
   if (q.gone === "deleted") return t("ข้อความเดิมถูกลบแล้ว");

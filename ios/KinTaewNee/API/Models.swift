@@ -458,6 +458,7 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
     var ended: Bool? = nil
     /// ร้านรับคำขอไปแล้วก่อนออเดอร์จบ: โอนไปแล้วยังแนบสลิปได้
     var canSlip: Bool? = nil
+    var updatedAt: Int? = nil
 }
 
 struct ChatResponse: Decodable {

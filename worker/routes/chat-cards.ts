@@ -63,7 +63,7 @@ export function extraView(e: ExtraRow) {
   return { ...rest, items: JSON.parse(items) as { item_id: string; name: string; qty: number; price: number }[], has_slip: Boolean(slip_key) };
 }
 
-export const bahtText = (satang: number) => (satang / 100).toLocaleString("th-TH");
+export const bahtText = (satang: number) => (satang / 100).toLocaleString("th-TH", { minimumFractionDigits: satang % 100 ? 2 : 0 });
 
 /** ใส่ข้อความระบบ/การ์ดลงแชท (ทุกแบบมี body อ่านได้ ใช้กับหน้าเว็บเก่าและตัวอย่างในรายการแชท) */
 export async function chatInsert(

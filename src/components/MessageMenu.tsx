@@ -3,6 +3,7 @@
  * ห้องวาง bind ไว้ที่กล่องรายการ และใส่ data-mid ที่ข้อความ · รายการในเมนูมาจาก itemsOf(รหัสข้อความ)
  */
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { AskSheet } from "@/components/AskSheet.tsx";
 import { kcIcon, type KcIcon } from "@/components/kc-icons.tsx";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
@@ -141,24 +142,6 @@ export function useMessageMenu(itemsOf: (id: string) => MenuItem[]) {
 }
 
 /** ถามก่อนยกเลิกข้อความ */
-export function UnsendSheet({ note, onYes, onClose }: { note: string; onYes: () => void; onClose: () => void }) {
-  const box = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => box.current?.showModal(), []);
-  const close = () => box.current?.close();
-  return (
-    <dialog ref={box} className="kc-ask" aria-labelledby="kc-ask-h" onClose={onClose} onClick={(e) => e.target === box.current && close()}>
-      <div className="in">
-        <h2 id="kc-ask-h">{t("ยกเลิกข้อความนี้?")}</h2>
-        <p>{note}</p>
-        <div className="two">
-          <button type="button" onClick={close}>
-            {t("เก็บไว้")}
-          </button>
-          <button type="button" className="bad" onClick={() => (close(), onYes())}>
-            {t("ยกเลิกข้อความ")}
-          </button>
-        </div>
-      </div>
-    </dialog>
-  );
-}
+export const UnsendSheet = ({ note, onYes, onClose }: { note: string; onYes: () => void; onClose: () => void }) => (
+  <AskSheet title={t("ยกเลิกข้อความนี้?")} note={note} yes={t("ยกเลิกข้อความ")} no={t("เก็บไว้")} onYes={onYes} onClose={onClose} />
+);

@@ -4,6 +4,7 @@
  * - แถบพิมพ์: chat/Composer.tsx · แผง ＋: chat/CustomerMenu.tsx (ลูกค้า) ShopChatMenu.tsx (ร้าน) · ข้อความด่วน: shared/chat-quick.ts (เซิร์ฟเวอร์เลือกให้) · สติกเกอร์: Stickers.tsx
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { ChargeSheet } from "@/components/chat/ChargeSheet.tsx";
 import { ChatRows, picOf } from "@/components/chat/ChatRows.tsx";
 import { useOrderNotes } from "@/components/chat/OrderNoteSheet.tsx";
 import { Composer, usePhotoPicker } from "@/components/chat/Composer.tsx";
@@ -75,7 +76,14 @@ export function ChatPanel({
     setSheet(null);
   };
   const unsend = useUnsend(`/orders/${orderId}/messages`, isCustomer, room.load);
-  const notes = useOrderNotes({ orderId, on: me === "shop" && !room.courier && !rider, reload: room.load });
+  /** ร้านเก็บเงินเพิ่ม: ข้อความ = หมายเหตุที่ใส่ไว้ให้ */
+  const [charge, setCharge] = useState<string | null>(null);
+  const notes = useOrderNotes({
+    orderId,
+    on: me === "shop" && !room.courier && !rider,
+    reload: room.load,
+    onCharge: room.canCharge ? setCharge : undefined,
+  });
   const actions = useMessageActions({
     messages: msgs ?? [],
     pending: room.pending,
@@ -148,6 +156,7 @@ export function ChatPanel({
           busy={busy}
           onPhoto={pickPhoto}
           onCamera={pickCamera}
+          onCharge={room.canCharge ? () => (closeMenus(), setCharge("")) : undefined}
           onText={(q) => say(q)}
           onCard={(json) => room.post("messages", json, closeMenus)}
           onSent={() => {
@@ -197,6 +206,9 @@ export function ChatPanel({
       {actions.layer}
       {unsend.layer}
       {notes.layer(actions.reply)}
+      {charge !== null && order && (
+        <ChargeSheet orderId={orderId} who={peerName} code={order.code} note={charge} onSent={() => void room.load()} onClose={() => setCharge(null)} />
+      )}
     </section>
   );
 }

@@ -48,6 +48,8 @@ export type ChatResp = {
   quick?: string[] | null;
   /** ข้อความด่วนของคนที่เปิดอยู่ ตามสถานะออเดอร์ตอนนี้ */
   quick_now?: string[];
+  /** ร้าน: เก็บเงินเพิ่มด้วย QR ในออเดอร์นี้ได้ */
+  can_charge?: boolean;
   /** ออเดอร์จบแล้ว: คุยต่อได้ถึงเวลานี้ แล้วแชทลบเอง */
   deletes_at?: number | null;
 };

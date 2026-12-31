@@ -34,9 +34,10 @@ export async function askCharge(env: Env, order: Order, x: { amount: number; not
     .bind(id, order.id, x.note, x.amount, t)
     .run();
   if (!r.meta.changes) return null;
+  // kind ใหม่: แอปที่ยังไม่รู้จักแสดง body เป็นข้อความอ่านรู้เรื่อง
   const body = `ขอเก็บเงินเพิ่ม ${bahtText(x.amount)}฿${x.note ? `: ${x.note}` : ""}`;
   await env.DB.batch([
-    await chatInsert(env, order.id, "shop", "extra", body, { extra_id: id }, t, undefined, x.by),
+    await chatInsert(env, order.id, "shop", "charge", body, { extra_id: id }, t, undefined, x.by),
     env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
   ]);
   return { id, body };

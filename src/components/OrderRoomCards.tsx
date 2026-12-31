@@ -21,6 +21,10 @@ export type Extra = {
   ended?: boolean;
   /** ร้านรับคำขอไปแล้วก่อนออเดอร์จบ: โอนไปแล้วยังแนบสลิปได้ */
   can_slip?: boolean;
+  /** shop = ร้านขอเก็บเงินเพิ่ม (ChargeCard.tsx) */
+  asked_by?: "customer" | "shop";
+  slip_uploaded_at?: number | null;
+  updated_at?: number;
 };
 export type OrderInfo = {
   code: string;
@@ -43,6 +47,7 @@ type Side = "customer" | "shop";
 /** ใครกำลังดูการ์ด และทำอะไรได้ */
 export type RoomCtx = {
   me: Side | null;
+  shopName: string;
   courier: boolean;
   orderId: string;
   order: OrderInfo | null;

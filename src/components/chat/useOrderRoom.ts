@@ -189,7 +189,18 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
 
   const courier = info ? !!info.courier : rider;
   const order = info?.order ?? null;
-  const ctx: RoomCtx = { me, courier, orderId, order, open, busy, reload: load, fail: setError, act: (to, json) => void post(`extras/${to}`, json) };
+  const ctx: RoomCtx = {
+    me,
+    shopName: info?.shop?.name ?? "",
+    courier,
+    orderId,
+    order,
+    open,
+    busy,
+    reload: load,
+    fail: setError,
+    act: (to, json) => void post(`extras/${to}`, json),
+  };
 
   return {
     me,
@@ -205,6 +216,7 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     peerTyping: live.peerTyping || (!!info?.peer_typing && !live.connected),
     ownQuick: info?.quick ?? null,
     quickNow: info?.quick_now ?? [],
+    canCharge: !!info?.can_charge,
     shop: info?.shop ?? null,
     /** ถึงเซิร์ฟเวอร์แล้วแต่คำตอบยังไม่กลับมา: เห็นข้อความเดียว ไม่ซ้อนกัน */
     pending: out.items.filter((p) => !msgs?.some((m) => m.id === p.id)),

@@ -353,9 +353,10 @@ final class PhoneTests: XCTestCase {
         tap(app.buttons["ใส่ในออเดอร์"].firstMatch, "ใส่ในออเดอร์ในเมนู")
         see("ใส่ในออเดอร์ #A102")
         see("หมายเหตุไม่เปลี่ยนราคา")
+        see("ใส่ฟรี") // ข้อความขอเพิ่มของ: เลือกใส่ฟรีหรือเก็บเงินเพิ่ม
         shot("37q-note-form")
         tap(button("ทั้งออเดอร์"), "ทั้งออเดอร์")
-        tap(app.buttons["ใส่ในออเดอร์"].firstMatch, "ปุ่มใส่ในออเดอร์")
+        tap(app.buttons["ใส่ฟรี"].firstMatch, "ใส่ฟรี")
         let line = button("ใส่ในออเดอร์แล้ว: สวัสดีค่ะ")
         XCTAssertTrue(line.waitForExistence(timeout: 10), "ไม่มีบรรทัดในแชท")
         shot("37r-note-line")
@@ -367,7 +368,43 @@ final class PhoneTests: XCTestCase {
         XCTAssertFalse(line.exists, "ลบแล้วบรรทัดในแชทต้องหาย")
     }
 
-    /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
+    /// เก็บเงินเพิ่มด้วย QR: ใส่จำนวนเงิน ส่งในแชท แล้วยกเลิก
+    func test2ChatCharge() {
+        open("?chat=ci-o2")
+        tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")
+        tap(button("เก็บเงินเพิ่ม"), "เก็บเงินเพิ่ม")
+        see("ออเดอร์ #A102")
+        for k in ["6", "0", "0"] { tap(app.buttons[k].firstMatch, "แป้น \(k)") }
+        see("เก็บได้ไม่เกิน 500฿ ต่อครั้ง")
+        for _ in 0 ..< 3 { tap(app.buttons["ลบตัวท้าย"], "ลบตัวท้าย") }
+        for k in ["3", "5"] { tap(app.buttons[k].firstMatch, "แป้น \(k)") }
+        shot("37t-charge-pad")
+        tap(app.buttons["ส่ง QR 35฿ ในแชท"], "ส่ง QR")
+        see("รอลูกค้าจ่าย")
+        shot("37u-charge-sent")
+        tap(app.buttons["ยกเลิก"].firstMatch, "ยกเลิกการเก็บเงินเพิ่ม")
+        see("ร้านยกเลิกการเก็บเงินเพิ่ม")
+        shot("37v-charge-cancelled")
+    }
+
+    /// ลูกค้าแนบสลิปส่วนเพิ่มแล้ว: ถามก่อนบอกว่าไม่พบเงิน และยืนยันได้
+    func test2ChatChargeSlip() {
+        open("?chat=ci-o4")
+        see("รอเช็กเงิน")
+        see("สลิปของลูกค้า")
+        let miss = app.buttons["ไม่พบเงินเข้า"].firstMatch
+        for _ in 0 ..< 3 where !miss.isHittable { app.swipeDown(velocity: .slow) }
+        shot("37w-charge-check")
+        tap(miss, "ไม่พบเงินเข้า")
+        see("เช็กในแอปธนาคารก่อน")
+        shot("37x-charge-missing")
+        tap(app.buttons["กลับไปเช็ก"].firstMatch, "กลับไปเช็ก")
+        tap(app.buttons["ได้รับเงินแล้ว"].firstMatch, "ได้รับเงินแล้ว")
+        see("จ่ายเพิ่มแล้ว 35฿")
+        shot("37y-charge-paid")
+    }
+
+    /// แผงเมนู ＋ ในแชทลูกค้า: 7 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     func test2ChatPanel() {
         open("?chat=ci-o2")
         tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")

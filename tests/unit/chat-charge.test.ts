@@ -32,12 +32,12 @@ test("ขอ จ่าย ยืนยัน: การ์ด QR ยอดรว
   const e = await charge(a, o, 3550, " ค่าส่งเพิ่ม\nหอไกล ");
   assert.deepEqual([row(a, e).status, row(a, e).amount, row(a, e).asked_by, row(a, e).items], ["accepted", 3550, "shop", "[]"]);
   const room = await a.expect(200, "customer", "GET", `/orders/${o}/messages`);
-  const msg = room.messages.find((m: any) => m.kind === "extra");
-  assert.deepEqual([msg.body, msg.sender, msg.meta.extra_id], ["ขอเก็บเงินเพิ่ม 35.5฿: ค่าส่งเพิ่ม หอไกล", "shop", e], "แอปรุ่นเก่าอ่าน body รู้เรื่อง");
+  const msg = room.messages.find((m: any) => m.kind === "charge");
+  assert.deepEqual([msg.body, msg.sender, msg.meta.extra_id], ["ขอเก็บเงินเพิ่ม 35.50฿: ค่าส่งเพิ่ม หอไกล", "shop", e], "แอปรุ่นเก่าอ่าน body รู้เรื่อง");
   assert.deepEqual([room.extras[0].note, room.extras[0].asked_by, room.extras[0].in_refund], ["ค่าส่งเพิ่ม หอไกล", "shop", undefined]);
   assert.deepEqual([room.can_charge, room.order.new_total], [false, 5000], "ยังไม่จ่าย ยอดรวมต้องไม่เปลี่ยน");
   assert.equal((await a.expect(200, "customer", "GET", `/orders/${o}`)).extras_total, 0);
-  assert.match(a.notes("customer", "chat")[0].body, /35\.5฿/);
+  assert.match(a.notes("customer", "chat")[0].body, /35\.50฿/);
 
   // QR ใช้พร้อมเพย์ปัจจุบันของร้านเสมอ
   const qr = async () => (await a.expect(200, "customer", "GET", `/orders/${o}/extras/${e}/qr`)).payload as string;
@@ -90,7 +90,7 @@ test("สองเครื่องกดส่งพร้อมกัน: ไ
   const got = await Promise.all(["owner", "front"].map((w) => a.call(w as "owner", "POST", `/orders/${o}/charges`, { amount: 3500 })));
   assert.deepEqual(got.map((r) => r.status).sort(), [200, 409]);
   assert.equal(a.all("SELECT 1 FROM order_extras").length, 1);
-  assert.equal(a.all("SELECT 1 FROM order_messages WHERE kind = 'extra'").length, 1);
+  assert.equal(a.all("SELECT 1 FROM order_messages WHERE kind = 'charge'").length, 1);
   await charge(a, o, 1000);
   await charge(a, o, 2000);
   await a.expect(409, "owner", "POST", `/orders/${o}/charges`, { amount: 4000 });

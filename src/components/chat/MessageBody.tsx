@@ -11,6 +11,7 @@ import type { OrderRoom } from "@/components/chat/useOrderRoom.ts";
 import { Rich } from "@/components/ChatRoomParts.tsx";
 import { t } from "@/lib/i18n.ts";
 import { Sticker, stickerOf } from "@/components/Stickers.tsx";
+import { ChargeCard } from "@/components/ChargeCard.tsx";
 import { ArrivedCard, ExtraCard, ProblemCard, SharedOrderCard, SpotCard, SwapCard } from "@/components/OrderRoomCards.tsx";
 
 type Draw = (p: { m: Msg; meta: any; room: OrderRoom; peerName: string }) => ReactNode;
@@ -25,6 +26,10 @@ const CARDS: Record<string, Draw> = {
   extra: ({ meta, room }) => {
     const ex = room.extras.find((e) => e.id === meta.extra_id);
     return ex ? <ExtraCard c={room.ctx} ex={ex} /> : null;
+  },
+  charge: ({ meta, room }) => {
+    const ex = room.extras.find((e) => e.id === meta.extra_id);
+    return ex ? <ChargeCard c={room.ctx} ex={ex} /> : null;
   },
 };
 /** ใครพิมพ์ข้อความที่ถูกตอบ: เราเอง คนอื่นในร้าน ลูกค้า ร้าน หรือคนส่ง */

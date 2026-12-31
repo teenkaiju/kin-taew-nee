@@ -38,10 +38,12 @@ private struct ChatCardBack: ViewModifier {
 struct DoneCard: View {
     let title: String
     var ok = true
+    var time: String? = nil
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: ok ? "checkmark" : "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(ok ? Theme.ok : Theme.muted).accessibilityHidden(true)
             Text(title).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            if let time { Text(time).font(.kFootnote).foregroundStyle(Theme.muted) }
         }
         .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 10)
         .modifier(ChatCardBack())

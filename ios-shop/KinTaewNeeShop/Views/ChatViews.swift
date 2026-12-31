@@ -174,6 +174,7 @@ struct ChatRoom: View {
     @State private var allPhotos = false
     @State private var picking = false
     @State private var slipPath: SlipPath?
+    @State private var charging: ChargeStart?
     @State private var camera = false
     /// แผงเมนู ＋ เปิดอยู่
     @State private var plus = false
@@ -359,7 +360,10 @@ struct ChatRoom: View {
         .chatPhotos(photos, viewing: $viewing, all: $allPhotos, picking: $picking, menu: photoMenu) { sendPhotos($0, $1) }
         .unsending(actions, path: path, note: "ลูกค้าอาจอ่านไปแล้ว") { await loadSoon() } fail: { Toast.show($0) }
         .onChange(of: actions.reply) { _, q in if q != nil { typing = true } }
-        .sheet(item: $noting) { s in OrderNoteSheet(orderId: orderId, start: s) { actions.reply = $0 } onSaved: { await loadSoon() } }
+        .modifier(NoteAndCharge(orderId: orderId, who: order?.customer ?? "ลูกค้า", code: data?.order?.code ?? "", canCharge: canCharge, noting: $noting, charging: $charging) { actions.reply = $0 } reload: {
+            plus = false
+            await loadSoon()
+        })
         .fullScreenCover(isPresented: $camera) { CameraPicker { img in sendPhotos([img], "") }.ignoresSafeArea() }
         .sheet(item: $slipPath) { s in
             NavigationStack {
@@ -455,6 +459,7 @@ struct ChatRoom: View {
 
     /// ใส่ในออเดอร์: ข้อความของลูกค้าเท่านั้น · คนส่งไม่มี (เป็นงานของหน้าร้านและครัว)
     private var canNote: Bool { store.role != .delivery && data?.courier != true }
+    private var canCharge: Bool { canNote && data?.canCharge == true }
     private func noteItem(_ m: ChatMessage) -> [MessageMenu.Extra] {
         guard canNote, !m.mine, (m.kind ?? "text") == "text" else { return [] }
         return [.init(title: "ใส่ในออเดอร์", icon: "note.text") { noting = .message(m.quote) }]
@@ -563,6 +568,12 @@ struct ChatRoom: View {
             ChatCard(title: "ลูกค้าถึงร้านแล้ว") {
                 if let c = m.meta?.pickupCode, !c.isEmpty { CardCode(code: c) }
             }
+        case "charge":
+            if let ex = data?.extras?.first(where: { $0.id == m.meta?.extraId }) {
+                ShopChargeCard(extra: ex, courier: data?.courier == true || store.role == .delivery, busy: busy) {
+                    slipPath = SlipPath(id: "/orders/\(orderId)/extras/\(ex.id)/slip")
+                } act: { extra("\(ex.id)/\($0)", $1) }
+            } else { textBubble(m.body, mine: m.mine, quote: m.reply) }
         case "extra":
             if let ex = data?.extras?.first(where: { $0.id == m.meta?.extraId }) { extraCard(ex) } else { textBubble(m.body, mine: m.mine, quote: m.reply) }
         case "unsent": UnsentBubble(who: m.mine && m.teamName == nil ? nil : quoteWho(m.quote))
@@ -713,7 +724,7 @@ struct ChatRoom: View {
                     if plus {
                         ShopChatPanel(
                             orderId: orderId, status: d.order?.status ?? "", quick: d.quick ?? Self.defaults, place: d.shop, busy: busy,
-                            onPhoto: { picking = true }, onCamera: { camera = true }, onText: { send($0) }, onSpot: spot, onSwap: swap
+                            onPhoto: { picking = true }, onCamera: { camera = true }, onCharge: canCharge ? { charging = ChargeStart() } : nil, onText: { send($0) }, onSpot: spot, onSwap: swap
                         )
                     } else if stickers || !text.isEmpty {
                         // แผงสติกเกอร์เปิดอยู่หรือกำลังพิมพ์: ซ่อนข้อความด่วน
