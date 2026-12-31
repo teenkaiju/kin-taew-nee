@@ -21,7 +21,7 @@ export type OutItem = {
   /** เซิร์ฟเวอร์ไม่รับ: บอกเหตุผล */
   error?: string;
 };
-export type SentMsg = { id: string; created_at: number; body: string; photo: boolean };
+export type SentMsg = { id: string; created_at: number; body: string; photo: boolean; /** รหัสข้อความที่ตอบ */ reply_to?: string; sticker?: string };
 type Saved = Record<string, OutItem[]>;
 
 /** พ้นนี้แล้วไม่ส่งเอง: ข้อความเก่าไปแล้วอาจไม่ตรงกับตอนนี้ ให้คนกดส่งเอง */
@@ -101,7 +101,14 @@ export function createOutbox(d: OutboxDeps) {
         patch(path, it.key, { state: "sending", tries, id });
         try {
           const res = await d.post(path, { ...it, tries });
-          take(path, it.key, { id: res.id, created_at: res.created_at, body: it.body, photo: !!it.file });
+          take(path, it.key, {
+            id: res.id,
+            created_at: res.created_at,
+            body: it.body,
+            photo: !!it.file,
+            ...(typeof it.json?.reply_to === "string" ? { reply_to: it.json.reply_to } : {}),
+            ...(typeof it.json?.sticker === "string" ? { sticker: it.json.sticker } : {}),
+          });
         } catch (e) {
           // ลบทิ้งระหว่างส่ง (ออกจากระบบ)
           if (!r.items.some((x) => x.key === it.key)) continue;

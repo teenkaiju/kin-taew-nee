@@ -7,18 +7,20 @@ import type { Order } from "../types.ts";
 export const SHOP_QUICK_DEFAULT = ["รอสักครู่นะ", "อาหารพร้อมแล้ว", "ของหมด ขอเปลี่ยนได้ไหม", "ขอบคุณ"];
 export const QUICK_MAX = 8;
 
-/** ข้อความด่วนของร้าน (อ่านจาก JSON · พังหรือว่าง = ชุดเริ่มต้น) */
-export function shopQuickReplies(raw: string | null | undefined): string[] {
+/** ข้อความด่วนที่ร้านตั้งเอง (อ่านจาก JSON) · พังหรือยังไม่ตั้ง = ว่าง */
+export function ownQuickReplies(raw: string | null | undefined): string[] {
   try {
     const a = raw ? JSON.parse(raw) : null;
-    if (Array.isArray(a)) {
-      const list = a.filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(0, QUICK_MAX);
-      if (list.length) return list;
-    }
+    if (Array.isArray(a)) return a.filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(0, QUICK_MAX);
   } catch {
-    // ใช้ชุดเริ่มต้น
+    // อ่านไม่ได้ = ยังไม่ตั้ง
   }
-  return SHOP_QUICK_DEFAULT;
+  return [];
+}
+/** ข้อความด่วนของร้าน · ยังไม่ตั้ง = ชุดเริ่มต้น */
+export function shopQuickReplies(raw: string | null | undefined): string[] {
+  const own = ownQuickReplies(raw);
+  return own.length ? own : SHOP_QUICK_DEFAULT;
 }
 
 /** บรรทัดสถานะในห้องแชท (เวลา + ข้อความ) จากเวลาที่บันทึกในออเดอร์ */
