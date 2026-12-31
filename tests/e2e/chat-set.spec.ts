@@ -1,6 +1,6 @@
 /** แชทชุดใหม่ (#210–#216 #229) ทุกขนาดจอ: กดจริงทั้งสองฝั่ง เก็บภาพไว้ดูที่ shots/chat และต้องไม่มีเลื่อนแนวนอน */
 import type { Page } from "@playwright/test";
-import { acceptOrder, expect, orderCard, placeAndPay, test } from "./helpers.ts";
+import { acceptOrder, expect, PHONE, orderCard, placeAndPay, test } from "./helpers.ts";
 
 const size = (width: number) => ({ width, height: width < 700 ? 780 : 900 });
 const shooter = (width: number) => async (page: Page, name: string) => {
@@ -13,9 +13,11 @@ const shooter = (width: number) => async (page: Page, name: string) => {
 for (const width of [320, 390, 834, 1440])
   test(`แชทชุดใหม่ กว้าง ${width}`, async ({ open }) => {
     const shot = shooter(width);
-    const customer = await open("customer", { viewport: size(width) });
+    const customer = await open("customer", { viewport: PHONE });
     const shop = await open("shop", { viewport: size(width) });
+    // สั่งบนจอมือถือ (จอกว้างใช้ตะกร้าคนละแบบ) แล้วค่อยขยายจอ
     const { id, code } = await placeAndPay(customer);
+    await customer.setViewportSize(size(width));
 
     // รับออเดอร์ผิด: ย้อนกลับก่อนลูกค้ารู้ แล้วรับใหม่
     await shop.goto("/shop");
