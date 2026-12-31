@@ -62,7 +62,8 @@ kin-taew-nee/
 | การ์ดหรือข้อความแบบใหม่ (เช่น สติกเกอร์) | `MessageBody.tsx` เพิ่ม 1 บรรทัดใน `CARDS` หรือ `PLAIN` ชื่อ = `kind` · แอปรุ่นเก่าเห็น `body` เป็นข้อความ |
 | คำสั่งใหม่ของการ์ด (จ่าย ตอบ ยกเลิก) | เรียก `room.post("…", ข้อมูล)` จาก `useOrderRoom.ts` ได้สั่น ข้อผิดพลาด และโหลดใหม่ให้เอง |
 | ปุ่มในแผง ＋ | ลูกค้า `CustomerMenu.tsx` เพิ่มใน `tiles` · ร้าน `ShopChatMenu.tsx` |
-| ข้อความด่วน | `quick.ts` |
+| ข้อความด่วน | `shared/chat-quick.ts` (เซิร์ฟเวอร์เลือกให้) |
+| สติกเกอร์ | `src/components/Stickers.tsx` `shared/stickers.ts` |
 | แถบพิมพ์ รูปที่จะส่ง | `Composer.tsx` |
 | เวลา ชื่อคนพิมพ์ อ่านแล้ว จัดกลุ่ม ลำดับแถว | `ChatRows.tsx` |
 | ข้อมูลใหม่จากเซิร์ฟเวอร์ | `types.ts` แล้วส่งออกจาก `useOrderRoom.ts` |

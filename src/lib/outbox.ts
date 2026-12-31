@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, upload } from "@/lib/api.ts";
-import { compressChatPhoto } from "@/lib/image.ts";
+import { chatPhotoForm } from "@/lib/image.ts";
 import { t } from "@/lib/i18n.ts";
 import { createOutbox, type OutItem, type SentMsg } from "@/lib/outbox-core.ts";
 import { sendIdOf } from "../../shared/send-id.ts";
@@ -46,7 +46,7 @@ async function post(path: string, it: OutItem): Promise<{ id: string; created_at
   try {
     if (it.file) {
       const topic = typeof it.json?.topic === "string" ? `?topic=${encodeURIComponent(it.json.topic)}` : "";
-      return await upload(photoPath(path) + topic, await compressChatPhoto(it.file), null, { headers, signal: ac.signal });
+      return await upload(photoPath(path) + topic, await chatPhotoForm(it.file), null, { headers, signal: ac.signal });
     }
     return await api(path, { method: "POST", json: { body: it.body, ...it.json }, headers, signal: ac.signal });
   } finally {

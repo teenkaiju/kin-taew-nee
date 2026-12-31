@@ -33,16 +33,37 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, quality: number, n
  */
 export const compressSlip = (file: File) => compressImage(file, 1080, { quality: 0.65, gray: true, name: "slip" });
 
-/** รูปในแชท: ด้านยาว 1280px WebP คุณภาพ 75 (ราว 100–200 KB) */
-export const compressChatPhoto = (file: File) => compressImage(file, 1280, { quality: 0.75, name: "chat" });
+/** รูปในแชท: ด้านยาว 1280px WebP คุณภาพ 75 (ราว 100–200 KB) + รูปเล็ก 320px (ราว 10 KB) ที่โชว์ในห้อง */
+export async function chatPhotoParts(file: File): Promise<{ file: File; thumb: File | null; w?: number; h?: number }> {
+  const full = await compressImage(file, 1280, { quality: 0.75, name: "chat" });
+  const sm = await compressImage(full, 320, { quality: 0.7, name: "chat-sm" });
+  const thumb = sm !== full && /^image\/(webp|jpeg)$/.test(sm.type) && sm.size <= 200 * 1024 ? sm : null;
+  try {
+    const { width: w, height: h } = await createImageBitmap(full);
+    return { file: full, thumb, w, h };
+  } catch {
+    return { file: full, thumb };
+  }
+}
+/** ใส่รูปในแชทลงฟอร์ม (รูปเต็ม รูปเล็ก และขนาด) */
+export async function chatPhotoForm(file: File) {
+  const p = await chatPhotoParts(file);
+  const form = new FormData();
+  form.append("file", p.file);
+  if (p.thumb) form.append("thumb", p.thumb);
+  if (p.w && p.h) {
+    form.append("w", String(p.w));
+    form.append("h", String(p.h));
+  }
+  return form;
+}
 
 /** ส่งรูปในแชท (ย่อก่อนส่ง) */
 export const uploadChatPhoto = (orderId: string, file: File) => uploadPhoto(`/orders/${orderId}/messages/photo`, file);
 
 /** ย่อแบบรูปในแชทแล้วส่งไปที่ path (ช่อง file) */
 export async function uploadPhoto<T = unknown>(path: string, file: File): Promise<T> {
-  const form = new FormData();
-  form.append("file", await compressChatPhoto(file));
+  const form = await chatPhotoForm(file);
   const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
   const body = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) throw new Error(body.error ? t(body.error) : t("ส่งรูปไม่สำเร็จ"));

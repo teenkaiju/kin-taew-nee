@@ -13,7 +13,7 @@ import { whenTH } from "../lib/format.ts";
 type Props = {
   side: "shop" | "customer";
   id: string;
-  onPhoto: (file: File) => void;
+  onPhoto: (input: HTMLInputElement) => void;
   write: (text: string) => void;
 };
 type View = "ready" | "howto" | "bill" | "order" | "code";
@@ -44,11 +44,6 @@ export function ChatTools({ side, id, onPhoto, write }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const plus = useRef<HTMLButtonElement>(null);
 
-  function pickPhoto(input: HTMLInputElement) {
-    const f = input.files?.[0];
-    input.value = "";
-    if (f) onPhoto(f);
-  }
   // ปิดเมนู ＋ เมื่อกดที่อื่นหรือกด Esc
   useEffect(() => {
     if (!menu) return;
@@ -143,7 +138,7 @@ export function ChatTools({ side, id, onPhoto, write }: Props) {
       <button type="button" className="kc-round" aria-label={t("ส่งรูป")} title={t("ส่งรูป")} onClick={() => file.current?.click()}>
         <Icon name="camera" size={22} />
       </button>
-      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => pickPhoto(e.currentTarget)} />
+      <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => onPhoto(e.currentTarget)} />
       <button
         type="button"
         className={`kc-round still wide-only${view === "ready" ? " on" : ""}`}
