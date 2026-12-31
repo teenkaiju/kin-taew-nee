@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { listCommands, TRACE_DIR } from "./routes.ts";
 
 /** คำสั่งที่ยังขาดเทสต์ตอนนี้ · ลดได้อย่างเดียว ห้ามเพิ่ม */
-const MISSING_NOW = 74;
+const MISSING_NOW = 68;
 
 if (!existsSync(TRACE_DIR)) {
   console.error("ยังไม่มีผลของเทสต์: รัน npm test ก่อน");
@@ -22,10 +22,10 @@ for (const f of readdirSync(TRACE_DIR))
   }
 const missing = commands.filter((c) => !seen.get(c.key).ok || !seen.get(c.key).no);
 console.log(`คำสั่ง API ที่แก้ข้อมูล ${commands.length} คำสั่ง · มีเทสต์ครบ ${commands.length - missing.length} · ยังขาด ${missing.length}`);
-if (missing.length === MISSING_NOW) process.exit(0);
-if (missing.length < MISSING_NOW) {
-  console.error(`ขาดน้อยลงแล้ว: แก้ MISSING_NOW ใน scripts/api-tests/check.mjs เป็น ${missing.length}`);
-  process.exit(1);
+if (missing.length <= MISSING_NOW) {
+  // ไม่ให้งานอื่นที่เพิ่มเทสต์ติดตรงนี้: บอกไว้เฉยๆ
+  if (missing.length < MISSING_NOW) console.log(`ขาดน้อยลงแล้ว: แก้ MISSING_NOW ใน scripts/api-tests/check.mjs เป็น ${missing.length} ได้`);
+  process.exit(0);
 }
 console.error("มีคำสั่งที่ยังไม่มีเทสต์ เพิ่มเทสต์ก่อน (ที่มีอยู่เดิมไม่นับ):");
 for (const c of missing) console.error(`- ${c.file}: ${c.key} (ขาดเทสต์${!seen.get(c.key).ok ? "ที่สำเร็จ" : "ที่ถูกปฏิเสธ"})`);

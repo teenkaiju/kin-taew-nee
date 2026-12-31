@@ -147,49 +147,54 @@ admin.post("/disputes/:id/resolve", async (c) => {
   if (!d) return c.json({ error: "ไม่พบเรื่องที่เปิดอยู่" }, 404);
   const t = now();
   const note = (b.note ?? "").slice(0, 300) || null;
-  const stmts: D1PreparedStatement[] = [];
-  const close = (status: string) =>
-    c.env.DB.prepare("UPDATE disputes SET status = ?, admin_note = ?, resolved_at = ? WHERE id = ?").bind(status, note, t, d.id);
+  // ทุกคำสั่งทำเฉพาะเมื่อเรื่องยังเปิดอยู่ และปิดเรื่องเป็นคำสั่งสุดท้าย: แอดมินสองคนตัดสินพร้อมกัน = นับคนแรกคนเดียว
+  const db = c.env.DB;
+  const open = "EXISTS (SELECT 1 FROM disputes WHERE id = ? AND status = 'open')";
+  const effects: D1PreparedStatement[] = [];
+  let closeAs: "resolved_ok" | "resolved_fake" | "closed_unclear";
+  if (b.outcome === "ok") closeAs = "resolved_ok";
+  else if (b.outcome === "fake") closeAs = "resolved_fake";
+  else if (b.outcome === "unclear") closeAs = "closed_unclear";
+  else return c.json({ error: "outcome ไม่ถูกต้อง" }, 400);
 
   if (d.kind === "payment_not_received") {
     if (b.outcome === "ok") {
       // เงินเข้าจริง ร้านแจ้งผิด → ปลดธงลูกค้า นับสถิติร้าน
-      stmts.push(close("resolved_ok"));
-      stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 0 WHERE id = ?").bind(d.customer_id));
-      stmts.push(c.env.DB.prepare("UPDATE shops SET false_reports = false_reports + 1 WHERE id = ?").bind(d.shop_id));
+      effects.push(
+        db.prepare(`UPDATE users SET verify_mode = 0 WHERE id = ? AND ${open}`).bind(d.customer_id, d.id),
+        db.prepare(`UPDATE shops SET false_reports = false_reports + 1 WHERE id = ? AND ${open}`).bind(d.shop_id, d.id)
+      );
     } else if (b.outcome === "fake") {
       // สลิปปลอม → ระงับบัญชีลูกค้า และตัด session ทั้งหมด
-      stmts.push(close("resolved_fake"));
-      stmts.push(c.env.DB.prepare("UPDATE users SET suspended_at = ? WHERE id = ?").bind(t, d.customer_id));
-      stmts.push(c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(d.customer_id));
-    } else if (b.outcome === "unclear") {
-      stmts.push(close("closed_unclear"));
-      stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 1 WHERE id = ?").bind(d.customer_id));
-    } else return c.json({ error: "outcome ไม่ถูกต้อง" }, 400);
+      effects.push(
+        db.prepare(`UPDATE users SET suspended_at = ? WHERE id = ? AND ${open}`).bind(t, d.customer_id, d.id),
+        db.prepare(`DELETE FROM sessions WHERE user_id = ? AND ${open}`).bind(d.customer_id, d.id)
+      );
+    } else effects.push(db.prepare(`UPDATE users SET verify_mode = 1 WHERE id = ? AND ${open}`).bind(d.customer_id, d.id));
+  } else if (b.outcome === "ok") {
+    // ลูกค้าแจ้งยังไม่ได้เงินคืน · ตรวจแล้วร้านโอนจริง → ปิดเรื่องคืนเงิน ลบเลขบัญชี
+    effects.push(
+      db
+        .prepare(
+          `UPDATE refunds SET status = 'done', account_no = NULL, account_name = NULL, bank = NULL, updated_at = ? WHERE order_id = ? AND status = 'disputed' AND ${open}`
+        )
+        .bind(t, d.order_id, d.id)
+    );
   } else {
-    // ลูกค้าแจ้งยังไม่ได้เงินคืน
-    if (b.outcome === "ok") {
-      // ตรวจแล้วร้านโอนจริง → ปิดเรื่องคืนเงิน ลบเลขบัญชี
-      stmts.push(close("resolved_ok"));
-      stmts.push(
-        c.env.DB.prepare("UPDATE refunds SET status = 'done', account_no = NULL, account_name = NULL, bank = NULL, updated_at = ? WHERE order_id = ?").bind(
-          t,
-          d.order_id
+    // ร้านยังไม่ได้โอนจริง → ให้ร้านโอนใหม่ภายใน 24 ชม.
+    effects.push(
+      db
+        .prepare(
+          `UPDATE refunds SET status = 'awaiting_transfer', slip_key = NULL, deadline_at = ?, updated_at = ? WHERE order_id = ? AND status = 'disputed' AND ${open}`
         )
-      );
-    } else if (b.outcome === "fake" || b.outcome === "unclear") {
-      // ร้านยังไม่ได้โอนจริง → ให้ร้านโอนใหม่ภายใน 24 ชม.
-      stmts.push(close(b.outcome === "fake" ? "resolved_fake" : "closed_unclear"));
-      stmts.push(
-        c.env.DB.prepare("UPDATE refunds SET status = 'awaiting_transfer', slip_key = NULL, deadline_at = ?, updated_at = ? WHERE order_id = ?").bind(
-          t + 24 * 3600,
-          t,
-          d.order_id
-        )
-      );
-    } else return c.json({ error: "outcome ไม่ถูกต้อง" }, 400);
+        .bind(t + 24 * 3600, t, d.order_id, d.id)
+    );
   }
-  await c.env.DB.batch(stmts);
+  const res = await db.batch([
+    ...effects,
+    db.prepare("UPDATE disputes SET status = ?, admin_note = ?, resolved_at = ? WHERE id = ? AND status = 'open'").bind(closeAs, note, t, d.id),
+  ]);
+  if (!res.at(-1)!.meta.changes) return c.json({ error: "เรื่องนี้มีคนตัดสินไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
   const outcome = { ok: "ตรวจแล้วถูกต้อง", fake: "สลิปปลอม/ไม่ได้โอนจริง", unclear: "หลักฐานไม่ชัด" }[b.outcome as "ok"];
   c.set("audit", { target_type: "order", target_id: d.order_id, detail: `ตัดสิน: ${outcome}` });
   return c.json({ ok: true });
