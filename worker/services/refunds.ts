@@ -1,5 +1,5 @@
 import type { Env } from "../types.ts";
-import { now } from "./auth.ts";
+import { newId, now } from "./auth.ts";
 import { seal, unseal } from "../lib/vault.ts";
 import type { BankCheck } from "../../shared/slip-bank.ts";
 import { maskAccountNo, type RefundAccount } from "../lib/refund-account.ts";
@@ -68,6 +68,39 @@ export async function closeRefund(env: Env, id: string): Promise<boolean> {
     .bind(now(), id)
     .run();
   return r.meta.changes > 0;
+}
+
+/** ร้านต้องโอนคืนภายในเท่านี้หลังลูกค้าส่งบัญชี */
+const TRANSFER_SEC = 24 * 3600;
+
+/** ลูกค้าส่งหรือแก้บัญชีรับเงินคืน: เริ่มนับ 24 ชม. ให้ร้านโอน · false = ร้านโอนไปแล้ว แก้ไม่ได้
+ * สำเนาของเรื่องนี้แยกจากที่บันทึกไว้: ร้านเห็นเฉพาะตอนต้องโอน และลบเมื่อปิดเรื่อง (closeRefund) */
+export async function setRefundAccount(env: Env, id: string, a: RefundAccount): Promise<boolean> {
+  const t = now();
+  const r = await env.DB.prepare(
+    `UPDATE refunds SET status = 'awaiting_transfer', channel = ?, account_no = ?, account_name = ?, bank = ?,
+     deadline_at = ?, updated_at = ? WHERE id = ? AND status IN ('awaiting_info', 'awaiting_transfer')`
+  )
+    .bind(a.channel, await seal(env, a.account_no), await seal(env, a.account_name), await seal(env, a.bank), t + TRANSFER_SEC, t, id)
+    .run();
+  return r.meta.changes > 0;
+}
+
+/** ลูกค้าแจ้งว่ายังไม่ได้เงินคืน · opened = เปิดเรื่องใหม่หรือเปิดเรื่องเดิมอีกครั้ง (แจ้งแอดมิน) */
+export async function disputeRefund(env: Env, r: Refund, order: { shop_id: string; customer_id: string }, note: string | null) {
+  const t = now();
+  const res = await env.DB.batch([
+    // เปิดเรื่องก่อนแล้วค่อยเปลี่ยนสถานะ: เรื่องคืนเงินไม่ได้อยู่ขั้น "โอนแล้ว" แล้ว = ไม่ทำทั้งชุด
+    // เคยแจ้งและแอดมินให้ร้านโอนใหม่แล้วแต่ยังไม่ได้อีก = เปิดเรื่องเดิมใหม่ (หนึ่งออเดอร์มีเรื่องแบบนี้ได้แถวเดียว)
+    env.DB.prepare(
+      `INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at)
+       SELECT ?, 'refund_not_received', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM refunds WHERE id = ? AND status = 'sent')
+       ON CONFLICT(order_id, kind) DO UPDATE SET status = 'open', note = excluded.note, created_at = excluded.created_at, resolved_at = NULL, slip_shared_at = NULL
+         WHERE disputes.status <> 'open'`
+    ).bind(newId(), r.order_id, order.shop_id, order.customer_id, note, t, r.id),
+    env.DB.prepare("UPDATE refunds SET status = 'disputed', updated_at = ? WHERE id = ? AND status = 'sent'").bind(t, r.id),
+  ]);
+  return { moved: res[1]!.meta.changes > 0, opened: res[0]!.meta.changes > 0 };
 }
 
 /** มุมมองที่ลูกค้าเห็น (เลขบัญชีตัวเองแบบปิดบางส่วน) */

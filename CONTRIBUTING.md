@@ -41,6 +41,8 @@ npx playwright test
 ```
 แล้วเปิด PR บน GitHub → ขอรีวิว → แก้ตามคอมเมนต์ → กด **Squash and merge** → ลบ branch
 
+ส่ง commit ใหม่ใน PR เดิม GitHub จะหยุดรอบตรวจของ commit เก่าเอง (ขึ้นว่า cancelled) ดูผลเฉพาะ commit ล่าสุด
+
 ## ทดสอบแอป iOS บน Mac ของเรา
 ไม่ต้องรอคิวเครื่อง Mac ของ GitHub (ต้องมี Xcode และเครื่องจำลอง iOS)
 ```bash
