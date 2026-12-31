@@ -158,19 +158,40 @@ struct NoteAndCharge: ViewModifier {
     let reload: @MainActor () async -> Void
     /// เปิดหลังแผ่นหมายเหตุปิดสนิท (เปิดสองแผ่นพร้อมกันไม่ได้)
     @State private var next: ChargeStart?
+    /// แผ่นหมายเหตุที่กำลังเปิด · noting เป็นแค่คำขอ รับแล้วล้างทันที แตะบรรทัดเดิมซ้ำจึงเปิดได้ทุกครั้ง
+    @State private var sheet: NoteStart?
+    /// แตะระหว่างที่แผ่นเดิมกำลังปิด: รอปิดสนิทแล้วค่อยเปิด ไม่อย่างนั้น iOS ไม่เปิดให้
+    @State private var waiting: NoteStart?
+    @State private var up = false
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $noting, onDismiss: follow) { s in
+            .sheet(item: $sheet, onDismiss: follow) { s in
                 OrderNoteSheet(orderId: orderId, start: s, onReply: onReply, onSaved: reload, onCharge: canCharge ? { next = ChargeStart(note: $0) } : nil)
+                    .onAppear { up = true }
             }
             .sheet(item: $charging) { c in ChargeSheet(orderId: orderId, who: who, code: code, note: c.note, onSent: reload) }
+            .onChange(of: noting?.id) { _, id in
+                guard id != nil, let n = noting else { return }
+                noting = nil
+                if up { waiting = n } else { show(n) }
+            }
+    }
+
+    private func show(_ n: NoteStart) {
+        sheet = nil
+        DispatchQueue.main.async { sheet = n }
     }
 
     private func follow() {
-        guard let n = next else { return }
-        next = nil
-        charging = n
+        up = false
+        if let n = waiting {
+            waiting = nil
+            show(n)
+        } else if let n = next {
+            next = nil
+            charging = n
+        }
     }
 }
 
