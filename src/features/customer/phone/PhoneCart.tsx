@@ -1,6 +1,6 @@
 /** ตะกร้าและจ่ายบนมือถือ (M-Cart, M-CartEmpty, M-Addr) · สถานะและการสั่งอยู่ใน useCheckout (CheckoutPage) · เหมือน iOS Views/PhoneCart.swift */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { baht, METHOD_TH, timeTH } from "@/lib/api.ts";
+import { baht, METHOD_TH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapPicker } from "@/components/MapPicker.tsx";
