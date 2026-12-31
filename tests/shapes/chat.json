@@ -161,6 +161,7 @@
     "order.pickup_code": "string|null",
     "order.placed_at": "int",
     "order.reason": "string|null",
+    "order.receipt": "bool",
     "order.refund": "object|null",
     "order.refund.amount": "int",
     "order.refund.status": "string",
