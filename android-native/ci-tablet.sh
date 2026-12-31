@@ -25,6 +25,8 @@ check() {
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; check "$1"; adb shell pidof $PKG > /dev/null || bad "แอปปิดเองที่ $1"; }
 both() { shot "$1-p"; turn l; shot "$1-l"; turn p; }
 launch() { # ตัวเลือกเพิ่ม เช่น --ei ktn.tab 2 หรือ --es url /orders/ci-o2
+  # เครื่องจำลองดับกลางทาง: จบเลย ไม่งั้นรอเครื่องจนครบ 40 นาที
+  [ "$(adb get-state 2> /dev/null)" = device ] || { echo "::error::เครื่องจำลองดับ รันงานนี้ใหม่"; exit 1; }
   adb shell am force-stop $PKG
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 --ez ktn.skip_welcome true "$@" > /dev/null || bad "เปิดแอปไม่ได้"
   sleep 8
