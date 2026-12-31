@@ -4,8 +4,8 @@ import { Hono, type Context } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
-import { ownShopOf } from "../services/shops.ts";
-import { deleteSlip, getSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { approvedShop, withApproved } from "../services/shop-access.ts";
+import { deleteSlip, getSlip, putSlip, readImageUpload } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
 import { activeBanners, adMinDailyBudget, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS, setBannerBudget, stopBanner } from "../services/ads.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth, prevMonth } from "../lib/bkk-time.ts";
@@ -34,15 +34,9 @@ const TOPUP_QR_TTL = 30 * 60;
 /** รายการเติมเปลี่ยนไปก่อนระหว่างที่ส่ง (แอดมินตัดสินแล้ว ยกเลิก หรือแนบซ้อนกัน): ตอบ 409 พร้อมข้อความนี้ */
 const TOPUP_MOVED = "รายการเติมนี้เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง";
 
-async function approvedShop(c: Context<AppEnv>) {
-  const s = await ownShopOf(c);
-  return s && s.status === "approved" ? s : null;
-}
-
 // ---------- ชวนร้านเพื่อนมาเปิด ----------
-billing.get("/referral", async (c) => {
-  const s = await approvedShop(c);
-  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+billing.get("/referral", withApproved, async (c) => {
+  const s = c.var.shop;
   const [code, settings, invited] = await Promise.all([refCodeOf(c.env, s), getSettings(c.env), invitedShops(c.env, s.id)]);
   return c.json({
     code,
@@ -53,9 +47,8 @@ billing.get("/referral", async (c) => {
 });
 
 // ---------- ภาพรวม ----------
-billing.get("/tokens", async (c) => {
-  const s = await approvedShop(c);
-  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+billing.get("/tokens", withApproved, async (c) => {
+  const s = c.var.shop;
   const t = now();
   const month = bkkMonth(t);
   const settings = await getSettings(c.env);
@@ -153,9 +146,8 @@ billing.get("/tokens", async (c) => {
 
 // ---------- บิลค่าบริการ (เว็บร้านค้าเท่านั้น) ----------
 /** ลิงก์จ่ายบิลที่ค้างและประวัติบิล · แยกจาก /tokens เพราะแอปมือถือต้องไม่ได้ลิงก์จ่ายเงิน */
-billing.get("/bills", async (c) => {
-  const s = await approvedShop(c);
-  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+billing.get("/bills", withApproved, async (c) => {
+  const s = c.var.shop;
   const { results } = await c.env.DB.prepare(
     `SELECT id, month, completed_orders, fee, status, free, due_at, paid_at, slip_status, admin_note, bill_no, pay_token
      FROM platform_fees WHERE shop_id = ? ORDER BY month DESC LIMIT 36`
@@ -188,15 +180,13 @@ billing.get("/bills", async (c) => {
 
 // ---------- เติม Token ----------
 /** ส่วนลดเติม Token ที่ร้านนี้ใช้ได้ (เว็บร้านค้าเท่านั้น) · แยกจาก /tokens เพราะแอปมือถือต้องไม่ได้ข้อความชวนเติม */
-billing.get("/token-promos", async (c) => {
-  const s = await approvedShop(c);
-  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+billing.get("/token-promos", withApproved, async (c) => {
+  const s = c.var.shop;
   return c.json({ promos: await promosFor(c.env, s.id) });
 });
 
-billing.post("/tokens/topups", async (c) => {
-  const s = await approvedShop(c);
-  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+billing.post("/tokens/topups", withApproved, async (c) => {
+  const s = c.var.shop;
   const { topup_promptpay_id } = await getSettings(c.env);
   if (!topup_promptpay_id) return c.json({ error: "ยังเปิดเติม Token ไม่ได้ (แอดมินยังไม่ได้ตั้งบัญชีรับเงิน)" }, 409);
   const b = await c.req.json<{ amount?: number }>().catch(() => ({}) as { amount?: number });
@@ -356,9 +346,8 @@ billing.post("/tokens/topups/:id/cancel", async (c) => {
 });
 
 // ---------- โฆษณาค้นหา ----------
-billing.put("/ads/search", async (c) => {
-  const s = await approvedShop(c);
-  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+billing.put("/ads/search", withApproved, async (c) => {
+  const s = c.var.shop;
   const b = await c.req.json<{ active?: boolean; daily_budget?: number }>().catch(() => ({}) as { active?: boolean; daily_budget?: number });
   const minBudget = adMinDailyBudget(await getSettings(c.env));
   const budget = Math.floor(Number(b.daily_budget ?? Math.max(20, minBudget)));
@@ -376,9 +365,8 @@ billing.put("/ads/search", async (c) => {
 // ---------- แบนเนอร์ ----------
 const BANNER_MAX_DAILY_BUDGET = 10000;
 
-billing.post("/ads/banner", async (c) => {
-  const s = await approvedShop(c);
-  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+billing.post("/ads/banner", withApproved, async (c) => {
+  const s = c.var.shop;
   if (s.fee_overdue) return c.json({ error: "ค้างค่าบริการอยู่ จ่ายบิลก่อนถึงลงแบนเนอร์ได้" }, 409);
   const { banner_min_daily_budget: minBudget } = await getSettings(c.env);
   const budget = Math.floor(Number(c.req.query("daily_budget") ?? minBudget));
@@ -398,9 +386,8 @@ billing.post("/ads/banner", async (c) => {
 });
 
 /** เปลี่ยนงบต่อวันของแบนเนอร์ (คิดต่อครั้งที่แสดง) · body: { daily_budget } */
-billing.put("/ads/banner/budget", async (c) => {
-  const s = await approvedShop(c);
-  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+billing.put("/ads/banner/budget", withApproved, async (c) => {
+  const s = c.var.shop;
   const b = await c.req.json<{ daily_budget?: number }>().catch(() => ({}) as { daily_budget?: number });
   const { banner_min_daily_budget: minBudget } = await getSettings(c.env);
   const budget = Math.floor(Number(b.daily_budget));
@@ -411,9 +398,8 @@ billing.put("/ads/banner/budget", async (c) => {
 });
 
 /** หยุดแบนเนอร์ (คิดต่อครั้งที่แสดง): แสดงอยู่ = หยุดทันที · รอตรวจ = ยกเลิก */
-billing.post("/ads/banner/stop", async (c) => {
-  const s = await approvedShop(c);
-  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+billing.post("/ads/banner/stop", withApproved, async (c) => {
+  const s = c.var.shop;
   if (!(await stopBanner(c.env, s.id))) return c.json({ error: "ไม่มีแบนเนอร์ที่หยุดได้" }, 404);
   return c.json({ ok: true });
 });
