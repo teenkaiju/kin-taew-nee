@@ -23,6 +23,7 @@ adb shell settings put global hide_error_dialogs 1
 # จอขนาดมือถือทั่วไป 412×915dp
 adb shell wm size 1080x2400; adb shell wm density 420; sleep 3
 python3 android-shop-native/ci-phone-flow.py || FAIL=1
+[ "$(adb get-state 2> /dev/null)" = device ] || exit 1
 scripts/ci-shop-verify.sh rush || FAIL=1
 adb shell wm size reset; adb shell wm density reset
 # เสียง: ออเดอร์ใหม่ต้องดังซ้ำตอนหน้าออเดอร์ใหม่ค้างอยู่ และกดรับแล้วมีเสียงสำเร็จ
