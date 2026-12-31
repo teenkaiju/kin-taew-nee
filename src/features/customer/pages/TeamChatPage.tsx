@@ -6,7 +6,7 @@ import { fetchRecent, last } from "@/lib/recent.ts";
 import { useDraft, useOutbox } from "@/lib/outbox.ts";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { kcIcon } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
 import type { SupportMsg } from "@/components/SupportThread.tsx";
 import { Pinto } from "@/features/customer/phone/kit.tsx";
 import { useLiveRoom } from "@/lib/chat-socket.ts";

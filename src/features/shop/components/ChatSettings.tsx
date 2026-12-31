@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
-import { kcIcon } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
 
 type Settings = { quick: string[]; auto_reply: string | null; defaults: string[]; max: number };
 const AUTO_SAMPLE = "ร้านปิดแล้ว จะตอบพรุ่งนี้ 10:00 นะคะ";
