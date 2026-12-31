@@ -78,7 +78,7 @@ part2() {
   tap "ข้าวมันไก่ป้าแดง"; shot 34-track; up; shot 35-track-end
   login --es url /orders/ci-p4; shot 36-refund
   login --es url /notifications; sees "อาหารพร้อมแล้ว" "แจ้งเตือน"; sees "สลิปผ่านแล้ว" "แจ้งเตือน"; sees "ร้านโอนคืนแล้ว" "แจ้งเตือน"; shot 37-notifications
-  part_live
+  part_live; part_widgets
   login --ei ktn.tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last 4; shot 38-logout
   [ "$(live_on)" = 0 ] || bad "ออกจากระบบแล้วแจ้งเตือนสดยังอยู่"
 }
@@ -111,6 +111,14 @@ part_live() {
   tap "แนบสลิป" first 4; adb shell dumpsys activity activities | grep -qi "photopicker" || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
   adb shell input keyevent HOME; sleep 80; shade; sees "จ่ายแล้วแนบสลิปได้เลย" "แจ้งเตือนสดหลัง QR หมดอายุ"; shot 39c-live-expired; unshade
   sql "UPDATE orders SET qr_expires_at = unixepoch() + 3600 WHERE id = 'ci-p1'"
+}
+# วิดเจ็ต: ทุกแบบในหน้าเดียวทั้งสองโหมด แล้ววางของจริงบนหน้าจอโฮม
+part_widgets() {
+  launch --ez ktn.widgets true; sees "สั่งเหมือนเดิม" "หน้ารวมวิดเจ็ต"; shot 39d-widgets; up 300; shot 39e-widgets-end
+  adb shell cmd uimode night yes > /dev/null; launch --ez ktn.widgets true; shot 39f-widgets-dark
+  adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
+  login; adb shell am start -n $PKG/.MainActivity --ez ktn.pin true > /dev/null; sleep 4; shot 39g-widget-pin; tap "Add" last 3
+  adb shell input keyevent HOME; sleep 8; sees "รหัสรับ 4821" "วิดเจ็ตบนหน้าจอโฮม"; shot 39h-widget-home
 }
 # "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
 part_places() {

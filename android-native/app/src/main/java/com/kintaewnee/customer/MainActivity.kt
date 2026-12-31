@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
         // ใช้ในการทดสอบอัตโนมัติเท่านั้น (เซิร์ฟเวอร์ในเครื่องที่เปิด DEMO_LOGIN)
         // adb shell am start -n com.kintaewnee.customer/.MainActivity --es ktn.origin http://10.0.2.2:8787 --es ktn.demo_email 1234 --es ktn.demo_password 1234
         if (BuildConfig.TEST_HOOKS) intent?.getStringExtra("ktn.origin")?.let { Config.useOrigin(it) }
+        if (BuildConfig.TEST_HOOKS && intent?.getBooleanExtra("ktn.widgets", false) == true) return setContentView(com.kintaewnee.customer.store.WidgetGallery.view(this))
         setContent {
             KinTheme { AppRoot(this) }
         }
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra("url")?.let { pendingUrl.value = it }
+        if (BuildConfig.TEST_HOOKS && intent.getBooleanExtra("ktn.pin", false)) com.kintaewnee.customer.store.WidgetGallery.pin(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

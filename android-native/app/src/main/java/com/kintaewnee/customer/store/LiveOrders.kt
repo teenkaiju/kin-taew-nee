@@ -86,6 +86,7 @@ object LiveOrders {
     fun apply(d: OrderDetail) {
         val id = d.order.id
         val live = d.live
+        HomeWidgets.changed(id, live)
         val key = key(id, live?.unpaid == true)
         val card = cards[id]
         if (card != null) {

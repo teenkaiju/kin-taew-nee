@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_card" android:clipToOutline="true" android:orientation="vertical" android:padding="16dp" android:theme="@style/Widget.Ktn.Night">
+    <ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/widget_pinto_3" android:importantForAccessibility="no" />
+    <FrameLayout android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" />
+    <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="วันนี้กินอะไรดี" android:textSize="17sp" android:textColor="?attr/wInk" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/w_line" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="แตะเพื่อเขย่าปิ่นโต" android:textSize="13sp" android:textColor="?attr/wSoft" android:maxLines="1" android:ellipsize="end" />
+</LinearLayout>

@@ -61,7 +61,7 @@
 | ลง Play Store | ทั้งสอง | ตัวจริงผ่านเกณฑ์ API 36 และ 16 KB แล้ว (#130) · เลขเวอร์ชัน กุญแจเซ็น และส่งสโตร์ใน #80 | เจ้าของต้องมีบัญชี Play Console และสร้างกุญแจอัปโหลดเอง · #74 (กุญแจเซ็น) ซ้ำกับ #80 เลือกอันเดียว |
 | สแกน QR โต๊ะ | ลูกค้า | #72 (ทำแล้วแบบซ่อน รอแอดมินเปิด) | #72 แตะหลังบ้านและ iOS ด้วย และชนกับ `main` แล้ว · รอเจ้าของเลือกว่าจะเปิดใช้ไหม |
 | แจ้งเตือนตอนปิดแอป | ทั้งสอง | แอปลูกค้าต่อสายไว้แล้วแต่ปิดอยู่ (README) · แอปร้านค้ายังไม่มี | เจ้าของต้องสร้างโปรเจกต์ Firebase ก่อน |
-| วิดเจ็ตหน้าจอโฮม (ออเดอร์ตอนนี้ เขย่าปิ่นโต หน้าร้านตอนนี้) | ทั้งสอง | [WIDGETS.md](WIDGETS.md) กติกาและ API · `ios/LiveShared/WidgetViews.swift` `ios-shop/LiveShared/ShopWidget.swift` | `POST /widget/token` `GET /widget` · ทำด้วย Glance รีเฟรชทุก 15 นาทีขึ้นไป |
+| วิดเจ็ตหน้าร้านตอนนี้ | ร้านค้า | [WIDGETS.md](WIDGETS.md) กติกาและ API · `ios-shop/LiveShared/ShopWidget.swift` | `POST /widget/token` `GET /widget` · ทำแบบเดียวกับแอปลูกค้า `store/HomeWidgets.kt` (RemoteViews ไม่ต้องเพิ่มไลบรารี) |
 | ประวัติการเปลี่ยนบัญชีรับเงิน | ร้านค้า | `SettingsViews.swift` · `PayoutHistoryResponse` ใน `Models.swift` | กล่องยืนยันมีแล้ว เหลือหน้าประวัติจาก `GET /shop/payout-history` |
 | เข้าด้วย Google ในแอปร้านค้า | ร้านค้า | โค้ดมีแล้ว | เจ้าของต้องสร้าง OAuth client ของ `com.kintaewnee.shop` + SHA-1 |
 | วันหยุดร้านแบบปฏิทิน | ร้านค้า | `HolidayViews.swift` | `closures[]` เพิ่ม `at [นาทีเริ่ม,จบ]` `only [บริการ]` `ahead 3/7/14` · แอปใหม่ต้องส่ง `at` และ `only` เสมอ (ไม่มี = null) ถ้าไม่ส่งเซิร์ฟเวอร์เก็บค่าเดิมให้ |

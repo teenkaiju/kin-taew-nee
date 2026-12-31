@@ -48,6 +48,7 @@ class KinApp : Application() {
         }
         Push.init(this)
         com.kintaewnee.customer.store.LiveOrders.init(this)
+        com.kintaewnee.customer.store.HomeWidgets.init(this)
         AppState.init(this)
         Outbox.init(this, AppState.scope)
         Ads.init(this)

@@ -53,6 +53,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.api.ChatUnreadResponse
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
@@ -83,6 +84,7 @@ import com.kintaewnee.customer.MainActivity
 import com.kintaewnee.customer.auth.needsProfile
 import com.kintaewnee.customer.auth.needsTerms
 import com.kintaewnee.customer.store.AppUpdate
+import com.kintaewnee.customer.store.HomeWidgets
 import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.store.SlipAsk
 import com.kintaewnee.customer.store.Sounds
@@ -123,6 +125,7 @@ fun AppRoot(activity: MainActivity) {
         if (me?.user != null) {
             AppState.favorites.load()
             Push.upload()
+            HomeWidgets.refresh()
         } else {
             AppState.favorites.reset()
         }
@@ -132,6 +135,7 @@ fun AppRoot(activity: MainActivity) {
     DisposableEffect(lifecycle) {
         var first = true
         val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_STOP) HomeWidgets.refresh()
             if (e == Lifecycle.Event.ON_START) {
                 if (!first) {
                     AppState.scope.launch { session.reload() }
@@ -144,16 +148,29 @@ fun AppRoot(activity: MainActivity) {
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    // เปิดจากแจ้งเตือน
+    var tab by rememberSaveable { mutableIntStateOf(if (BuildConfig.TEST_HOOKS) activity.intent?.getIntExtra("ktn.tab", 0) ?: 0 else 0) }
+    // เปิดจากแจ้งเตือนหรือวิดเจ็ต · ลิงก์ล้างหลังเปิดเสร็จ ไม่งั้นถูกยกเลิกกลางทางตอนรอโหลดออเดอร์
+    suspend fun openUrl(url: String) {
+        if (SlipAsk.take(url)) return
+        if (url.startsWith("/widget/")) {
+            val part = url.removePrefix("/widget/")
+            if (part.startsWith("again/")) {
+                // สั่งเหมือนเดิม: ใส่ตะกร้าจากออเดอร์นี้แล้วไปหน้ายืนยัน
+                if (session.isLoggedIn) runCatching { Api.get<OrderDetail>("/orders/${part.removePrefix("again/")}") }.getOrNull()?.let { d -> reorder(d) { nav.navigate(it) } }
+            } else {
+                nav.popBackStack(Routes.MAIN, false)
+                tab = if (part == "spin") 1 else 0
+            }
+            return
+        }
+        routeForUrl(url)?.let { nav.navigate(it) }
+    }
     LaunchedEffect(pendingUrl, loaded) {
         val url = pendingUrl ?: return@LaunchedEffect
         if (!loaded) return@LaunchedEffect
+        openUrl(url)
         activity.pendingUrl.value = null
-        if (SlipAsk.take(url)) return@LaunchedEffect
-        routeForUrl(url)?.let { nav.navigate(it) }
     }
-
-    var tab by rememberSaveable { mutableIntStateOf(if (BuildConfig.TEST_HOOKS) activity.intent?.getIntExtra("ktn.tab", 0) ?: 0 else 0) }
     var chatUnread by remember { mutableIntStateOf(0) }
     // เวลาข้อความล่าสุดที่รู้แล้ว · null = เพิ่งเปิดแอป (ไม่ดังย้อนหลัง)
     var chatSeenAt by remember { mutableStateOf<Long?>(null) }
