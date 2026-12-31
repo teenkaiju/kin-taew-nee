@@ -155,6 +155,8 @@ class Session {
         LiveOrders.forget()
         runCatching { Api.postUnit("/auth/app/logout") }
         Api.tokens.clear()
+        // ระหว่างรอหลังบ้าน หน้าที่เปิดอยู่อาจโหลดออเดอร์แล้วขึ้นใบใหม่
+        LiveOrders.forget()
         Api.forgetRecent()
         _me.value = Me(user = null, needs = null, unread = 0)
         Outbox.bind(null)
@@ -163,8 +165,8 @@ class Session {
     /** ลบบัญชีถาวร (DELETE /account) แล้วล้าง token ในเครื่อง */
     suspend fun deleteAccount() {
         Api.delete("/account")
-        LiveOrders.forget()
         Api.tokens.clear()
+        LiveOrders.forget()
         Api.forgetRecent()
         _me.value = Me(user = null, needs = null, unread = 0)
         Outbox.bind(null)
