@@ -841,6 +841,8 @@ export const EN: Record<string, string> = {
   ไม่อนุมัติ: "Reject",
   ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง: "Location permission denied",
   ไม่ได้รับเงิน: "Not paid",
+  แจ้งแอดมินแล้ว: "Reported to the admin",
+  แอดมินตรวจแล้ว: "Checked by the admin",
   ไม่ได้เปิดร้านส่ง: "Delivery not offered",
   "✓ ยินยอมให้แอดมินดูสลิปแล้ว (หมดสิทธิ์ดูเมื่อปิดเรื่อง)": "✓ Admin may view the slip (access ends when the case closes)",
   "✓ อ่าน QR บนสลิปได้ ไม่ซ้ำ": "✓ Slip QR read, not reused",
