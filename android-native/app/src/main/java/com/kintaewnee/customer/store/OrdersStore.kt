@@ -46,11 +46,13 @@ object OrdersStore {
         try {
             val rows = Api.get<OrdersResponse>("/orders").orders
             _state.update { it.copy(rows = rows, error = null) }
+            LiveOrders.settle(rows)
             val found = _state.value.active.filter { it.status !in UNPAID }.take(3).mapNotNull { o ->
                 val d = try { Api.get<OrderDetail>("/orders/${o.id}") } catch (e: CancellationException) { throw e } catch (e: Exception) { _state.value.details[o.id] }
                 d?.let { o.id to it }
             }.toMap()
             _state.update { it.copy(details = found) }
+            found.values.forEach { LiveOrders.apply(it) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { _state.update { it.copy(error = e.message) } }
     }
 

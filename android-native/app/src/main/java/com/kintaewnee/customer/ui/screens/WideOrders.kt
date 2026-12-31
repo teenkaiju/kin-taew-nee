@@ -38,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +76,8 @@ import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.api.OrderRow
 import com.kintaewnee.customer.api.OrdersResponse
+import com.kintaewnee.customer.store.LiveOrders
+import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
@@ -128,6 +131,9 @@ class OrderWatch {
     @Composable
     fun Follow(id: String?) {
         LaunchedEffect(id) { if (detail?.order?.id != id) { detail = null; error = null } }
+        // เพิ่งอนุญาตแจ้งเตือน: ขึ้นแจ้งเตือนสดให้เลย
+        val allowed by Push.allowed.collectAsState()
+        LaunchedEffect(allowed) { detail?.let(LiveOrders::apply) }
         val done = detail?.let { it.order.id == id && it.isSettled } == true
         rememberLiveRoom(if (id == null || done) null else "/orders/$id/ws", every = 6000) { if (id != null) load(id) }
     }
@@ -138,6 +144,7 @@ class OrderWatch {
             // เสียงเดียวกับหน้าออเดอร์บนมือถือ · สลับไปดูใบอื่นไม่นับว่าสถานะเปลี่ยน
             detail?.order?.let { if (it.id == next.order.id) Sounds.status(it.status, next.order.status) }
             detail = next
+            LiveOrders.apply(next)
             error = null
         } catch (e: CancellationException) { throw e } catch (e: Exception) { if (detail == null) error = e.message }
     }
@@ -208,6 +215,7 @@ fun WideOrders() {
         try {
             val next = Api.fetch<OrdersResponse>("/orders").orders
             orders = next
+            LiveOrders.settle(next)
             error = null
             // เปิดมาเจอออเดอร์ที่ใกล้ได้ของที่สุดก่อน
             if (next.none { it.id == picked }) {
@@ -517,9 +525,10 @@ fun LiveOrderBar(userId: String, modifier: Modifier = Modifier) {
     LaunchedEffect(userId) {
         while (true) {
             runCatching { Api.get<OrdersResponse>("/orders").orders }.getOrNull()?.let { rows ->
+                LiveOrders.settle(rows)
                 val rank = listOf("ready", "delivering", "delivered", "served", "pending_payment", "preparing", "slip_review", "awaiting_slip")
                 val row = rank.firstNotNullOfOrNull { s -> rows.firstOrNull { it.status == s } }
-                if (row == null) detail = null else runCatching { Api.get<OrderDetail>("/orders/${row.id}") }.getOrNull()?.let { detail = it }
+                if (row == null) detail = null else runCatching { Api.get<OrderDetail>("/orders/${row.id}") }.getOrNull()?.let { detail = it; LiveOrders.apply(it) }
             }
             delay(15_000)
         }

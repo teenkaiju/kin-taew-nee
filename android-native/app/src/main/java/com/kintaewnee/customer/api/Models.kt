@@ -271,8 +271,23 @@ data class OrderDetail(
         val aheadText: String get() = if ((ahead ?: 0) > 0) "ก่อนหน้าคุณอีก $ahead คิว" else "คิวถัดไปคือคุณ"
     }
 
-    /** การ์ดสดของออเดอร์ · renew = ขอ QR ใหม่ได้ */
-    @Serializable data class Live(val phase: String = "", val renew: Boolean? = null)
+    /** ออเดอร์อยู่ขั้นไหน สำหรับแจ้งเตือนสดและวิดเจ็ต (shared/live.ts) */
+    @Serializable
+    data class Live(
+        /** pay · payshop · slip · waiting · answer · cooking · next · ready · out · here · done · cancelled (คำที่ไม่รู้จัก = โชว์แบบกลาง ๆ) */
+        val phase: String = "",
+        /** คิวก่อนหน้า · รหัสรับ · เวลาที่ออกจากร้าน · รอร้านรับมากี่นาที */
+        val ahead: Int? = null,
+        val pin: String? = null,
+        val left: Long? = null,
+        val waited: Int? = null,
+        /** QR ใช้ได้ถึงเมื่อไหร่ (เฉพาะ pay) */
+        val until: Long? = null,
+        /** ยอดที่ต้องจ่าย สตางค์ (เฉพาะก่อนจ่าย) */
+        val total: Int? = null,
+        /** QR หมดอายุแล้วขอใหม่ได้ */
+        val renew: Boolean? = null,
+    )
 
     @Serializable
     data class Refund(

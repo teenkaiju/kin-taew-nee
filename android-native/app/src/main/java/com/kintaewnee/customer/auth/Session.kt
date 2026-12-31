@@ -7,6 +7,7 @@ import com.kintaewnee.customer.api.ApiError
 import com.kintaewnee.customer.api.AuthConfig
 import com.kintaewnee.customer.api.Me
 import com.kintaewnee.customer.api.TokenPair
+import com.kintaewnee.customer.store.LiveOrders
 import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Push
 import kotlinx.serialization.decodeFromString
@@ -151,6 +152,7 @@ class Session {
 
     suspend fun logout() {
         Push.forget()
+        LiveOrders.forget()
         runCatching { Api.postUnit("/auth/app/logout") }
         Api.tokens.clear()
         Api.forgetRecent()
@@ -161,6 +163,7 @@ class Session {
     /** ลบบัญชีถาวร (DELETE /account) แล้วล้าง token ในเครื่อง */
     suspend fun deleteAccount() {
         Api.delete("/account")
+        LiveOrders.forget()
         Api.tokens.clear()
         Api.forgetRecent()
         _me.value = Me(user = null, needs = null, unread = 0)

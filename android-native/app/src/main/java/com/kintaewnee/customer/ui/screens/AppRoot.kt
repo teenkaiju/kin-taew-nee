@@ -84,6 +84,7 @@ import com.kintaewnee.customer.auth.needsProfile
 import com.kintaewnee.customer.auth.needsTerms
 import com.kintaewnee.customer.store.AppUpdate
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.SlipAsk
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -148,6 +149,7 @@ fun AppRoot(activity: MainActivity) {
         val url = pendingUrl ?: return@LaunchedEffect
         if (!loaded) return@LaunchedEffect
         activity.pendingUrl.value = null
+        if (SlipAsk.take(url)) return@LaunchedEffect
         routeForUrl(url)?.let { nav.navigate(it) }
     }
 

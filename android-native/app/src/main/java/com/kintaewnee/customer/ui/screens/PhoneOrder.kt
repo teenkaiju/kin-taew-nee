@@ -410,6 +410,8 @@ private fun ColumnScope.PhonePay(d: OrderDetail, live: Boolean, onCancel: () -> 
             }
         }
     }
+    val pick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    SlipAsked(o.id, pick)
     Box(Modifier.weight(1f)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             PayCard {
@@ -430,13 +432,14 @@ private fun ColumnScope.PhonePay(d: OrderDetail, live: Boolean, onCancel: () -> 
             }
             if (live) PaySteps("บันทึก QR แล้วเปิดแอปธนาคาร", if (name != null) "เช็กชื่อ $name แล้วโอน" else "เช็กชื่อร้านแล้วโอน", "กลับมาแนบสลิปตรงนี้")
             else PaySteps("โอนไปแล้ว ไม่ต้องโอนซ้ำ", "เปิดสลิปเต็มจากแอปธนาคาร", "กลับมาแนบสลิปตรงนี้")
+            PushPromptCard("เปิดแจ้งเตือน แล้วกดกลับมาแนบสลิปจากแถบบนของจอได้เลย")
             TextLink("ยกเลิกออเดอร์", onCancel, color = c.bad)
         }
         Toast(toast, { toast = null })
     }
     Footer {
         ErrorBanner(error)
-        PillButton("แนบสลิป", { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, icon = Icons.Filled.AttachFile, press = press, busyText = step)
+        PillButton("แนบสลิป", pick, icon = Icons.Filled.AttachFile, press = press, busyText = step)
     }
 }
 

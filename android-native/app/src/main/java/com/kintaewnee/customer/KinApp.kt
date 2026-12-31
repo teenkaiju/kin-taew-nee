@@ -47,6 +47,7 @@ class KinApp : Application() {
             Api.warm<BannersResponse>("/banners")
         }
         Push.init(this)
+        com.kintaewnee.customer.store.LiveOrders.init(this)
         AppState.init(this)
         Outbox.init(this, AppState.scope)
         Ads.init(this)

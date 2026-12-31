@@ -78,7 +78,9 @@ part2() {
   tap "ข้าวมันไก่ป้าแดง"; shot 34-track; up; shot 35-track-end
   login --es url /orders/ci-p4; shot 36-refund
   login --es url /notifications; sees "อาหารพร้อมแล้ว" "แจ้งเตือน"; sees "สลิปผ่านแล้ว" "แจ้งเตือน"; sees "ร้านโอนคืนแล้ว" "แจ้งเตือน"; shot 37-notifications
-  login --ei ktn.tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last; shot 38-logout
+  part_live
+  login --ei ktn.tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last 4; shot 38-logout
+  [ "$(live_on)" = 0 ] || bad "ออกจากระบบแล้วแจ้งเตือนสดยังอยู่"
 }
 part3() {
   login --es url /shops/demo-shop-4; tap "ถามร้าน"; sees "วันนี้เปิดถึงกี่โมง" "ห้องถามร้านที่ยังว่าง"; shot 39-ask-empty; back; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
@@ -96,6 +98,19 @@ part3() {
   adb shell settings put system font_scale 1.3
   login; shot 60-large-home; tab 2; shot 61-large-orders; tab 4; shot 62-large-account; login --es url /shops/demo-shop-4; shot 63-large-shop
   adb shell settings put system font_scale 1.0
+}
+sql() { CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "$1" > sql.log 2>&1 || { tail -20 sql.log; bad "แก้ข้อมูลทดสอบไม่ได้"; }; }
+shade() { adb shell cmd statusbar expand-notifications; sleep 2; }
+unshade() { adb shell cmd statusbar collapse; sleep 1; }
+live_on() { adb shell dumpsys notification --noredact | grep -c "NotificationRecord.*$PKG.*tag=live"; }
+# แจ้งเตือนสด: จ่ายเงินนับถอยหลัง กดกลับมาแนบสลิป QR หมดอายุเปลี่ยนขั้นเองตอนปิดแอป ปัดทิ้งแล้วไม่ขึ้นอีก
+part_live() {
+  sql "UPDATE orders SET status = 'ready' WHERE id = 'ci-p2'; UPDATE orders SET qr_expires_at = unixepoch() + 100 WHERE id = 'ci-p1'"
+  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+  login --ei ktn.tab 2; sleep 2; tap "รอจ่ายเงิน" first 3; shade; sees "โอน 100฿" "แจ้งเตือนสดตอนจ่ายเงิน"; sees "รหัสรับ 4821" "แจ้งเตือนสดตอนพร้อมรับ"; shot 39a-live
+  tap "แนบสลิป" first 4; adb shell dumpsys activity activities | grep -qi "photopicker" || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
+  adb shell input keyevent HOME; sleep 80; shade; sees "จ่ายแล้วแนบสลิปได้เลย" "แจ้งเตือนสดหลัง QR หมดอายุ"; shot 39c-live-expired; unshade
+  sql "UPDATE orders SET qr_expires_at = unixepoch() + 3600 WHERE id = 'ci-p1'"
 }
 # "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
 part_places() {

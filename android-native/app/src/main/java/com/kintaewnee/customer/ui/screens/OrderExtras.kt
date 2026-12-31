@@ -83,6 +83,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.text.style.TextAlign
 import com.kintaewnee.customer.api.RestQr
 import com.kintaewnee.customer.store.QrImage
+import com.kintaewnee.customer.store.SlipAsk
 
 // ส่วนเสริมของหน้าออเดอร์ให้ตรงกับเว็บ (FEATURES.md): คืนเงิน · ข้อพิพาท · คิว · สลิปช้า · โทร/แชท · สั่งซ้ำ · โต๊ะ · ใบเสร็จ
 
@@ -408,14 +409,19 @@ fun NewQrButton(d: OrderDetail, onDone: suspend () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    SecondaryButton(if (busy) "กำลังขอ QR…" else "ยังไม่ได้โอน ขอ QR ใหม่", onClick = {
+    val ask = {
         if (!busy) scope.launch {
             busy = true
             error = null
             try { Api.postUnit("/orders/${d.order.id}/new-qr"); onDone() } catch (e: Exception) { error = e.message }
             busy = false
         }
-    })
+        Unit
+    }
+    // กด "ขอ QR ใหม่" จากแจ้งเตือนสด
+    val asked by SlipAsk.renew.collectAsState()
+    LaunchedEffect(asked) { if (asked == d.order.id) { SlipAsk.renew.value = null; ask() } }
+    SecondaryButton(if (busy) "กำลังขอ QR…" else "ยังไม่ได้โอน ขอ QR ใหม่", onClick = ask)
     ErrorBanner(error)
 }
 

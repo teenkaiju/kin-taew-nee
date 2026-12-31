@@ -63,8 +63,10 @@ import com.caverock.androidsvg.SVG
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.store.ImageEncoder
+import com.kintaewnee.customer.store.LiveOrders
 import com.kintaewnee.customer.store.OrdersStore
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.SlipAsked
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
@@ -136,6 +138,7 @@ fun OrderScreen(id: String, plain: Boolean = false) {
             Sounds.status(detail?.order?.status, next.order.status)
             if (detail != null && detail?.order?.status != next.order.status) OrdersStore.poke()
             detail = next
+            LiveOrders.apply(next)
             error = null
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message }
     }
@@ -143,6 +146,9 @@ fun OrderScreen(id: String, plain: Boolean = false) {
     // ร้านขยับสถานะ = ขึ้นทันทีผ่านสายสดของออเดอร์ · ไม่มีสาย = ดึงทุก 6 วินาที · จบแล้ว = หยุด
     rememberLiveRoom(if (detail?.isSettled == true) null else "/orders/$id/ws", every = 6000) { load() }
     LaunchedEffect(Unit) { while (true) { now = nowSec(); delay(1000) } }
+    // เพิ่งอนุญาตแจ้งเตือน: ขึ้นแจ้งเตือนสดให้เลย
+    val allowed by Push.allowed.collectAsState()
+    LaunchedEffect(allowed) { detail?.let(LiveOrders::apply) }
 
     val d = detail
     if (!LocalScreen.current.wide) PhoneOrder(d, id, now, error, { load() }) { showCancel = true }
@@ -311,6 +317,8 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
             }
         }
     }
+    val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    SlipAsked(o.id, pick)
 
     Card {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -338,7 +346,7 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
                 orange = true,
                 press = press,
                 busyText = busyText,
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onClick = pick,
             )
         }
     }
