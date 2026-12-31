@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -35,9 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.store.UndoStep
@@ -62,10 +63,11 @@ private fun UndoBar(list: List<UndoStep.Held>, modifier: Modifier = Modifier) {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     // เปิดรายการทีละออเดอร์
     var each by remember { mutableStateOf(false) }
+    // เดินทีละวินาที: โปรแกรมอ่านจอและตัวทดสอบต้องมีจังหวะที่จอนิ่ง
     LaunchedEffect(last.id) {
         while (true) {
             now = SystemClock.elapsedRealtime()
-            delay(250)
+            delay(1000)
         }
     }
     val left = (last.ends - now).coerceIn(0, 10_000)
@@ -77,9 +79,9 @@ private fun UndoBar(list: List<UndoStep.Held>, modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
                 T(if (list.size > 1) "${list.size} ออเดอร์" else "#${last.code} ${last.done}", b(15, W7), Color.White)
                 T("แจ้งลูกค้าในอีก ${(left + 999) / 1000} วินาที", b(13), Color(0xFFD6D3D1))
-                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Color(0xFF57534E)).clearAndSetSemantics {}) {
-                    Box(Modifier.fillMaxWidth(left / 10_000f).fillMaxHeight().clip(CircleShape).background(Color(0xFFFDBA74)))
-                }
+                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Color(0xFF57534E)).drawBehind {
+                    drawRoundRect(Color(0xFFFDBA74), size = Size(size.width * left / 10_000f, size.height), cornerRadius = CornerRadius(size.height / 2))
+                })
             }
             Back(if (list.size > 1) "ย้อนทั้งหมด" else "ย้อนกลับ", main = true) { UndoStep.undo(list) }
         }
