@@ -10,6 +10,8 @@ mkdir -p "$OUT"
 FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
 adb logcat -c
+# กล่อง "ไม่ตอบสนอง" ของระบบ (เช่น หน้าหลักของเครื่องจำลอง) บังแอปทั้งรอบ · แอปเราค้างเช็กจาก logcat ตอนท้าย
+adb shell settings put global hide_error_dialogs 1
 adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
 # 390x845dp แบบเดียวกับแบบร่าง (เครื่องจำลองรับด้านละไม่เกิน 1920px)
 adb shell wm size 886x1920; adb shell wm density 363; sleep 2; adb shell wm size
@@ -158,6 +160,7 @@ part_places() {
   tap "ใส่"; sleep 4; sees "ชื่อหอ ตึก หรือสถานที่" "หน้าปักหมุด"; shot 49a-address-saved; adb shell input swipe 443 500 300 420 300; sleep 5; sees "ใกล้หมุด" "ชื่อใกล้หมุดหลังลากแผนที่"; shot 49b-address-near
 }
 if [ "$PART" = all ]; then part1; part2; part3; else "part$PART"; fi
+if adb logcat -d | grep -E "ANR in com.kintaewnee.customer" -A 12; then echo "::error::แอปค้าง (ANR)"; FAIL=1; fi
 if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi
 adb shell wm size reset; adb shell wm density reset
 exit $FAIL
