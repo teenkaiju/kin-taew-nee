@@ -395,7 +395,7 @@ def widget():
     adb("shell", f"am start -n {PKG}/.MainActivity --activity-single-top --ez ktn.pin true")
     time.sleep(4)
     shot("60c-widget-pin")
-    press("Add", exact=True, wait=3)
+    press("Add to home screen", exact=True, wait=3)
     adb("shell", "input", "keyevent", "HOME")
     time.sleep(8)
     see("ออเดอร์รอรับ")
