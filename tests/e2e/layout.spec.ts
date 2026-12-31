@@ -84,6 +84,19 @@ for (const [name, role, ads] of HOME)
     }
   });
 
+test("หน้าแรก รายการร้านมาช้ากว่าแถบออเดอร์กำลังทำ", async ({ open }) => {
+  const page = await open("customer", MOBILE);
+  await page.addInitScript(() => localStorage.setItem("ktn.welcome", "1"));
+  await page.route("**/api/shops", async (r) => {
+    await new Promise((done) => setTimeout(done, 2500));
+    await r.continue();
+  });
+  await slow(page);
+  const cls = await measure(page, "/", "หน้าแรก ร้านมาช้า");
+  await expect(page.locator(".ph-status > a")).toBeVisible();
+  expect(cls).toBeLessThanOrEqual(0.1);
+});
+
 test("หน้าออเดอร์ร้าน ขอรายชื่อคนส่งครั้งเดียว", async ({ open }) => {
   const page = await open("shop", { viewport: { width: 1440, height: 900 } });
   let couriers = 0;
