@@ -259,6 +259,24 @@ def owner():
         see(other, there=False, why=f"หน้า{row}ต้องมีเฉพาะเรื่องของตัวเอง")
 
 
+def holidays():
+    """วันหยุดแบบปฏิทิน: ตั้งบางช่วงเวลาของพรุ่งนี้ ขึ้นในรายการ แล้วลบ"""
+    open_page("holidays")
+    see("แตะวันแรก แล้วแตะวันสุดท้าย")
+    press("พรุ่งนี้", exact=True)
+    shot("23-holidays")
+    press("บางช่วงเวลา", scroll=True, exact=True)
+    down("หยุดซ้ำทุกสัปดาห์")
+    down("ลูกค้าเห็นล่วงหน้า 7 วัน")
+    shot("23b-holiday-part")
+    press("บันทึกวันหยุด", scroll=True, exact=True, wait=4)
+    down("ลบวันหยุด")
+    see("· 13:00–15:00")
+    shot("23c-holiday-saved")
+    press("ลบวันหยุด", scroll=True, wait=4)
+    down("ยังไม่มีวันหยุด")
+
+
 def staff():
     open_page("orders", "shop4")
     see("หน้าร้าน/ครัว")
@@ -404,6 +422,6 @@ def entry():
     sql("UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'")
 
 
-for part in (orders, owner, staff, many, setup, entry):
+for part in (orders, owner, holidays, staff, many, setup, entry):
     part()
 sys.exit(0 if ok else 1)

@@ -4,6 +4,7 @@ import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.Tone
+import com.kintaewnee.shop.ui.hhmm
 import com.kintaewnee.shop.ui.waitText
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -56,7 +57,32 @@ data class Hours(val auto: Flag = false, val days: List<List<List<Int>>> = List(
 }
 
 @Serializable
-data class Closure(val from: String, val to: String, val note: String? = null) {
+data class Closure(
+    val from: String,
+    val to: String,
+    val note: String? = null,
+    /** เฉพาะช่วงเวลา [นาทีเริ่ม, นาทีจบ] · null = ทั้งวัน */
+    val at: List<Int>? = null,
+    /** งดเฉพาะบริการ (pickup delivery dinein) · null = ทุกบริการ */
+    val only: List<String>? = null,
+    /** ให้ลูกค้าเห็นล่วงหน้ากี่วัน · null = 7 */
+    val ahead: Int? = null,
+) {
+    companion object {
+        val methods = listOf("pickup" to "รับที่ร้าน", "delivery" to "ร้านส่ง", "dinein" to "กินที่ร้าน")
+    }
+
+    val fullDay: Boolean get() = at == null && only == null
+    fun covers(day: String) = day in from..to
+
+    /** "ทั้งวัน" · "13:00–15:00" · "งดร้านส่ง 13:00–15:00" */
+    val what: String
+        get() {
+            val time = at?.takeIf { it.size == 2 }?.let { "${hhmm(it[0])}–${hhmm(it[1])}" }
+            if (only == null) return time ?: "ทั้งวัน"
+            return listOfNotNull("งด" + methods.filter { it.first in only }.joinToString(", ") { it.second }, time).joinToString(" ")
+        }
+
     /** "24–26 ธ.ค." / "1 ม.ค." */
     val text: String
         get() {
@@ -66,10 +92,14 @@ data class Closure(val from: String, val to: String, val note: String? = null) {
             return (if (from.take(7) == to.take(7)) BKK.text(a, "d") else BKK.day(a)) + "–" + BKK.day(b)
         }
 
+    /** ส่ง at และ only เสมอ (ไม่มี = null) ให้เซิร์ฟเวอร์รู้ว่าแอปรุ่นนี้รู้จักสองช่องนี้ */
     fun toMap() = buildMap<String, Any?> {
         put("from", from)
         put("to", to)
+        put("at", at)
+        put("only", only)
         if (!note.isNullOrBlank()) put("note", note)
+        if (ahead != null) put("ahead", ahead)
     }
 }
 

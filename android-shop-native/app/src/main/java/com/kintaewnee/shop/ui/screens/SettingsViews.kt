@@ -34,7 +34,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
-import com.kintaewnee.shop.api.Closure
 import com.kintaewnee.shop.api.Hours
 import com.kintaewnee.shop.api.ImageSaved
 import com.kintaewnee.shop.api.MyShop
@@ -53,7 +52,6 @@ import com.kintaewnee.shop.ui.bahtInput
 import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.AuthImage
-import com.kintaewnee.shop.ui.components.Card
 import com.kintaewnee.shop.ui.components.Chip
 import com.kintaewnee.shop.ui.components.Coord
 import com.kintaewnee.shop.ui.components.ErrorBanner
@@ -445,64 +443,6 @@ private fun HoursEditor(value: Hours, onChange: (Hours) -> Unit) {
                         Toast.show("ใช้เวลาวัน${dayNames[d]}กับทุกวันแล้ว")
                     }
                 }
-            }
-        }
-    }
-}
-
-/** วันหยุดร้าน: หยุดวันนี้ทั้งวัน + ตั้งล่วงหน้า · ลูกค้าเห็นล่วงหน้า 7 วัน */
-@Composable
-fun ClosuresPage() {
-    val today = BKK.today
-    val list = App.store.shop?.closures.orEmpty()
-    var from by remember { mutableStateOf(BKK.addDays(today, 1)) }
-    var to by remember { mutableStateOf(BKK.addDays(today, 1)) }
-    var note by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val only = list.firstOrNull { it.from == today && it.to == today }
-    val covered = list.firstOrNull { it.from <= today && it.to >= today }
-
-    fun save(next: List<Closure>, message: String, done: () -> Unit = {}) {
-        busy = true
-        launchApp(onError = { Toast.show(it); busy = false }) {
-            App.store.patch(mapOf("closures" to next.map { it.toMap() }))
-            Feedback.success()
-            Toast.show(message)
-            done()
-            busy = false
-        }
-    }
-
-    Page("วันหยุดร้าน", refresh = { App.store.load() }) {
-        Hint("วันหยุดที่ตั้งไว้ ร้านจะปิดรับออเดอร์ทั้งวันอัตโนมัติ และลูกค้าเห็นล่วงหน้า 7 วันในหน้าร้าน")
-        Card {
-            SwitchRow(
-                "หยุดวันนี้ทั้งวัน", covered != null,
-                if (covered != null && only == null) "วันนี้อยู่ในวันหยุดที่ตั้งไว้ (${covered.text})" else "กดเมื่อต้องปิดกะทันหัน · พรุ่งนี้เปิดตามเวลาปกติ",
-                enabled = !busy && (covered == null || only != null),
-            ) { on -> if (on) save(list + Closure(today, today), "หยุดวันนี้แล้ว ร้านปิดรับออเดอร์") else save(list - setOfNotNull(only), "ยกเลิกหยุดวันนี้แล้ว") }
-        }
-        Section("วันหยุดที่ตั้งไว้") {
-            if (list.isEmpty()) Hint("ยังไม่มีวันหยุด")
-            list.forEach { c ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        T(c.text, KType.body)
-                        if (!c.note.isNullOrEmpty()) Hint(c.note)
-                    }
-                    TextBtn("ลบ", color = K.colors.bad, enabled = !busy) { save(list - c, "ลบวันหยุดแล้ว") }
-                }
-            }
-        }
-        Section("เพิ่มวันหยุด") {
-            DayPicker("ตั้งแต่", from, today) { from = it; if (to < it) to = it }
-            DayPicker("ถึง", to, from) { to = it }
-            Field("บอกลูกค้า (ไม่บังคับ)", note, { note = it.take(80) }, placeholder = "เช่น กลับบ้านช่วงปีใหม่")
-            PrimaryButton("บันทึกวันหยุด", enabled = !busy) {
-                if (to < from) Toast.show("วันสิ้นสุดต้องไม่ก่อนวันเริ่ม")
-                else if (from < today) Toast.show("เลือกวันตั้งแต่วันนี้เป็นต้นไป")
-                else if (list.size >= 20) Toast.show("ตั้งวันหยุดได้ไม่เกิน 20 ช่วง ลบช่วงเก่าก่อน")
-                else save(list + Closure(from, to, note.trim()), "บันทึกวันหยุดแล้ว") { note = "" }
             }
         }
     }
