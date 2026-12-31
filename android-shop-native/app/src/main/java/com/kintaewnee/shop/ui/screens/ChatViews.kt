@@ -625,6 +625,7 @@ private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, talk: Talk
 
 @Composable
 private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, text: String, photos: ChatPhotoLayer, talk: Talk, focus: FocusRequester, onText: (String) -> Unit) = Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    UndoInRoom(room.orderId)
     room.error?.let { T(it, KType.footnote, K.colors.bad, Modifier.padding(horizontal = 16.dp)) }
     if (!d.open) {
         Hint(d.closesNote ?: "ส่งข้อความในแชทนี้ไม่ได้", Modifier.padding(horizontal = 16.dp), TextAlign.Center)

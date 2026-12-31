@@ -408,7 +408,7 @@ class ShopStore {
     /** ปุ่มบนการ์ดออเดอร์: confirm-payment · advance · reject · assign · not-paid */
     suspend fun act(order: ShopOrder, action: String, body: Map<String, Any?> = emptyMap()): Boolean {
         val ok = try {
-            Api.run("POST", "/shop/orders/${order.id}/$action", body)
+            order.command(action, body)
             Feedback.success()
             if (action == "confirm-payment" || action == "advance") Chime.play(Chime.Name.Done)
             true
@@ -427,7 +427,7 @@ class ShopStore {
 
     /** สั่งงานอย่างเดียว ยังไม่ดึงรายการใหม่ (มือถือ: ให้ปุ่มขึ้นเครื่องหมายถูกก่อนการ์ดหาย) */
     suspend fun post(order: ShopOrder, action: String, body: Map<String, Any?> = emptyMap(), quiet: Boolean = false): Boolean = try {
-        Api.run("POST", "/shop/orders/${order.id}/$action", body)
+        order.command(action, body)
         if (!quiet) {
             Feedback.success()
             Chime.play(Chime.Name.Done)

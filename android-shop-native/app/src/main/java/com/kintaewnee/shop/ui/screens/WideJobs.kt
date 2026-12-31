@@ -49,6 +49,7 @@ import com.kintaewnee.shop.api.DeliveryJob
 import com.kintaewnee.shop.api.km
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.Toast
+import com.kintaewnee.shop.store.goOut
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.BoardButton
@@ -94,7 +95,7 @@ fun WideJobs(list: Loader<DeliveriesResponse>) {
     val active = going.sortedWith(compareBy({ if (it.out) 0 else 1 }, { it.queueNo ?: 0 }))
     val job = active.firstOrNull { it.id == picked } ?: active.firstOrNull()
     var closing by remember { mutableStateOf<DeliveryJob?>(null) }
-    val step: (DeliveryJob, String) -> Unit = { j, s -> if (s == "done") closing = j else list.go({ Feedback.success() }) { Api.run("POST", "/shop/deliveries/${j.id}/$s") } }
+    val step: (DeliveryJob, String) -> Unit = { j, s -> if (s == "done") closing = j else list.go({ Feedback.success() }) { if (s == "out") j.goOut() else Api.run("POST", "/shop/deliveries/${j.id}/$s") } }
     LaunchedEffect(list.error) { list.error?.let { Toast.show(it) } }
     LaunchedEffect(App.router.job) { App.router.job?.let { picked = it; App.router.job = null } }
     closing?.let { j -> DeliverSheet(j, onClose = { closing = null }) { list.load() } }

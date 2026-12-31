@@ -82,6 +82,29 @@ def orders():
     shot("08-walkin")
 
 
+def undo():
+    """ย้อนกลับสถานะใน 10 วินาที: กดเรียกลูกค้า มีแถบนับ กดย้อนกลับแล้วใบกลับช่องเดิม · ห้องแชทบอกว่ายังไม่ได้แจ้งลูกค้า"""
+    global ok
+    open_page("orders")
+    press("กำลังทำ ")
+    press("เรียกลูกค้า #A117", exact=True, wait=0.5)
+    shot("09a-undo")
+    press("ย้อนกลับ", exact=True, scroll=False, wait=3)
+    see("เรียกลูกค้า #A117", why="ย้อนแล้วใบต้องกลับมาช่องกำลังทำ")
+    see("แจ้งลูกค้าในอีก", there=False, why="ย้อนแล้วแถบนับต้องหาย")
+    shot("09b-undone")
+    seen = nodes()
+    y = next((n[2] for n in seen if n[0] == "เรียกลูกค้า #A117"), 0)
+    chat = next((n for n in seen if n[0].startswith("แชทกับ") and abs(n[2] - y) < 60), None)
+    if not chat:
+        ok = False
+        print("::error::ไม่เจอปุ่มแชทของ #A117")
+        return
+    adb("shell", "input", "tap", str(chat[1]), str(chat[2]))
+    see("ย้อนกลับแล้ว ยังไม่ได้แจ้งลูกค้า · เห็นแค่ร้าน")
+    shot("09c-undone-chat")
+
+
 def owner():
     for name, page, text in [
         ("10-chats", "chat", "ตั้งค่าข้อความด่วน"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
@@ -662,6 +685,6 @@ def photos():
     shot("37j-photos-all")
 
 
-for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, notes, replies, stickers, photos, setup, pending, entry):
+for part in (orders, undo, owner, holidays, deals, staff, widget, many, unpaid, notes, replies, stickers, photos, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)

@@ -55,6 +55,7 @@ import com.kintaewnee.shop.api.ChatSocket
 import com.kintaewnee.shop.api.ShopAsk
 import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.store.Outbox
+import com.kintaewnee.shop.store.UndoStep
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.components.Ic
@@ -226,7 +227,8 @@ fun rememberLiveRoom(path: String, draft: String, load: suspend () -> Unit): Boo
 /** หน้าที่โหลดข้อมูลของตัวเอง (งานส่ง แชทคนส่ง): มีสัญญาณจากสายสดของร้าน = โหลดใหม่ทันที */
 @Composable
 fun OnShopLive(load: suspend () -> Unit) {
-    val tick = App.store.liveTick
+    // ย้อนสถานะกลับก็โหลดใหม่ ไม่ต้องรอสายสด
+    val tick = App.store.liveTick + UndoStep.stamp
     val first = remember { tick }
     val fresh by rememberUpdatedState(load)
     LaunchedEffect(tick) { if (tick != first) fresh() }

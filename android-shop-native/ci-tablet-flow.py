@@ -59,10 +59,11 @@ time.sleep(3)
 # รับออเดอร์ที่จ่ายครบจากบอร์ด
 open_page("orders")
 before = count("รับออเดอร์")
-ok &= tap("รับออเดอร์", scroll=False, wait=4, exact=True)
+ok &= tap("รับออเดอร์", scroll=False, wait=2, exact=True)
 if before == 0 or count("รับออเดอร์") != before - 1:
     ok = False
     print(f"::error::กดรับแล้วใบยังอยู่ช่องใหม่ ({before})")
+expect("แจ้งลูกค้าในอีก", "รับแล้วต้องมีแถบย้อนกลับ")
 shot("22-accepted")
 
 # เพิ่มเติม: เจอเรื่องคืนเงินที่ค้างก่อน · พนักงานใช้ทั้งจอและกลับมารายการได้

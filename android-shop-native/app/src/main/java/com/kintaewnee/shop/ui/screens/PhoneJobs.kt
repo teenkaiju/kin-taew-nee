@@ -56,13 +56,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kintaewnee.shop.App
-import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.DeliveriesResponse
 import com.kintaewnee.shop.api.DeliveryJob
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.JobsLive
 import com.kintaewnee.shop.store.Toast
+import com.kintaewnee.shop.store.goOut
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Motion
 import com.kintaewnee.shop.ui.Route
@@ -240,7 +240,7 @@ private fun JobStep(j: DeliveryJob, list: Loader<DeliveriesResponse>, height: Dp
         then()
     }) {
         try {
-            Api.run("POST", "/shop/deliveries/${j.id}/out")
+            j.goOut()
             Feedback.success()
             Chime.play(Chime.Name.Done)
             true

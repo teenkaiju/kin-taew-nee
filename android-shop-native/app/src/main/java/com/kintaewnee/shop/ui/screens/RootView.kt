@@ -63,6 +63,7 @@ import com.kintaewnee.shop.api.Role
 import com.kintaewnee.shop.store.AppUpdate
 import com.kintaewnee.shop.store.ShopStore.Phase
 import com.kintaewnee.shop.store.ShopWidgets
+import com.kintaewnee.shop.store.UndoStep
 import com.kintaewnee.shop.ui.Motion
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.Tab
@@ -96,6 +97,7 @@ fun RootView(activity: Activity) {
 
     LaunchedEffect(session.user?.id) {
         store.reset()
+        UndoStep.reset()
         if (session.isLoggedIn) store.load()
     }
     LaunchedEffect(owner) {
@@ -127,7 +129,9 @@ fun RootView(activity: Activity) {
                 }
             }
         } }
-        if (rememberScreen().wide) ToastOverlay() else PhoneToast()
+        val wide = rememberScreen().wide
+        UndoPlace(wide)
+        if (wide) ToastOverlay() else PhoneToast()
     }
 }
 
