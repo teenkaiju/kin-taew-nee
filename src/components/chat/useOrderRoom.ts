@@ -1,5 +1,6 @@
 /** ข้อมูลและการส่งของห้องแชทออเดอร์ ไม่มีหน้าตา · หน้าจออยู่ใน ChatPanel.tsx */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { quoteOf } from "@/components/useMessageActions.tsx";
 import type { ChatResp, Msg } from "@/components/chat/types.ts";
 import type { RoomCtx } from "@/components/OrderRoomCards.tsx";
 import { api } from "@/lib/api.ts";
@@ -89,17 +90,22 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     load();
   }, [load]);
 
-  /** ใส่ข้อความลงห้องทันที (มีอยู่แล้ว = ไม่ทำอะไร) */
-  const put = useCallback((m: Msg) => {
+  /** ใส่ข้อความลงห้องทันที (มีอยู่แล้ว = ไม่ทำอะไร) · to = รหัสข้อความที่ตอบ (ไม่อยู่ในจอ = รอโหลด) */
+  const put = useCallback((m: Msg, to?: string) => {
     sentIds.current.add(m.id);
-    setMsgs((l) => (l?.some((x) => x.id === m.id) ? l : [...(l ?? []), m]));
+    setMsgs((l) => {
+      if (l?.some((x) => x.id === m.id)) return l;
+      const old = to ? l?.find((x) => x.id === to) : undefined;
+      return [...(l ?? []), old ? { ...m, reply: quoteOf(old) } : m];
+    });
   }, []);
   // ข้อความตัวอักษรมากับสัญญาณ: ขึ้นจอเลย แล้วโหลดตาม (ชื่อคนตอบ อ่านแล้ว การ์ด)
   const onMsg = useCallback(
     (m: ChatMsg) => {
       if (!me) return;
       const mine = m.from === me;
-      put({ id: m.id, body: m.body, created_at: m.created_at, mine, kind: "text", by: m.courier && !mine ? { role: "courier", name: null, me: false } : null });
+      const by = m.courier && !mine ? { role: "courier" as const, name: null, me: false } : null;
+      put({ id: m.id, body: m.body, created_at: m.created_at, mine, kind: "text", by }, m.reply_to);
     },
     [me, put]
   );
@@ -107,7 +113,7 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
   const out = useOutbox(path, (m) => {
     haptic("success");
     seenIds.current?.add(String(m.id));
-    put({ id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: m.photo ? "image" : "text" });
+    put({ id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: m.photo ? "image" : "text" }, m.reply_to);
     live.sent();
     load(); // รูป ข้อความตอบอัตโนมัติ และ "อ่านแล้ว" มาตามหลัง
   });
@@ -119,21 +125,21 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     }, [load])
   );
 
-  /** ส่งรูปและข้อความเข้าคิว รูปไปก่อน (ย่อเป็น WebP ในเครื่องก่อนส่ง) */
-  function say(body: string, files: File[] = []) {
+  /** ส่งรูปและข้อความเข้าคิว รูปไปก่อน (ย่อเป็น WebP ในเครื่องก่อนส่ง) · replyTo = รหัสข้อความที่ตอบ */
+  function say(body: string, files: File[] = [], replyTo?: string) {
     setError(null);
     for (const f of files) out.sendPhoto(f);
-    if (body) out.send(body);
+    if (body) out.send(body, replyTo ? { reply_to: replyTo } : undefined);
   }
 
-  /** ส่งข้อความที่พิมพ์อยู่ · ว่าง = ไม่ทำอะไร */
-  function sayDraft() {
+  /** หยิบข้อความที่พิมพ์อยู่ไปส่ง แล้วล้างช่องพิมพ์ */
+  function takeDraft() {
     const body = text.trim();
-    if (!body) return false;
-    setText("");
-    typingSent.current = 0;
-    say(body);
-    return true;
+    if (body) {
+      setText("");
+      typingSent.current = 0;
+    }
+    return body;
   }
 
   /** พิมพ์ในช่องข้อความ · บอกอีกฝั่งว่ากำลังพิมพ์ (ไม่เกินทุก 3 วินาที) */
@@ -199,7 +205,7 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     setText,
     type,
     say,
-    sayDraft,
+    takeDraft,
     post,
     answerSwap,
     load,

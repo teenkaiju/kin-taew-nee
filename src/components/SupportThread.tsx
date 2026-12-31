@@ -3,13 +3,15 @@ import { timeTH } from "@/lib/api.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { useDraft, useOutbox } from "@/lib/outbox.ts";
 import { locale, t } from "@/lib/i18n.ts";
-import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
-import { ChatInput, PendingNote, Rich, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
+import { TypingDots } from "@/components/ChatBits.tsx";
+import { ChatInput, PendingNote, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
+import { QuoteBox, type Quote } from "@/components/ChatReply.tsx";
+import { SupportRows } from "@/components/SupportRows.tsx";
+import { pendingMid, quoteOf, useMessageActions } from "@/components/useMessageActions.tsx";
 import type { LiveRoom } from "@/lib/chat-socket.ts";
 import type { HelpTopic } from "../../shared/help-topics.ts";
 import { PhotoNote, PhotoRow, useChatPhotos, waiting, type Pic } from "./ChatPhotos.tsx";
-import { photoRun } from "@/lib/photo-groups.ts";
-import { CASE_KINDS, CaseCard, ClosedChat, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
+import { ClosedChat, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
 
 export type SupportMsg = {
   id: string;
@@ -20,6 +22,7 @@ export type SupportMsg = {
   meta?: any;
   created_at: number;
   mine: boolean;
+  reply?: Quote;
 };
 export type HelpGrant = { id: string; status: "requested" | "granted"; requested_at: number; expires_at: number | null } | null;
 export type HelpEdit = { id: string; area: string; summary: string; created_at: number; admin_name: string };
@@ -161,11 +164,15 @@ export function SupportThread({
     ...loaded,
     ...live.fresh
       .filter((f) => !loaded.some((m) => m.id === f.id))
-      .map((f) => ({ id: f.id, body: f.body, created_at: f.created_at, sender: f.from, author_name: null, kind: "text", mine: f.from === side })),
+      .map((f) => {
+        const old = loaded.find((m) => m.id === f.reply_to);
+        const reply = old && quoteOf(old);
+        return { id: f.id, body: f.body, created_at: f.created_at, sender: f.from, author_name: null, kind: "text", mine: f.from === side, reply };
+      }),
   ];
   const out = useOutbox(sendPath, (m) => {
     haptic("success");
-    if (!m.photo) live.add({ id: m.id, body: m.body, created_at: m.created_at, from: side });
+    if (!m.photo) live.add({ id: m.id, body: m.body, created_at: m.created_at, from: side, reply_to: m.reply_to });
     live.sent();
     onSent();
   });
@@ -181,13 +188,30 @@ export function SupportThread({
     if (asking && el && helpRef.current) el.scrollTo({ top: helpRef.current.offsetTop - el.offsetTop - 8 });
   }, [messages?.length, asking]);
 
+  const who = (q: Quote) => (q.mine ? t("คุณ") : q.author_name || title);
+  // แอดมินยกเลิกข้อความและรูปของทีมได้ภายใน 24 ชม. (การ์ดยกเลิกไม่ได้)
+  const canUndo = (m: SupportMsg) => !!onUnsend && m.mine && ["text", "image"].includes(m.kind ?? "text");
+  const actions = useMessageActions({
+    messages: (messages ?? []).filter((m) => m.sender !== "system").map((m) => (canUndo(m) ? { ...m, unsend_until: m.created_at + 86400 } : m)),
+    pending,
+    drop: out.drop,
+    who,
+    open: !asking,
+    onUnsend,
+  });
+
   function send() {
     const body = text.trim();
     if (!body) return;
     setError(null);
     setText("");
-    out.send(body, topic ? { topic } : undefined);
+    say(body);
     stick.toEnd();
+  }
+  /** ข้อความเข้าคิวส่ง พร้อมหัวข้อเคสและข้อความที่ตอบ */
+  function say(body: string) {
+    const to = actions.take();
+    out.send(body, topic || to ? { ...(topic ? { topic } : {}), ...(to ? { reply_to: to } : {}) } : undefined);
   }
   const write = (v: string) => {
     setText(v);
@@ -199,7 +223,7 @@ export function SupportThread({
     setError(null);
     setPlus(false);
     for (const f of files) out.sendPhoto(f, json);
-    if (body) out.send(body, json);
+    if (body) say(body);
     stick.toEnd();
   };
   const picOf = (m: SupportMsg): Pic => ({
@@ -210,7 +234,7 @@ export function SupportThread({
     w: m.meta?.w,
     h: m.meta?.h,
   });
-  const photos = useChatPhotos(photoPath ? (messages ?? []).filter((m) => m.kind === "image").map(picOf) : [], sendPhotos);
+  const photos = useChatPhotos(photoPath ? (messages ?? []).filter((m) => m.kind === "image").map(picOf) : [], sendPhotos, actions.photo);
   /** ถ่ายรูป = ส่งเลย · เลือกจากเครื่อง = ดูก่อนส่ง */
   const photo = (input: HTMLInputElement) => {
     if (!input.hasAttribute("capture")) return photos.pick(input);
@@ -219,109 +243,31 @@ export function SupportThread({
     if (file) sendPhotos([file]);
   };
 
-  const said = (messages ?? []).filter((m) => m.sender !== "system");
-  const marks = receiptMarks(peerSeen === undefined ? [] : said, (m) => peerSeen! >= m.created_at);
-  const mark = (m: SupportMsg) => (m.mine ? marks.get(said.indexOf(m)) : undefined);
-  /** ข้อความถัดไปของคนเดียวกันในนาทีเดียวกัน: เวลาขึ้นที่ตัวท้ายตัวเดียว */
-  const joined = (m: SupportMsg, next?: SupportMsg) =>
-    next?.sender !== "system" && sameGroup(m, next) && m.author_name === next?.author_name && mark(m) === undefined;
-  let day = "";
-  let skipTo = 0;
   const firstText = pending.findIndex((p) => !p.file);
   const sending = pending.slice(0, firstText < 0 ? pending.length : firstText);
 
   return (
-    <section className="chat" aria-label={title}>
+    <section ref={actions.root} className="chat" aria-label={title}>
       <div className="stack" style={{ gap: 0 }}>
         <strong>{title}</strong>
         {sub && <span className="small muted">{sub}</span>}
       </div>
-      <div className="chat-list" ref={stick.ref} role="log" aria-live="polite">
+      <div className="chat-list" ref={stick.ref} role="log" aria-live="polite" {...actions.bind}>
         {messages === null && <div className="small muted">{t("กำลังโหลด…")}</div>}
         {messages?.length === 0 && !asking && !pending.length && <div className="small muted chat-empty">{t("ยังไม่มีข้อความ")}</div>}
-        {messages?.flatMap((m, i) => {
-          const d = new Date(m.created_at * 1000).toDateString();
-          const first = d !== day;
-          day = d;
-          if (i < skipTo) return [];
-          const before = messages[i - 1];
-          // รูปติดกันอยู่แถวเดียว · ห้องที่ยกเลิกข้อความได้แยกทีละรูป จะได้ยกเลิกทีละรูปได้
-          const run = photoPath ? photoRun(messages, i, (x) => x.author_name ?? "") : 0;
-          const pics = run ? messages.slice(i, onUnsend && m.mine ? i + 1 : i + run) : [];
-          if (run) skipTo = i + pics.length;
-          const end = pics.at(-1) ?? m;
-          const next = messages[i + Math.max(pics.length, 1)];
-          const follows = !first && !!before && before.sender !== "system" && joined(before, m);
-          const line =
-            m.kind === "grant" && m.meta && grantCard ? (
-              <div key={m.id} className="kc-msg wide">
-                {grantCard(m.meta)}
-                <span className="kc-meta">{timeTH(m.created_at)}</span>
-              </div>
-            ) : m.meta && CASE_KINDS.includes(m.kind ?? "") ? (
-              <div key={m.id} className={`kc-msg wide${m.mine ? " mine" : ""}`}>
-                <CaseCard
-                  kind={m.kind}
-                  meta={m.meta}
-                  onOpen={onOpenCard && (m.kind === "order" || m.kind === "setup") ? () => onOpenCard(m) : undefined}
-                  onCalled={onCalled ? () => onCalled(m) : undefined}
-                />
-                <span className="kc-meta">
-                  {!m.mine && m.author_name ? `${m.author_name} · ` : ""}
-                  {timeTH(m.created_at)}
-                  {mark(m) !== undefined && <Receipt read={mark(m)!} />}
-                </span>
-              </div>
-            ) : m.sender === "system" ? (
-              <div key={m.id} className="small muted" style={{ alignSelf: "center", textAlign: "center" }}>
-                {t(m.body)} · {timeTH(m.created_at)}
-              </div>
-            ) : pics.length ? (
-              <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${joined(end, next) ? " joined" : ""}`}>
-                <PhotoRow pics={pics.map(picOf)} onOpen={photos.open} />
-                {(!joined(end, next) || (onUnsend && m.mine)) && (
-                  <span className="kc-meta">
-                    {onUnsend && m.mine && Date.now() / 1000 - m.created_at < 86400 && (
-                      <button type="button" className="kc-undo" onClick={() => onUnsend(m)}>
-                        {t("ยกเลิกข้อความ")}
-                      </button>
-                    )}
-                    {!m.mine && m.author_name ? `${m.author_name} · ` : ""}
-                    {timeTH(end.created_at)}
-                    {mark(end) !== undefined && <Receipt read={mark(end)!} />}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}${m.kind === "unsent" ? " unsent" : ""}${joined(m, messages[i + 1]) ? " joined" : ""}`}>
-                {onUnsend && m.mine && m.kind !== "unsent" && Date.now() / 1000 - m.created_at < 86400 && (
-                  <button type="button" className="bubble-undo" onClick={() => onUnsend(m)}>
-                    {t("ยกเลิกข้อความ")}
-                  </button>
-                )}
-                {!m.mine && m.author_name && !follows && (
-                  <span className="small" style={{ fontWeight: 600 }}>
-                    {m.author_name}
-                  </span>
-                )}
-                <span>{m.kind === "unsent" ? t(m.body) : <Rich text={m.body} />}</span>
-                {!joined(m, messages[i + 1]) && (
-                  <time className="small">
-                    {timeTH(m.created_at)}
-                    {mark(m) !== undefined && <Receipt read={mark(m)!} />}
-                  </time>
-                )}
-              </div>
-            );
-          return first
-            ? [
-                <div key={`d-${d}`} className="kc-day">
-                  {dayLabel(m.created_at)}
-                </div>,
-                line,
-              ]
-            : [line];
-        })}
+        {messages && (
+          <SupportRows
+            messages={messages}
+            peerSeen={peerSeen}
+            photos={!!photoPath}
+            picOf={picOf}
+            onPhoto={photos.open}
+            who={who}
+            grantCard={grantCard}
+            onOpenCard={onOpenCard}
+            onCalled={onCalled}
+          />
+        )}
         {sending.length > 0 && (
           <div className="kc-msg mine">
             <PhotoRow pics={sending.map(waiting)} onOpen={photos.open} onRetry={out.retry} />
@@ -329,9 +275,12 @@ export function SupportThread({
           </div>
         )}
         {pending.slice(sending.length).map((p, i, rest) => (
-          <div key={p.key} className={`bubble-wait${p.state === "failed" ? " failed" : ""}`}>
-            <div className="bubble mine">{p.preview ? <PhotoRow pics={[waiting(p)]} onOpen={photos.open} onRetry={out.retry} /> : <span>{p.body}</span>}</div>
-            <PendingNote item={p} next={rest[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={write} />
+          <div key={p.key} className={`bubble-wait${p.state === "failed" ? " failed" : ""}`} data-mid={pendingMid(p)}>
+            <div className="bubble mine">
+              {actions.quoteFor(p) && <QuoteBox q={actions.quoteFor(p)!} who={who(actions.quoteFor(p)!)} />}
+              {p.preview ? <PhotoRow pics={[waiting(p)]} onOpen={photos.open} onRetry={out.retry} /> : <span>{p.body}</span>}
+            </div>
+            <PendingNote item={p} next={rest[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={(v) => (write(v), actions.again(p))} />
           </div>
         ))}
         {live.peerTyping && <TypingDots name={title} />}
@@ -371,6 +320,7 @@ export function SupportThread({
               setError,
               photo
             )}
+          {actions.bar}
           <form
             className="chat-form"
             onSubmit={(e) => {
@@ -409,6 +359,7 @@ export function SupportThread({
         </>
       )}
       {photos.layer}
+      {actions.layer}
     </section>
   );
 }

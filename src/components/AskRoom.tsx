@@ -5,11 +5,23 @@ import { fetchRecent, last } from "@/lib/recent.ts";
 import { useDraft, useOutbox } from "@/lib/outbox.ts";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
 import { ChatInput, PendingMsg, Rich, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
+import { QuoteBox, UnsentBubble, type Quote } from "@/components/ChatReply.tsx";
+import { MoreButton } from "@/components/MessageMenu.tsx";
+import { quoteOf, useMessageActions, useUnsend } from "@/components/useMessageActions.tsx";
 import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 
-export type AskMsg = { id: string; body: string; auto: boolean; mine: boolean; created_at: number };
+export type AskMsg = {
+  id: string;
+  body: string;
+  auto: boolean;
+  mine: boolean;
+  created_at: number;
+  kind?: string;
+  reply?: Quote;
+  unsend_until?: number;
+};
 export type AskData = {
   messages: AskMsg[];
   blocked: boolean;
@@ -65,26 +77,36 @@ export function AskRoom({
   useEffect(() => {
     load();
   }, [load]);
-  /** ใส่ข้อความลงห้องทันที (มีอยู่แล้ว = ไม่ทำอะไร) */
-  const put = (m: AskMsg) => setData((d) => (!d || d.messages.some((x) => x.id === m.id) ? d : { ...d, messages: [...d.messages, m] }));
+  /** ใส่ข้อความลงห้องทันที (มีอยู่แล้ว = ไม่ทำอะไร) · to = รหัสข้อความที่ตอบ */
+  const put = (m: AskMsg, to?: string) =>
+    setData((d) => {
+      if (!d || d.messages.some((x) => x.id === m.id)) return d;
+      const old = to ? d.messages.find((x) => x.id === to) : undefined;
+      return { ...d, messages: [...d.messages, old ? { ...m, reply: quoteOf(old) } : m] };
+    });
   const live = useLiveRoom(`${path}/ws`, load, true, (m) =>
     // ห้องนี้ลูกค้าไม่มีข้อมูลร้านส่งมาด้วย: ฝั่งร้านได้ชื่อลูกค้า ฝั่งลูกค้าได้ข้อมูลร้าน
-    put({ id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: m.from === (data?.shop ? "customer" : "shop") })
+    put({ id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: m.from === (data?.shop ? "customer" : "shop") }, m.reply_to)
   );
   const out = useOutbox(sendPath, (m) => {
     haptic("success");
-    put({ id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: true });
+    put({ id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: true }, m.reply_to);
     live.sent();
     load();
   });
   const pending = out.items.filter((p) => !data?.messages.some((m) => m.id === p.id));
   const stick = useStick(data ? (data.messages.filter((m) => !m.mine).at(-1)?.id ?? "") : undefined, [data?.messages.length, pending.length, live.peerTyping]);
 
+  const who = (q: { mine: boolean }) => (q.mine ? t("คุณ") : peer);
+  const unsend = useUnsend(data?.shop ? `${path}/messages` : sendPath, !!data?.shop, load);
+  const actions = useMessageActions({ messages: data?.messages ?? [], pending, drop: out.drop, who, open: !!data && !data.blocked, onUnsend: unsend.ask });
+
   function send(body: string) {
     if (!body) return;
     setError(null);
     setText("");
-    out.send(body);
+    const to = actions.take();
+    out.send(body, to ? { reply_to: to } : undefined);
     stick.toEnd();
   }
 
@@ -92,8 +114,8 @@ export function AskRoom({
   const marks = receiptMarks(msgs, (m) => (data?.peer_seen_at ?? 0) >= m.created_at);
   let day = "";
   return (
-    <section className="kc fill" aria-label={t("แชทกับ {name}", { name: peer })}>
-      <div className="kc-list" ref={stick.ref} role="log" aria-live="polite">
+    <section ref={actions.root} className="kc fill" aria-label={t("แชทกับ {name}", { name: peer })}>
+      <div className="kc-list" ref={stick.ref} role="log" aria-live="polite" {...actions.bind}>
         {!data && !error && <span className="sr-only">{t("กำลังโหลดแชท")}</span>}
         {data && !msgs.length && !pending.length && intro}
         {msgs.flatMap((m, i) => {
@@ -110,9 +132,19 @@ export function AskRoom({
           const joined = sameGroup(m, msgs[i + 1]) && !marks.has(i);
           out.push(
             <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${joined ? " joined" : ""}`}>
-              <span className="kc-bub">
-                <Rich text={m.body} />
-              </span>
+              <div className="kc-line" data-mid={m.id}>
+                {m.kind === "unsent" ? (
+                  <UnsentBubble who={m.mine ? undefined : peer} />
+                ) : (
+                  <>
+                    <span className="kc-bub">
+                      {m.reply && <QuoteBox q={m.reply} who={who(m.reply)} />}
+                      <Rich text={m.body} />
+                    </span>
+                    <MoreButton />
+                  </>
+                )}
+              </div>
               {!joined && (
                 <span className="kc-meta">
                   {m.auto && `${t("ข้อความอัตโนมัติ")} · `}
@@ -124,9 +156,20 @@ export function AskRoom({
           );
           return out;
         })}
-        {pending.map((p, i) => (
-          <PendingMsg key={p.key} item={p} next={pending[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={setText} />
-        ))}
+        {pending.map((p, i) => {
+          const q = actions.quoteFor(p);
+          return (
+            <PendingMsg
+              key={p.key}
+              item={p}
+              next={pending[i + 1]}
+              onRetry={out.retry}
+              onDrop={out.drop}
+              onEdit={(body) => (setText(body), actions.again(p))}
+              quote={q && <QuoteBox q={q} who={who(q)} />}
+            />
+          );
+        })}
         {live.peerTyping && <TypingDots name={peer} />}
       </div>
       {stick.jump}
@@ -149,6 +192,7 @@ export function AskRoom({
                 ))}
               </div>
             )}
+            {actions.bar}
             <form
               className="kc-form"
               onSubmit={(e) => {
@@ -171,6 +215,8 @@ export function AskRoom({
           </>
         )
       )}
+      {actions.layer}
+      {unsend.layer}
     </section>
   );
 }

@@ -72,6 +72,14 @@ struct AskMessage: Decodable, Identifiable, Hashable {
     let mine: Bool
     var auto: Bool? = nil
     let createdAt: Int
+    /// unsent = ยกเลิกแล้ว
+    var kind: String? = nil
+    var reply: ChatQuote? = nil
+    /// คนที่เปิดอยู่ยกเลิกข้อความนี้ได้ถึงเวลานี้
+    var unsendUntil: Int? = nil
+
+    var unsent: Bool { kind == "unsent" }
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine) }
 }
 
 // MARK: - ลบแชทฝั่งตัวเอง

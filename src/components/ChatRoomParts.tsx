@@ -105,7 +105,9 @@ type PendingProps = {
   onRetry: (key: string) => void;
   onDrop: (key: string) => void;
   /** เอาข้อความกลับไปแก้ในช่องพิมพ์ */
-  onEdit: (body: string) => void;
+  onEdit: (body: string, item: OutItem) => void;
+  /** ข้อความเดิมที่กำลังตอบ */
+  quote?: ReactNode;
 };
 export function PendingNote({ item, next, onRetry, onDrop, onEdit }: PendingProps) {
   // กำลังส่งเรียงคิวอยู่ ถือว่าสถานะเดียวกัน
@@ -121,7 +123,7 @@ export function PendingNote({ item, next, onRetry, onDrop, onEdit }: PendingProp
       <span>{item.error ? t(item.error) : item.file ? t("ส่งรูปไม่สำเร็จ") : t("ส่งไม่สำเร็จ")}</span>
       {item.error && !item.file ? (
         // เซิร์ฟเวอร์ไม่รับข้อความนี้: ส่งซ้ำก็ไม่ผ่าน ให้แก้ก่อน
-        <button type="button" onClick={() => (onDrop(item.key), onEdit(item.body))}>
+        <button type="button" onClick={() => (onDrop(item.key), onEdit(item.body, item))}>
           {t("แก้ข้อความ")}
         </button>
       ) : (
@@ -141,13 +143,16 @@ export function PendingMsg(p: PendingProps) {
   const { item } = p;
   const joined = item.state !== "failed" && !!p.next && p.next.state !== "failed";
   return (
-    <div className={`kc-msg mine pending${item.state === "failed" ? " failed" : ""}${joined ? " joined" : ""}`}>
+    <div className={`kc-msg mine pending${item.state === "failed" ? " failed" : ""}${joined ? " joined" : ""}`} data-mid={`wait:${item.key}`}>
       {item.preview ? (
         <span className="kc-photo">
           <img src={item.preview} alt={t("รูปที่กำลังส่ง")} />
         </span>
       ) : (
-        <span className="kc-bub">{item.body}</span>
+        <span className="kc-bub">
+          {p.quote}
+          {item.body}
+        </span>
       )}
       <PendingNote {...p} />
     </div>

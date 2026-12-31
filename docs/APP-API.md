@@ -285,6 +285,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - ออเดอร์จบแล้วส่งข้อความได้อีก 24 ชม.: `GET /orders/:id/messages` ส่ง `open: true` พร้อม `deletes_at` (เวลาที่แชทปิดและลบ)
 - ลบแชทฝั่งตัวเอง: `DELETE /orders/:id/chat` (ลูกค้า เจ้าของร้าน หน้าร้าน) · `DELETE /shops/:id/ask` (ลูกค้า) · `DELETE /shop/asks/:id` (ร้าน) · 409 `chat_pending` = มีเรื่องที่ต้องตอบค้างอยู่ · `GET /shop/orders` มี `chat_hidden` = ร้านลบแล้วและยังไม่มีข้อความใหม่ หรือออเดอร์จบโดยไม่เคยคุยกัน (ไม่ต้องแสดงแถวในรายการแชท)
 - ส่งรูปในแชท (ลูกค้าและร้าน): `POST /orders/:id/messages/photo` multipart `file` (JPG/PNG/WEBP ไม่เกิน 3 MB · แอปย่อเป็น WebP 1280px คุณภาพ 75 ก่อนส่ง) · ช่องเสริม `thumb` (รูปเล็ก WebP/JPG ด้านยาว 320px ไม่เกิน 200 KB) `w` `h` (ขนาดรูปเต็ม) ไม่ส่งก็ได้ ใช้กับการส่งรูปทุกห้องและรูปตอนส่งถึง → ข้อความ `kind: "image"` `meta: { photo, sm, w, h }` · ดูรูป `GET /orders/:id/messages/:mid/photo` เติม `?s=1` = รูปเล็ก ไม่มีรูปเล็กได้รูปเต็ม (ใช้ได้ทุกที่อยู่รูปในแชท) (ต้องส่ง token · เฉพาะลูกค้าและร้านของออเดอร์ แอดมินดูได้เฉพาะรูปที่ถูกแจ้ง) · ส่งได้ไม่จำกัดจำนวน · เก็บเข้ารหัสใน R2 `chat/{orderId}/` ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด
+- ตอบกลับข้อความ (ทุกห้อง): ส่ง `reply_to` (รหัสข้อความในห้องเดียวกัน ไม่ส่งก็ได้) ไปกับ `POST` ข้อความของห้องนั้น · ข้อความที่ตอบมี `reply: { id, body, kind, mine, gone?, by?, author_name? }` · `gone` = `deleted` หรือ `unsent` (body ว่างหรือไม่ต้องแสดง) · รหัสที่ไม่มีในห้อง = 400
+- ยกเลิกข้อความ: `DELETE /orders/:id/messages/:mid` · `DELETE /shops/:id/ask/messages/:mid` (ลูกค้า) · `DELETE /shop/asks/:id/messages/:mid` (ร้าน) · ข้อความที่คนเปิดอยู่ยกเลิกได้มี `unsend_until` (วินาที) ให้โชว์เมนูถึงเวลานั้น · เกินเวลา = 409 `too_late` · ข้อความที่ยกเลิกแล้วมี `kind: "unsent"` และ `body` = "ยกเลิกข้อความแล้ว" (แอปที่ยังไม่รู้จักแสดง body ได้เลย) · ข้อความถามก่อนสั่งมี `kind` เพิ่ม
 
 ## แจ้งเตือนแอป iOS — `POST /push/apns`
 
@@ -521,9 +523,10 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /chats` | | `chats[]` แชทตามออเดอร์ · `asks[]` ถามก่อนสั่ง · `team{unread, last}` | |
 | `GET /chats/unread` | | `chats` `asks` `team` จำนวนที่ยังไม่อ่าน · `latest` ข้อความใหม่สุด `{order_id, code, shop_name, body, at}` · `latest_ask` | |
 | `GET /orders/:id/messages` | `?open=1` เปิดห้องอยู่ (นับว่าอ่านแล้ว) | `messages[]{id, sender, kind, body, meta, mine, by, created_at}` · `me` `open` `blocked` `muted` `courier` · `peer_seen_at` `peer_typing` · `extras[]` `events[]` `order` `shop` · `quick[]` ข้อความด่วนของร้าน · `deletes_at` | |
-| `POST /orders/:id/messages` | `body` ไม่เกิน 500 ตัว · หรือการ์ด `kind` `order` + `order_id` / `arrived` / `pickup` + `note` หรือ `lat` `lng` | `id` `created_at` | 403 `blocked` · 409 แชทปิดแล้ว |
+| `POST /orders/:id/messages` | `body` ไม่เกิน 500 ตัว · หรือการ์ด `kind` `order` + `order_id` / `arrived` / `pickup` + `note` หรือ `lat` `lng` · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 403 `blocked` · 409 แชทปิดแล้ว |
 | `POST /orders/:id/messages/photo` | multipart `file` ไม่เกิน 3 MB | `id` `created_at` | 400 · 403 `blocked` · 409 |
 | `GET /orders/:id/messages/:mid/photo` | | รูป | 404 |
+| `DELETE /orders/:id/messages/:mid` | | `ok` ยกเลิกข้อความของฝั่งตัวเองภายใน 15 นาที (รูปตอนส่งถึงยกเลิกไม่ได้) | 403 · 404 · 409 `too_late` |
 | `POST /orders/:id/typing` | | `ok` บอกว่ากำลังพิมพ์ (ใช้เมื่อสายสดต่อไม่ได้) | |
 | `GET /orders/:id/ws` | WebSocket | สัญญาณว่ามีของใหม่ | ดู CHAT-REALTIME |
 | `POST /orders/:id/chat/mute` | `muted` | `muted` | |
@@ -541,12 +544,13 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `POST /orders/:id/swaps` | (ร้าน) `line_id` `menu_item_id` | `id` | 403 `blocked` · 409 |
 | `POST /orders/:id/swaps/:mid/answer` | (ลูกค้า) `accept` | `ok` | 409 ตอบไปแล้ว |
 | `GET /shops/:id/ask` | | `messages[]{id, sender, body, mine, auto, created_at}` · `shop{id, name, open}` · `blocked` `keep_days` `peer_seen_at` `now` | |
-| `POST /shops/:id/ask` | `body` ไม่เกิน 500 ตัว | `id` `created_at` | 403 `blocked_by_shop` · 409 ร้านของตัวเอง หรือบล็อกร้านอยู่ |
+| `POST /shops/:id/ask` | `body` ไม่เกิน 500 ตัว · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 403 `blocked_by_shop` · 409 ร้านของตัวเอง หรือบล็อกร้านอยู่ |
+| `DELETE /shops/:id/ask/messages/:mid` | | `ok` ยกเลิกข้อความของตัวเองภายใน 15 นาที | 403 · 404 · 409 `too_late` |
 | `DELETE /shops/:id/ask` | | `ok` ลบฝั่งตัวเอง | |
 | `GET /shops/:id/ask/ws` | WebSocket | | |
 | `POST /shops/:id/ask/report` | `reason` | `ok` | 400 |
 | `GET /team-chat` | | `messages[]{id, sender, kind, body, author_name, mine, created_at}` · `case{no, topic, title, open, opened_at, closed_at, deletes_at, can_rate, stars, note}` หรือ `null` · `help[]` คำถามที่พบบ่อย · `peer_seen_at` `now` | |
-| `POST /team-chat/messages` | `body` ไม่เกิน 1,000 ตัว · `topic?` เรื่องที่ถาม (รหัสจาก `help[]`) | `id` `created_at` | 400 |
+| `POST /team-chat/messages` | `body` ไม่เกิน 1,000 ตัว · `topic?` เรื่องที่ถาม (รหัสจาก `help[]`) · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 400 |
 | `GET /team-chat/photos/:id` | | รูปที่ทีมงานส่ง | 404 |
 | `GET /team-chat/ws` | WebSocket | | |
 | `POST /team-chat/cases/:no/rate` | `stars` 1–5 · `note?` | `ok` | 400 ให้คะแนนไม่ได้แล้ว |
@@ -641,7 +645,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `POST /shop/walkins/:id/advance` | | `status` | 409 |
 | `POST /shop/walkins/:id/cancel` | | `ok` | 409 |
 | `GET /shop/asks/:id` | | `messages[]` `customer_name` `blocked` `keep_days` `peer_seen_at` `now` | |
-| `POST /shop/asks/:id/messages` | `body` ไม่เกิน 500 ตัว | `id` `created_at` | 403 `blocked` |
+| `POST /shop/asks/:id/messages` | `body` ไม่เกิน 500 ตัว · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 403 `blocked` |
+| `DELETE /shop/asks/:id/messages/:mid` | | `ok` ยกเลิกข้อความของฝั่งร้านภายใน 15 นาที | 403 · 404 · 409 `too_late` |
 | `GET /shop/asks/:id/ws` | WebSocket | | |
 | `DELETE /shop/asks/:id` | | `ok` ลบฝั่งร้าน | |
 | `POST /shop/asks/:id/block` | | `ok` | 403 เจ้าของเท่านั้น |
@@ -699,7 +704,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |
 |---|---|---|---|
 | `GET /shop/support` | `?peek=1` ดูแค่ข้อความล่าสุด ไม่นับว่าอ่าน | `messages[]{id, sender, kind, body, meta, mine, created_at}` · `case` เหมือน `/team-chat` · `grant{id, status, requested_at, expires_at}` แอดมินขอช่วยตั้งค่า · `edits[]` แอดมินแก้อะไรไป · `help[]` — แบบ `peek`: `unread` `last` | |
-| `POST /shop/support/messages` | `body` · หรือ `kind` `order` + `order_id` / `problem` + `note` `topic?` / `setup` + `note` / `callback` + `phone` `when?` `note?` | `id` `created_at` | 400 |
+| `POST /shop/support/messages` | `body` · หรือ `kind` `order` + `order_id` / `problem` + `note` `topic?` / `setup` + `note` / `callback` + `phone` `when?` `note?` · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 400 |
 | `POST /shop/support/photo` | multipart `file` · `?topic=` | `id` | 400 |
 | `GET /shop/support/photos/:mid` | | รูป | 404 |
 | `GET /shop/support/ws` | WebSocket | | |

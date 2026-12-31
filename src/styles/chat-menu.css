@@ -1,0 +1,322 @@
+/* เมนูกดค้าง ตอบกลับ และยกเลิกข้อความ (แคนวาส "ฟีเจอร์แชทเพิ่ม 4 อย่าง" และ "ยกเลิกข้อความ" · docs/CHAT-UI.md ข้อ 8) */
+.kc-line {
+  position: relative;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+}
+.kc-msg.wide > .kc-line {
+  width: 100%;
+}
+/* จอสัมผัส: กดค้างเปิดเมนูของเรา ไม่ใช่แถบเลือกข้อความของเบราว์เซอร์ (คัดลอกได้จากเมนู) */
+@media (hover: none) {
+  [data-mid] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+/* ปุ่ม ⋯ ข้างข้อความ: เห็นตอนชี้ด้วยเมาส์หรือเลื่อนโฟกัสมาด้วยคีย์บอร์ด */
+.kc-more {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 4px);
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--kc-soft);
+  color: var(--kc-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.kc-more::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.mine > .kc-line > .kc-more,
+.bubble.mine > .kc-more {
+  left: auto;
+  right: calc(100% + 4px);
+}
+.kc-more:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .kc-msg:hover > .kc-line > .kc-more,
+  .bubble:hover > .kc-more {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  .kc-more {
+    pointer-events: none;
+  }
+}
+.bubble {
+  position: relative;
+}
+/* ข้อความเดิมในกล่องข้อความ */
+.kc-quote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: -2px -4px 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--kc-soft);
+  color: var(--kc-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+}
+button.kc-quote {
+  cursor: pointer;
+}
+.kc-quote:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.kc-quote .ic {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  color: var(--kc-muted);
+}
+:is(.kc-quote, .kc-reply) .tx {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+:is(.kc-quote, .kc-reply) .tx > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.kc-quote, .kc-reply) b {
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 600;
+}
+.mine .kc-bub .kc-quote {
+  background: #3b3633;
+  color: #e7e5e4;
+}
+.mine .kc-bub .kc-quote b {
+  color: #fdba74;
+}
+.bubble.mine .kc-quote {
+  background: rgb(255 255 255 / 0.18);
+  color: #fff;
+}
+.bubble.mine .kc-quote b {
+  color: #fff;
+}
+/* แถบเหนือช่องพิมพ์: กำลังตอบข้อความไหน */
+.kc-reply {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 18px;
+  background: #fff;
+  border-top: 1px solid var(--kc-line);
+  color: var(--brand);
+  font-size: 14px;
+}
+.kc-reply .tx {
+  flex: 1;
+  color: var(--kc-muted);
+}
+.kc-reply .kc-icon-btn {
+  color: var(--kc-muted);
+}
+.kc-reply + .kc-form {
+  border-top: 0;
+  padding-top: 4px;
+}
+.chat > .kc-reply {
+  padding: 4px 0 0 4px;
+  border-top: 0;
+  background: none;
+}
+/* แตะข้อความเดิมแล้วเลื่อนมาถึง */
+.kc-hit {
+  border-radius: 18px;
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+/* ยกเลิกข้อความแล้ว */
+.kc-msg .kc-bub.unsent,
+.bubble.unsent:not(#_) {
+  background: none;
+  border: 1px dashed var(--kc-edge);
+  border-radius: 18px;
+  color: var(--kc-muted);
+  font-size: 14px;
+}
+/* เมนูของข้อความ: พื้นหลังมืดลง ข้อความที่เลือกยกขึ้นมา */
+.kc-mm {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+}
+.kc-mm::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.kc-mm .lift {
+  position: absolute;
+  max-width: none;
+  overflow: hidden;
+  border-radius: 18px;
+}
+.kc-mm .lift > * {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+.kc-mm .rows {
+  position: absolute;
+  width: 232px;
+  max-width: calc(100vw - 32px);
+  border: 1px solid var(--kc-edge);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+}
+.kc-mm .rows button {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: none;
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.kc-mm .rows button + button {
+  border-top: 1px solid var(--kc-line);
+}
+.kc-mm .rows button:is(:hover, :focus-visible) {
+  background: var(--kc-soft);
+  outline: 0;
+}
+.kc-mm .rows .bad,
+.kc-ask .bad {
+  color: #b91c1c;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kc-mm[open] .rows {
+    animation: kc-mm-in 140ms ease-out;
+  }
+}
+@keyframes kc-mm-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+/* ถามก่อนยกเลิก: มือถืออยู่ล่างจอ จอกว้างอยู่กลาง */
+.kc-ask {
+  width: 100%;
+  max-width: 100%;
+  margin: auto 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  background: #fff;
+  color: var(--kc-ink);
+}
+.kc-ask::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+@media (min-width: 700px) {
+  .kc-ask {
+    width: 400px;
+    margin: auto;
+    border-radius: 24px;
+  }
+}
+.kc-ask .in {
+  padding: 22px 20px max(24px, env(safe-area-inset-bottom));
+}
+.kc-ask h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.kc-ask p {
+  margin: 0 0 16px;
+  color: var(--kc-muted);
+  font-size: 15px;
+}
+.kc-ask .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.kc-ask button {
+  min-height: 48px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: #efefee;
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kc-ask button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+/* ปุ่มในตัวดูรูป */
+.kc-g-acts {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
+}
+.kc-g-acts .kc-g-save {
+  min-width: 112px;
+  padding: 0 18px;
+}
+.kc-g-acts .kc-g-save.icon {
+  min-width: 46px;
+  width: 46px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

@@ -7,7 +7,15 @@
  * ข้อความตัวอักษรที่เพิ่งส่ง · แอปใส่ลงห้องได้เลยไม่ต้องรอโหลด แล้วค่อยโหลดตามเพื่อให้ตรงกับเซิร์ฟเวอร์
  * ห้องส่งผ่านอย่างเดียว ไม่เก็บ · ไม่มีชื่อคนพิมพ์ (ลูกค้าต้องไม่เห็นชื่อคนในร้าน) · รูปและการ์ดไม่ส่งมาทางนี้
  */
-export type ChatMsg = { id: string; body: string; created_at: number; from: "customer" | "shop" | "team"; courier?: boolean };
+export type ChatMsg = {
+  id: string;
+  body: string;
+  created_at: number;
+  from: "customer" | "shop" | "team";
+  courier?: boolean;
+  /** ตอบข้อความไหน (แอปหาข้อความเดิมจากห้องที่เปิดอยู่ · ไม่เจอก็รอโหลด) */
+  reply_to?: string;
+};
 
 /** เซิร์ฟเวอร์ → แอป */
 export type ChatSignal =

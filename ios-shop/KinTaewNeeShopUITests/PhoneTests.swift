@@ -300,6 +300,35 @@ final class PhoneTests: XCTestCase {
         shot("37h-photos-all")
     }
 
+    /// กดค้างที่ข้อความ: ตอบกลับ แล้วยกเลิกข้อความที่ส่งไป
+    func test2ChatReply() {
+        open("?chat=ci-o4")
+        let input = app.textFields["พิมพ์ข้อความถึงลูกค้า"].firstMatch
+        tap(input, "ช่องพิมพ์")
+        app.typeText("ready soon")
+        tap(app.buttons["ส่งข้อความ"].firstMatch, "ส่งข้อความ")
+        see("ส่งแล้ว")
+        let first = app.staticTexts["ready soon"].firstMatch
+        first.press(forDuration: 1.2)
+        see("ยกเลิกข้อความ")
+        shot("37i-message-menu")
+        tap(app.buttons["ตอบกลับ"].firstMatch, "ตอบกลับ")
+        see("ตอบกลับข้อความของคุณ")
+        tap(input, "ช่องพิมพ์")
+        app.typeText("two")
+        shot("37j-reply-bar")
+        tap(app.buttons["ส่งข้อความ"].firstMatch, "ส่งข้อความ")
+        see("ตอบกลับ คุณ: ready soon")
+        shot("37k-replied")
+        app.staticTexts["two"].firstMatch.press(forDuration: 1.2)
+        tap(app.buttons["ยกเลิกข้อความ"].firstMatch, "ยกเลิกข้อความในเมนู")
+        see("ลูกค้าอาจอ่านไปแล้ว")
+        shot("37l-unsend-ask")
+        tap(app.buttons["ยกเลิกข้อความ"].firstMatch, "ยืนยันยกเลิกข้อความ")
+        see("คุณยกเลิกข้อความแล้ว")
+        shot("37m-unsent")
+    }
+
     /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     func test2ChatPanel() {
         open("?chat=ci-o2")

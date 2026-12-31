@@ -1,6 +1,9 @@
 /** แถวในห้องแชทออเดอร์ เรียงตามเวลา: ป้ายวัน ข้อความ การ์ดออเดอร์ บรรทัดสถานะ ข้อความรอส่ง และกำลังพิมพ์ */
 import type { ReactNode } from "react";
-import { messageBody } from "@/components/chat/MessageBody.tsx";
+import { messageBody, quoteWho } from "@/components/chat/MessageBody.tsx";
+import { QuoteBox } from "@/components/ChatReply.tsx";
+import { MoreButton } from "@/components/MessageMenu.tsx";
+import type { MessageActions } from "@/components/useMessageActions.tsx";
 import type { ChatEvent, Msg } from "@/components/chat/types.ts";
 import type { OrderRoom } from "@/components/chat/useOrderRoom.ts";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
@@ -73,6 +76,8 @@ type RowProps = {
   onPhoto: (id: string) => void;
 };
 function MessageRow({ m, photos, tail, next, read, room, peerName, onPhoto }: RowProps) {
+  // แถวรูป: เมนูอยู่ที่รูปแต่ละใบ · หลายรูปไม่มีปุ่ม ⋯ (ใช้ปุ่มในตัวดูรูป)
+  const menu = m.kind !== "unsent" && photos.length < 2 && !tail.length;
   const { content, wide } = photos.length
     ? {
         content: <PhotoRow pics={[...photos.map((x) => picOf(x, room, peerName)), ...tail.map(waiting)]} onOpen={onPhoto} onRetry={room.retry} />,
@@ -84,7 +89,10 @@ function MessageRow({ m, photos, tail, next, read, room, peerName, onPhoto }: Ro
   const joined = read === undefined && sameGroup(m, next) && authorKey(m) === authorKey(next);
   return (
     <div className={`kc-msg${m.mine ? " mine" : ""}${wide ? " wide" : ""}${joined ? " joined" : ""}${room.isNew(m.id) ? " an-in" : ""}`}>
-      {content}
+      <div className="kc-line" data-mid={photos.length > 1 ? undefined : m.id}>
+        {content}
+        {menu && <MoreButton />}
+      </div>
       {tail.length ? (
         <PhotoNote items={tail} onDrop={room.drop} />
       ) : (
@@ -105,7 +113,8 @@ function photosFirst(pending: OutItem[]) {
   return end < 0 ? pending : pending.slice(0, end);
 }
 
-export function ChatRows({ room, peerName, onPhoto }: { room: OrderRoom; peerName: string; onPhoto: (id: string) => void }) {
+type RowsProps = { room: OrderRoom; peerName: string; onPhoto: (id: string) => void; actions: MessageActions };
+export function ChatRows({ room, peerName, onPhoto, actions }: RowsProps) {
   const { me, msgs, events, pending } = room;
   const items = msgs === null ? [] : roomItems(room);
   // ลูกค้า: ข่าวล่าสุดของออเดอร์เป็นการ์ด ข่าวก่อนหน้าเป็นบรรทัดเล็ก
@@ -170,7 +179,18 @@ export function ChatRows({ room, peerName, onPhoto }: { room: OrderRoom; peerNam
   for (const [n, p] of pending.entries()) {
     if (n < drawn) continue;
     divider(p.at);
-    rows.push(<PendingMsg key={p.key} item={p} next={pending[n + 1]} onRetry={room.retry} onDrop={room.drop} onEdit={room.setText} />);
+    const q = actions.quoteFor(p);
+    rows.push(
+      <PendingMsg
+        key={p.key}
+        item={p}
+        next={pending[n + 1]}
+        onRetry={room.retry}
+        onDrop={room.drop}
+        onEdit={(body) => (room.setText(body), actions.again(p))}
+        quote={q && <QuoteBox q={q} who={quoteWho(q, me, peerName)} />}
+      />
+    );
   }
   if (room.open && room.peerTyping) rows.push(<TypingDots key="typing" name={me === "shop" ? peerName : t("ร้าน")} />);
   return <>{rows}</>;
