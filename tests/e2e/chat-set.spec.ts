@@ -6,6 +6,21 @@ const size = (width: number) => ({ width, height: width < 700 ? 780 : 900 });
 const shooter = (width: number) => async (page: Page, name: string) => {
   await page.waitForTimeout(400); // ให้แผ่นเลื่อนเข้าจบก่อน
   await page.screenshot({ path: `shots/chat/${String(width).padStart(4, "0")}-${name}.png` });
+  const odd = await page.evaluate(() => {
+    const out: string[] = [];
+    const name = (e: Element) => `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 30)} "${(e.getAttribute("aria-label") ?? e.textContent ?? "").slice(0, 24)}"`;
+    for (const e of document.querySelectorAll<HTMLElement>("body *")) {
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight || !/kc-|undo|charge|note/i.test(String(e.className) + String(e.closest("[class*=kc-],[class*=undo]")?.className ?? ""))) continue;
+      const c = getComputedStyle(e);
+      if (e.tagName === "BUTTON" && (r.height < 43.5 || r.width < 43.5)) out.push(`เล็ก ${Math.round(r.width)}x${Math.round(r.height)} ${name(e)}`);
+      if (c.overflowX === "hidden" && c.textOverflow !== "ellipsis" && e.scrollWidth > e.clientWidth + 1 && !e.children.length) out.push(`ตัด ${name(e)}`);
+      if (e.tagName === "BUTTON" && e.scrollWidth > e.clientWidth + 1) out.push(`ล้น ${name(e)}`);
+      if (r.right > innerWidth + 1 || r.left < -1) out.push(`นอกจอ ${Math.round(r.left)}..${Math.round(r.right)} ${name(e)}`);
+    }
+    return [...new Set(out)].slice(0, 25);
+  });
+  console.log(`## ${name} ${width}\n${odd.join("\n")}`);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over, `${name} กว้าง ${width} เลื่อนแนวนอนได้`).toBeLessThanOrEqual(0);
 };
