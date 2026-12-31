@@ -8,7 +8,7 @@ import { mayUnsend, OWN_UNSEND_SEC } from "../services/unsend.ts";
 import { searchFood, suggestFood } from "../../shared/food-search.ts";
 import { foodIndex } from "../services/food-index.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
-import { openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
+import { openChatRows, openMeta } from "../lib/chat-crypt.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
 import { newId, now, requireUser } from "../services/auth.ts";
