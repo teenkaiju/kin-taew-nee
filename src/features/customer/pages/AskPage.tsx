@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { kcIcon } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
 import { AskRoom, type AskData } from "@/components/AskRoom.tsx";
 import { customerSound } from "@/lib/sound.ts";
 import { toast } from "@/lib/motion.tsx";

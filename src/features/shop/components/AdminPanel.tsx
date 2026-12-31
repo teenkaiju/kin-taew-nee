@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { fetchRecent } from "@/lib/recent.ts";
-import { kcIcon } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
 import { Loading } from "@/components/ui.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { Sheet } from "@/features/shop/components/Sheet.tsx";

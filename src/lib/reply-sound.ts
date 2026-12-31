@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import type { ChatResp } from "@/components/ChatPanel.tsx";
+import type { ChatResp } from "@/components/chat/types.ts";
 import { customerSound } from "@/lib/sound.ts";
 
 /** ร้านตอบระหว่างเปิดห้องอยู่ = เสียงแชท (ครั้งแรกที่โหลดห้อง และแชทที่ปิดเสียงไว้ ไม่ดัง) */

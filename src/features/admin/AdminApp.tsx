@@ -151,21 +151,16 @@ export default function AdminApp({ path }: { path: string }) {
       aside={
         today && (
           <span className="adm-pulse">
-            {pulse ? (
-              <>
-                <span>
-                  <strong>{pulse.online.total.toLocaleString(locale())}</strong> {t("คนออนไลน์")}
-                </span>
-                <span>
-                  <strong>{pulse.shops.open.toLocaleString(locale())}</strong> {t("ร้านเปิดอยู่")}
-                </span>
-                <span>
-                  <strong>{pulse.orders_today.toLocaleString(locale())}</strong> {t("ออเดอร์วันนี้")}
-                </span>
-              </>
-            ) : (
-              <span>{new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })}</span>
-            )}
+            {/* ยังไม่มีตัวเลข: วางโครงเดียวกันไว้ก่อน ตัวเลขมาแล้วแถบไม่ขยับ */}
+            <span>
+              <strong>{pulse ? pulse.online.total.toLocaleString(locale()) : "–"}</strong> {t("คนออนไลน์")}
+            </span>
+            <span>
+              <strong>{pulse ? pulse.shops.open.toLocaleString(locale()) : "–"}</strong> {t("ร้านเปิดอยู่")}
+            </span>
+            <span>
+              <strong>{pulse ? pulse.orders_today.toLocaleString(locale()) : "–"}</strong> {t("ออเดอร์วันนี้")}
+            </span>
           </span>
         )
       }

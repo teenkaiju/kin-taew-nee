@@ -343,7 +343,11 @@ admin.post("/banners/:id/cancel", async (c) => {
     ends_at: number;
   }>();
   if (!banner) return c.json({ error: "ไม่พบแบนเนอร์ที่แสดงอยู่" }, 404);
-  await c.env.DB.prepare("UPDATE ad_banners SET status = 'cancelled' WHERE id = ?").bind(banner.id).run();
+  const r = await c.env.DB.prepare("UPDATE ad_banners SET status = 'cancelled' WHERE id = ? AND status = 'active' AND review = 'approved'")
+    .bind(banner.id)
+    .run();
+  // กดซ้ำพร้อมกัน = คืน Token ครั้งเดียว
+  if (!r.meta.changes) return c.json({ error: "แบนเนอร์นี้ถูกยกเลิกไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
   // คืน token ตามวันที่เหลือ (ปัดลง)
   const left = Math.max(0, banner.ends_at - now());
   const refund = b.refund ? Math.floor((banner.price * left) / (banner.ends_at - banner.starts_at)) : 0;
