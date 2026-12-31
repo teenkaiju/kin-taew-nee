@@ -112,14 +112,14 @@ shade() { adb shell cmd statusbar expand-notifications; sleep 2; }
 unshade() { adb shell cmd statusbar collapse; sleep 1; }
 live_on() { adb shell dumpsys notification --noredact | grep -c "NotificationRecord.*$PKG.*tag=live"; }
 # ข้อความในแจ้งเตือนของแอป (ใบที่นับถอยหลังทุกวินาทีอ่านจากหน้าจอไม่ได้)
-noted() { for _ in 1 2 3 4 5; do adb shell dumpsys notification --noredact > noted.txt; grep "$PKG" -A 90 noted.txt | grep -q "$1" && return; sleep 2; done; bad "ไม่มี \"$1\" ใน $2 · ที่มี: $(grep -oE "android.(title|text)=[^(]*\([^)]*" noted.txt | sort -u | head -12 | tr '\n' ' ')"; }
+noted() { for _ in 1 2 3 4 5; do adb shell dumpsys notification --noredact > noted.txt; [ "$(grep "$PKG" -A 90 noted.txt | grep -c "$1")" -gt 0 ] && return; sleep 2; done; bad "ไม่มี \"$1\" ใน $2 · ที่มี: $(grep -oE "android.(title|text)=[^(]*\([^)]*" noted.txt | sort -u | head -12 | tr '\n' ' ')"; }
 # แจ้งเตือนสด: จ่ายเงินนับถอยหลัง กดกลับมาแนบสลิป QR หมดอายุเปลี่ยนขั้นเองตอนปิดแอป ปัดทิ้งแล้วไม่ขึ้นอีก
 part_live() {
   sql "UPDATE orders SET status = 'ready' WHERE id = 'ci-p2'; UPDATE orders SET qr_expires_at = unixepoch() + 100 WHERE id = 'ci-p1'"
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
   login --ei ktn.tab 2; sleep 2; tap "รอจ่ายเงิน" first 3; shade; noted "โอน 100฿" "แจ้งเตือนสดตอนจ่ายเงิน"; noted "รหัสรับ 4821" "แจ้งเตือนสดตอนพร้อมรับ"; noted "แนบสลิป" "ปุ่มของแจ้งเตือนสดตอนจ่ายเงิน"; shot 39a-live; unshade
   # ปุ่ม "แนบสลิป" ในแจ้งเตือนส่งลิงก์นี้มาที่แอป
-  adb shell "am start -n $PKG/.MainActivity --es url '/orders/ci-p1?ask=slip'" > /dev/null; sleep 4; adb shell dumpsys activity activities | grep -qi "photopicker" || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
+  adb shell "am start -n $PKG/.MainActivity --es url '/orders/ci-p1?ask=slip'" > /dev/null; sleep 4; [ "$(adb shell dumpsys activity activities | grep -ci "photopicker")" -gt 0 ] || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
   adb shell input keyevent HOME; sleep 80; shade; sees "จ่ายแล้วแนบสลิปได้เลย" "แจ้งเตือนสดหลัง QR หมดอายุ"; shot 39c-live-expired; unshade
   sql "UPDATE orders SET qr_expires_at = unixepoch() + 3600 WHERE id = 'ci-p1'"
 }
