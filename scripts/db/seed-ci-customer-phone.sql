@@ -37,8 +37,8 @@ UPDATE users SET invite_code = 'MINT24' WHERE id = 'ci-c2';
 INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, status, created_at) VALUES ('ci-pd1', 'payment_not_received', 'ci-p3', 'demo-shop-2', 'ci-c2', 'open', unixepoch() - 170000);
 -- ร้านขอเก็บเงินเพิ่มด้วย QR (#211): รอจ่าย และใบที่ร้านเช็กแล้วไม่พบเงิน
 INSERT INTO order_extras (id, order_id, items, note, amount, status, asked_by, slip_key, slip_uploaded_at, created_at, updated_at) VALUES
- ('ci-ch1', 'ci-o2', '[]', 'น้ำจิ้มเพิ่ม 1 ถุง', 2000, 'accepted', 'shop', 'ci/none', unixepoch() - 130, unixepoch() - 160, unixepoch() - 125),
- ('ci-ch2', 'ci-o2', '[]', 'ค่าส่งเพิ่ม', 3500, 'accepted', 'shop', NULL, NULL, unixepoch() - 120, unixepoch() - 120);
+ ('ci-ch1', 'ci-o2', '[]', 'น้ำจิ้มเพิ่ม 1 ถุง', 2000, 'accepted', 'shop', 'ci/none', (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 30, (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 60, (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 25),
+ ('ci-ch2', 'ci-o2', '[]', 'ค่าส่งเพิ่ม', 3500, 'accepted', 'shop', NULL, NULL, (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 20, (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 20);
 INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES
- ('ci-chm1', 'ci-o2', 'shop', 'ขอเก็บเงินเพิ่ม 20฿: น้ำจิ้มเพิ่ม 1 ถุง', unixepoch() - 160, 'charge', '{"extra_id":"ci-ch1"}'),
- ('ci-chm2', 'ci-o2', 'shop', 'ขอเก็บเงินเพิ่ม 35฿: ค่าส่งเพิ่ม', unixepoch() - 120, 'charge', '{"extra_id":"ci-ch2"}');
+ ('ci-chm1', 'ci-o2', 'shop', 'ขอเก็บเงินเพิ่ม 20฿: น้ำจิ้มเพิ่ม 1 ถุง', (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 60, 'charge', '{"extra_id":"ci-ch1"}'),
+ ('ci-chm2', 'ci-o2', 'shop', 'ขอเก็บเงินเพิ่ม 35฿: ค่าส่งเพิ่ม', (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 20, 'charge', '{"extra_id":"ci-ch2"}');
