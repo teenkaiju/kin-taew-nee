@@ -1,6 +1,8 @@
 package com.kintaewnee.shop.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +46,7 @@ import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.ImageEncoder
+import com.kintaewnee.shop.store.JobsLive
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
@@ -383,7 +386,10 @@ fun DeliveriesView() {
     }
     OnShopLive { list.load() }
     val jobs = list.data?.jobs
+    // แจ้งเตือนสดของงานที่กำลังไปส่ง: ขอสิทธิ์ครั้งเดียวตอนออกไปส่งงานแรก
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) list.data?.jobs?.let { JobsLive.apply(it) } }
     LaunchedEffect(jobs) {
+        if (jobs != null && JobsLive.shouldAsk(jobs)) ask.launch("android.permission.POST_NOTIFICATIONS")
         val ids = jobs?.filter { it.active }?.map { it.id }?.toSet() ?: return@LaunchedEffect
         App.store.show(jobs)
         list.data?.onDuty?.let { App.store.duty(it, App.store.dutyStamp) }

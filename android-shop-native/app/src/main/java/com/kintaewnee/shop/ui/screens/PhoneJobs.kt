@@ -61,6 +61,7 @@ import com.kintaewnee.shop.api.DeliveriesResponse
 import com.kintaewnee.shop.api.DeliveryJob
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
+import com.kintaewnee.shop.store.JobsLive
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Motion
@@ -272,6 +273,7 @@ fun PhoneJob(id: String) {
         }
     }
     OnShopLive { list.load() }
+    LaunchedEffect(list.data?.jobs) { list.data?.jobs?.let { JobsLive.apply(it) } }
     val j = list.data?.jobs?.firstOrNull { it.id == id }
     Box(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         if (j == null) Box(Modifier.fillMaxSize(), Alignment.Center) { if (list.data != null) PintoEmpty("งานนี้จบแล้ว") else LoadingOrError(list.error) { list.load() } }

@@ -10,6 +10,7 @@ import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.AuthConfig
 import com.kintaewnee.shop.api.Me
 import com.kintaewnee.shop.api.TokenPair
+import com.kintaewnee.shop.store.JobsLive
 import com.kintaewnee.shop.store.Outbox
 import com.kintaewnee.shop.store.ShopWidgets
 import com.kintaewnee.shop.ui.components.LoaderCache
@@ -185,6 +186,7 @@ class Session {
         Api.tokens.clear()
         LoaderCache.clear()
         ShopWidgets.forget()
+        JobsLive.forget()
         App.router.reset()
         intent = ""
         me = Me()
@@ -197,6 +199,7 @@ class Session {
         Api.tokens.clear()
         LoaderCache.clear()
         ShopWidgets.forget()
+        JobsLive.forget()
         App.router.reset()
         intent = ""
         me = Me()

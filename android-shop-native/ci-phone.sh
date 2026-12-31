@@ -15,6 +15,7 @@ sql --command "INSERT OR REPLACE INTO support_messages (id, shop_id, sender, bod
 sql --command "UPDATE orders SET status = 'preparing', paid_at = unixepoch() WHERE code = 'A101' AND status = 'slip_review'"
 FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
+adb shell pm grant com.kintaewnee.shop android.permission.POST_NOTIFICATIONS
 adb logcat -G 8M
 adb logcat -c
 # จอขนาดมือถือทั่วไป 412×915dp

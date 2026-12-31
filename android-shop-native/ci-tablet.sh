@@ -10,6 +10,7 @@ mkdir -p "$OUT"
 CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-tablet.sql > seed-tablet.log 2>&1 || { tail -20 seed-tablet.log; exit 1; }
 FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
+adb shell pm grant com.kintaewnee.shop android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell cmd uimode night no > /dev/null
 size() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 3; }

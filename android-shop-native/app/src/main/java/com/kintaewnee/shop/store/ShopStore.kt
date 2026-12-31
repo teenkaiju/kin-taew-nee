@@ -124,6 +124,7 @@ class ShopStore {
 
     /** หน้างานส่งและแท็บแชทของคนส่งเป็นคนบอก */
     fun show(jobs: List<DeliveryJob>) {
+        JobsLive.apply(jobs)
         activeJobs = jobs.count { it.active }
         val unread = jobs.sumOf { it.chatUnread }
         // เปิดแอปมาเจอของค้างไม่ต้องดัง ดังเฉพาะข้อความที่เพิ่งเข้า
