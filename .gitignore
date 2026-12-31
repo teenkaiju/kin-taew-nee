@@ -19,3 +19,6 @@ ios-shop/build/
 wrangler.ci.jsonc
 shots/
 wrangler.split.jsonc
+
+# เข้าสู่ระบบของตัวทดสอบหน้าเว็บ (tests/e2e)
+tests/e2e/.auth/
