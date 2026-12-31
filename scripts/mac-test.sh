@@ -110,7 +110,19 @@ backend() { # ฐานข้อมูลจำลองใหม่ทุกค
   STARTED=1
   BACKEND_IP=127.0.0.1 scripts/ci-shop-backend.sh > "$OUT/logs/backend.log" 2>&1 || { tail -20 "$OUT/logs/backend.log"; note "ไม่ผ่าน   เปิดหลังบ้านจำลอง"; FAILED=1; return 1; }
 }
-seed() { CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file "scripts/db/$1.sql" > "$OUT/logs/$1.log" 2>&1; }
+prepare() { # ชื่อ log คำสั่ง... · ใส่ข้อมูลจำลองไม่ได้ = นับว่าไม่ผ่าน ไม่ข้ามไปเงียบ ๆ
+  local log="$OUT/logs/$1.log" name=$1
+  shift
+  "$@" > "$log" 2>&1 || { tail -20 "$log"; note "ไม่ผ่าน   ใส่ข้อมูลจำลอง $name"; FAILED=1; return 1; }
+}
+seed() { CI=1 WRANGLER_SEND_METRICS=false prepare "$1" npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file "scripts/db/$1.sql"; }
+# ข้อมูลก่อนเทสต์ iPhone ของแอปลูกค้า ต้องตรงกับขั้น "Open every page on an iPhone" ใน .github/workflows/ios.yml
+# รูปในแชท: branch ที่ยังไม่มีรูปในแชทไม่มีไฟล์นี้ จึงข้าม
+seed_phone() {
+  seed seed-ci-customer-phone || return 1
+  [ -f scripts/ci-chat-photos.mjs ] || return 0
+  prepare chat-photos node scripts/ci-chat-photos.mjs shop2 ci-p2 4
+}
 run() { # ชื่อ เครื่อง คำสั่ง...
   local name=$1 sim=$2
   shift 2
@@ -128,8 +140,7 @@ fi
 if [ "$WHAT" != shop ] && build ios/KinTaewNee.xcodeproj KinTaewNee ios && backend && seed seed-ci-customer; then
   xcrun simctl erase "$IPHONE" "$IPAD"
   run "แอปลูกค้า iPad" "$IPAD" bash ios/ci-tablet.sh iPad
-  seed seed-ci-customer-phone
-  run "แอปลูกค้า iPhone" "$IPHONE" bash ios/ci-tablet.sh iPhone
+  seed_phone && run "แอปลูกค้า iPhone" "$IPHONE" bash ios/ci-tablet.sh iPhone
   mkdir -p "$OUT/shots/customer" && cp -R shots/. "$OUT/shots/customer/" 2> /dev/null
 fi
 cp ./*.log "$OUT/logs/" 2> /dev/null
