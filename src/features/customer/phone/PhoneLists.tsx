@@ -60,8 +60,9 @@ export function PhoneOrders() {
     if (me && !me.user) navigate("/login?next=/orders", true);
   }, [me]);
   const firstId = rows?.[0]?.id;
+  // รอรายการออเดอร์มาก่อนแล้วถามรอบเดียว (ไม่มีออเดอร์ = ไม่มีอะไรให้รีวิว)
   useEffect(() => {
-    if (userId && !rating) loadPending();
+    if (userId && firstId && !rating) loadPending();
   }, [userId, firstId, rating, loadPending]);
   async function again(id: string) {
     setFilling(id);
