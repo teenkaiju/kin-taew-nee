@@ -4,7 +4,7 @@ import { useOnShopLive } from "@/features/shop/live.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
-import { getLang, t, locale } from "@/lib/i18n.ts";
+import { t, locale } from "@/lib/i18n.ts";
 import { REVIEW_TAG_LABEL, type ReviewTag } from "@shared/review-tags.ts";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { toast } from "@/lib/motion.tsx";

@@ -630,8 +630,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `POST /shop/orders/:id/confirm-payment` | | `ok` เงินเข้าแล้ว รับออเดอร์ → `preparing` | 409 ไม่ได้รอตรวจสลิป |
 | `POST /shop/orders/:id/recheck-slip` | | `found` ธนาคารตอบว่าเจอไหม | 409 ตรวจไม่ได้ตอนนี้ |
 | `POST /shop/orders/:id/advance` | | `status` ขั้นถัดไปตามวิธีรับ | 409 ไปต่อไม่ได้ |
-| `POST /shop/orders/:id/reject` | `reason?` ลูกค้าเห็น · `not_paid?` ไม่พบเงินเข้า | `ok` | 409 |
-| `POST /shop/orders/:id/not-paid` | `note?` | `ok` แจ้งทีมงานภายหลังว่าเงินไม่เข้า | 409 ยังไม่ยืนยัน หรือเกิน 7 วัน |
+| `POST /shop/orders/:id/reject` | `reason?` ลูกค้าเห็น · `not_paid?` ไม่พบเงินเข้า | `ok` | 409 · `not_paid` หลังทีมงานตรวจแล้วว่าเงินเข้า |
+| `POST /shop/orders/:id/not-paid` | `note?` | `ok` แจ้งทีมงานภายหลังว่าเงินไม่เข้า | 409 ยังไม่ยืนยัน เกิน 7 วัน หรือทีมงานปิดเรื่องของออเดอร์นี้แล้ว |
 | `POST /shop/orders/:id/assign` | `courier_id` หรือ `null` ให้หน้าร้านส่งเอง | `ok` | 409 มอบไม่ได้ หรือคนส่งปิดรับงาน |
 | `POST /shop/orders/:id/report-customer` | `reason` | `id` | 400 |
 | `POST /shop/orders/:id/block-customer` | | `ok` | |
@@ -649,7 +649,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shop/chat-settings` | | `quick[]` ข้อความด่วน · `auto_reply` · `defaults[]` · `max` | |
 | `PUT /shop/chat-settings` | `quick[]` `auto_reply` (ว่าง = ปิด) | `quick[]` `auto_reply` | 400 |
 
-`orders[]` ฝั่งร้านมีช่องของ `order` ปกติ เพิ่ม: `customer_name` `customer_flagged` ทีมงานตั้งธงไว้ · `courier_id` `courier_name` · `items[]{menu_item_id, name, qty, price, options_text, note}` (`price` เฉพาะเจ้าของ) · `chat_unread` `chat_last` `chat_hidden` · `extras_paid`
+`orders[]` ฝั่งร้านมีช่องของ `order` ปกติ เพิ่ม: `customer_name` `customer_flagged` ทีมงานตั้งธงไว้ · `courier_id` `courier_name` · `items[]{menu_item_id, name, qty, price, options_text, note}` (`price` เฉพาะเจ้าของ) · `chat_unread` `chat_last` `chat_hidden` · `not_paid_report` (`null` ยังไม่เคยแจ้ง · `open` รอทีมงานตรวจ · `closed` ปิดเรื่องแล้ว: ซ่อนปุ่มแจ้งไม่ได้รับเงิน) · `extras_paid`
 
 ## งานส่ง
 ใช้ได้เฉพาะพนักงานส่งของร้าน เห็นเฉพาะงานที่ร้านมอบให้
