@@ -32,13 +32,14 @@ struct KinTaewNeeShopApp: App {
     var body: some Scene {
         WindowGroup {
             root
+                // ต้องอยู่ก่อน environmentObject: แถบย้อนกลับใช้ store โหลดออเดอร์ใหม่
+                .modifier(UndoPlace())
                 .environmentObject(session)
                 .environmentObject(store)
                 .environmentObject(router)
                 .tint(Theme.brand)
                 .font(.kBody)
                 .foregroundStyle(Theme.ink)
-                .modifier(UndoPlace())
                 .overlay { ToastPlace() }
                 .task { await session.start() }
                 .sheet(item: $updater.offer) { r in UpdateOfferView(rule: r) { updater.offer = nil } }
