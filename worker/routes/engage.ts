@@ -29,7 +29,6 @@ import type { AppEnv, Env, Order } from "../types.ts";
 import { placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { orderQueue } from "../services/queue.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
-import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
 import { refundChatUntil } from "../services/refunds.ts";
 import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";

@@ -9,7 +9,7 @@ import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { AcctIcon } from "@/features/customer/pages/AccountSettingsPage.tsx";
 import type { SavedRefundAccount } from "@/features/customer/components/RefundBlock.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
-import { enablePush, pushState, type PushState } from "@/lib/push.ts";
+import { pushState, type PushState } from "@/lib/push.ts";
 import { customerSound, setSoundEnabled, soundEnabled, unlockSound } from "@/lib/sound.ts";
 import { CopyIcon, useCopied } from "@/lib/transitions.tsx";
 import { locale, t } from "@/lib/i18n.ts";
@@ -144,8 +144,6 @@ function Invite({ code }: { code: string }) {
 }
 
 /* ---------- ตั้งค่า ---------- */
-
-type Prefs = Record<"order" | "chat" | "promo", boolean>;
 
 export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
   const { reload } = useSession();

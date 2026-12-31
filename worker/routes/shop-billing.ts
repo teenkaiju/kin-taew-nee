@@ -5,7 +5,7 @@ import { renderSVG } from "uqr";
 import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { ownShopOf } from "../services/shops.ts";
-import { deleteSlip, getSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { deleteSlip, getSlip, putSlip, readImageUpload } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
 import { activeBanners, adMinDailyBudget, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS, setBannerBudget, stopBanner } from "../services/ads.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth, prevMonth } from "../lib/bkk-time.ts";
