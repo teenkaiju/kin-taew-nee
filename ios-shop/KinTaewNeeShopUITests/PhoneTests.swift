@@ -354,8 +354,8 @@ final class PhoneTests: XCTestCase {
         func look(_ t0: Date, _ tag: String) {
             out.append("\(tag) t=\(String(format: "%.1f", Date().timeIntervalSince(t0))) line=\(line.exists ? "\(line.frame)" : "-") hit=\(line.exists && line.isHittable) toast=\(toast.exists ? "\(toast.frame)" : "-") sticker=\(app.buttons["สติกเกอร์"].firstMatch.frame) chip=\(app.buttons["กำลังทำให้อยู่"].firstMatch.frame)")
         }
-        for round in 0 ..< 6 {
-            open("?chat=ci-o2")
+        for round in 0 ..< 8 {
+            open("?chat=ci-o2", as: "shop1", ["-ktn.oldNote", round % 2 == 0 ? "YES" : "NO"])
             let said = app.staticTexts["สวัสดีค่ะ ขอน้ำจิ้มเพิ่มได้ไหมคะ"].firstMatch
             _ = said.waitForExistence(timeout: 15)
             for _ in 0 ..< 4 where !said.isHittable { app.swipeDown(velocity: .slow) }
@@ -367,9 +367,9 @@ final class PhoneTests: XCTestCase {
             let t0 = Date()
             _ = line.waitForExistence(timeout: 10)
             for _ in 0 ..< 20 where app.buttons["ใส่ฟรี"].firstMatch.exists { usleep(100_000) }
-            let mode = round % 3
+            let mode = [0, 0, 0, 0, 1, 2, 2, 0][round]
             if mode == 1 { sleep(5) }
-            look(t0, "R\(round) mode\(mode) before")
+            look(t0, "R\(round) \(round % 2 == 0 ? "OLD" : "NEW") mode\(mode) before")
             if mode == 2 { line.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap() } else { line.tap() }
             var ok = remove.waitForExistence(timeout: 6)
             out.append("tap1=\(ok)")
