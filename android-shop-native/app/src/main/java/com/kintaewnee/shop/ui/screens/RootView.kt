@@ -186,7 +186,7 @@ private fun ShopTabs() {
         val id = router.job ?: return@LaunchedEffect
         when {
             store.role != Role.Delivery -> router.job = null
-            screen.wide -> { router.root(Tab.Home); router.tab = Tab.Home }
+            screen.wide -> router.home()
             else -> router.pushJob(id)
         }
     }

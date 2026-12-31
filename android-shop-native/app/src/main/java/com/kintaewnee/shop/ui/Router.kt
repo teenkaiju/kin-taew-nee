@@ -103,6 +103,7 @@ class Router {
 
     /** งานส่งที่กดมาจากวิดเจ็ตหรือแจ้งเตือนสด (จอกว้างเลือกงานนั้นในรายการ มือถือเปิดเป็นหน้า) */
     var job by mutableStateOf<String?>(null)
+    fun home() = show(Tab.Home)
     fun pushJob(id: String) {
         job = null
         show(Tab.Home, Route.Job(id))
