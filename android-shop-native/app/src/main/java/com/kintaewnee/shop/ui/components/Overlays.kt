@@ -32,6 +32,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +56,7 @@ import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.medium
 import com.kintaewnee.shop.ui.theme.semibold
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** ข้อความสั้นด้านบนจอ */
@@ -100,12 +103,18 @@ fun Sheet(
         gate.closing = true
         scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
     }
+    // เนื้อหาโหลดเสร็จระหว่างที่แผ่นกำลังเลื่อนขึ้น: แผ่นหยุดที่ความสูงเดิม ท้ายแผ่นตกจอ จึงเลื่อนให้พอดีอีกครั้ง
+    var tall by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tall) {
+        delay(450)
+        if (!gate.closing && state.currentValue == SheetValue.Expanded) state.expand()
+    }
     ModalBottomSheet(onDismiss, Modifier.statusBarsPadding(), state, containerColor = K.colors.bgSoft, contentColor = K.colors.ink) {
         if (title != null) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(title, KType.title3, modifier = Modifier.weight(1f), maxLines = 1)
             IconBtn(Icons.Filled.Close, "ปิด", enabled = !locked, onClick = close)
         }
-        Column(Modifier.imePadding().navigationBarsPadding()) {
+        Column(Modifier.onSizeChanged { tall = it.height }.imePadding().navigationBarsPadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp)) { content(close) }
             if (footer != null) Column(Modifier.background(K.colors.surface).padding(16.dp), Arrangement.spacedBy(8.dp)) { footer(close) }
         }
