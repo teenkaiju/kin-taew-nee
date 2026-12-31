@@ -377,6 +377,9 @@ final class PhoneTests: XCTestCase {
         for _ in 0 ..< 20 where app.buttons["ใส่ฟรี"].firstMatch.exists { usleep(250_000) }
         XCTAssertFalse(app.buttons["ใส่ฟรี"].firstMatch.exists, "ใส่แล้วแผ่นต้องปิดเอง")
         shot("37r-note-line")
+        // เลื่อนขึ้นไปกดข้อความเก่า จอจึงไม่ตามลงมาเอง: กดปุ่มไปท้ายแชทเหมือนคนใช้จริง (ปัดแล้วแตะทันทีตอนจอยังเลื่อน = แตะไม่ติด)
+        let down = app.buttons["ไปข้อความล่าสุด"].firstMatch
+        if down.exists { tap(down, "ไปข้อความล่าสุด") }
         tap(line, "บรรทัดหมายเหตุ")
         see("ลบออก")
         shot("37s-note-edit")
