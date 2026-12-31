@@ -11,6 +11,8 @@ sql --file scripts/db/seed-ci-phone.sql
 sql --command "INSERT OR REPLACE INTO support_messages (id, shop_id, sender, body, kind, meta, created_at) VALUES ('ci-u3', 'demo-shop-1', 'system', 'ทีมงานขอสิทธิ์ช่วยตั้งค่าร้าน 1 ชั่วโมง', 'grant', '{\"grant\":\"ci-h1\"}', unixepoch() - 2000)"
 # ออเดอร์จากชุดแรกที่ยังรอตรวจ เข้าครัวไปก่อน (ให้จำนวนใบในหน้ารับพร้อมกันแน่นอน)
 sql --command "UPDATE orders SET status = 'preparing', paid_at = unixepoch() WHERE code = 'A101' AND status = 'slip_review'"
+# รูปในแชทของลูกค้า A104
+node scripts/ci-chat-photos.mjs shop1 ci-o4 5 || exit 1
 # SIM_ID = เครื่องจำลองที่ scripts/mac-test.sh สร้างไว้
 DEVICE=${SIM_ID:-}
 [ -n "$DEVICE" ] || DEVICE=$(xcrun simctl list devices available -j | python3 -c "

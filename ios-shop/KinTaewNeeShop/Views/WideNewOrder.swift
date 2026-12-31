@@ -108,7 +108,8 @@ struct NewOrderScreen: View {
             .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(Array(o.items.enumerated()), id: \.offset) { _, i in ItemLine(qty: i.qty, name: i.line, note: i.note, size: 24, box: 40) }
+                    ForEach(Array(o.items.enumerated()), id: \.offset) { _, i in ItemLine(qty: i.qty, name: i.line, note: i.noted, size: 24, box: 40) }
+                    if let d = o.shopNotes.line { NoteTag(text: d, size: 17) }
                     if let d = o.dietNote, !d.isEmpty { NoteTag(text: d, size: 17, bad: true) }
                     if o.method != "delivery", let n = o.deliveryNote, !n.isEmpty { NoteTag(text: n, size: 17) }
                     Rectangle().fill(Theme.line).frame(height: 1)
@@ -297,10 +298,11 @@ struct NewOrderScreen: View {
                         Text("\(i.qty)×").font(.b(22, .bold)).foregroundStyle(Theme.brandDark).frame(minWidth: 34, alignment: .leading)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(i.line).font(.b(22, .bold)).fixedSize(horizontal: false, vertical: true)
-                            if let n = i.note, !n.isEmpty { Text(n).font(.b(18, .bold)).foregroundStyle(Theme.brandDark) }
+                            if let n = i.noted { Text(n).font(.b(18, .bold)).foregroundStyle(Theme.brandDark) }
                         }
                     }
                 }
+                if let d = o.shopNotes.line { NoteTag(text: d, size: 17) }
                 if let d = o.dietNote, !d.isEmpty { NoteTag(text: d, size: 17, bad: true) }
             }
             Spacer(minLength: 0)

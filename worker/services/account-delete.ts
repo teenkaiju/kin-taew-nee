@@ -94,6 +94,8 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
     db
       .prepare("UPDATE orders SET phone = NULL, delivery_lat = NULL, delivery_lng = NULL, delivery_note = NULL, diet_note = NULL WHERE customer_id = ?")
       .bind(userId),
+    // หมายเหตุที่ร้านคัดลอกจากแชทของคนนี้
+    db.prepare(`DELETE FROM order_shop_notes WHERE order_id IN (${mine})`).bind(userId),
     db.prepare(`UPDATE refunds SET account_no = NULL, account_name = NULL, bank = NULL WHERE order_id IN (${mine})`).bind(userId),
     db.prepare(`UPDATE orders SET slip_key = NULL, slip_trans_ref = NULL, rest_slip_key = NULL, rest_trans_ref = NULL WHERE id IN (${free})`).bind(userId),
     db.prepare(`UPDATE order_extras SET slip_key = NULL WHERE order_id IN (${free})`).bind(userId),
