@@ -25,7 +25,7 @@ import { kindsOf } from "../../shared/shop-notes.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
 import { chatInsert, chatPending, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
 import { PHOTO_EXT, photoFile, putChatPhoto, sendChatPhoto } from "../services/chat-photo.ts";
-import { getSlip, maxSlipBytes, readImageUpload } from "../services/storage.ts";
+import { maxSlipBytes, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
 import { placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { orderQueue } from "../services/queue.ts";
