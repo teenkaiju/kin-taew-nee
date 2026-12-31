@@ -14,6 +14,7 @@ import { deliverySummary, imageUrl, openShop, publicShop } from "../services/sho
 import { notifyShopTeam } from "../services/staff.ts";
 import {
   CUSTOMER_CAN_COMPLETE,
+  ORDER_MOVED,
   countCleanOrder,
   loadOrderFor,
   loadOrderItems,
@@ -21,8 +22,9 @@ import {
   customerOrderView,
   orderView,
   pickupCode,
+  statusIn,
 } from "../services/orders.ts";
-import { attachOrderSlip } from "../services/order-slip.ts";
+import { attachOrderSlip, CAN_ATTACH_SLIP } from "../services/order-slip.ts";
 import { takeSlip } from "../services/slip-intake.ts";
 import { askBankForShop } from "../services/slip-bank.ts";
 import { restPaid, type SlipRest } from "../../shared/slip-bank.ts";
@@ -34,7 +36,7 @@ import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, putSlip, thumbKeys } from "../services/storage.ts";
 import { priceSelection } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
-import { markAdOrder, markBannerOrder, sponsoredShopIds } from "../services/ads.ts";
+import { chargeAdOrder, markAdOrder, markBannerOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { chatGate } from "./engage.ts";
 import { teamPeek, teamUnreadForCustomer } from "../services/team-chat.ts";
@@ -844,7 +846,7 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop } = found;
-  if (!["pending_payment", "awaiting_slip"].includes(order.status)) return c.json({ error: "ออเดอร์นี้แนบสลิปไม่ได้แล้ว" }, 409);
+  if (!CAN_ATTACH_SLIP.includes(order.status)) return c.json({ error: "ออเดอร์นี้แนบสลิปไม่ได้แล้ว" }, 409);
   const slip = await takeSlip(c.env, await c.req.formData());
   if ("error" in slip) return c.json({ error: slip.error, ...(slip.code ? { code: slip.code } : {}) }, slip.status);
 
@@ -1036,10 +1038,13 @@ customer.post("/orders/:id/received", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   if (!CUSTOMER_CAN_COMPLETE.includes(found.order.status)) return c.json({ error: "ยังยืนยันรับไม่ได้" }, 409);
-  await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE orders SET status = 'completed', updated_at = ? WHERE id = ?").bind(now(), found.order.id),
-    countCleanOrder(c.env, found.order.customer_id),
+  const [, done] = await c.env.DB.batch([
+    countCleanOrder(c.env, found.order.customer_id, { order: found.order.id, in: CUSTOMER_CAN_COMPLETE }),
+    c.env.DB.prepare(`UPDATE orders SET status = 'completed', updated_at = ? WHERE id = ? AND ${statusIn(CUSTOMER_CAN_COMPLETE)}`).bind(now(), found.order.id),
   ]);
+  if (!done.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
+  // ออเดอร์จากการ์ดโฆษณาสำเร็จ → คิดค่าโฆษณา เหมือนตอนร้านกดจบ
+  if (found.order.from_ad) await chargeAdOrder(c.env, found.order.id);
   if (found.order.invited_by || found.order.platform_code_id) c.executionCtx.waitUntil(onPlatformOrderCompleted(c.env, found.order));
   c.executionCtx.waitUntil(syncLive(c.env, found.shop.id, now()));
   return c.json({ ok: true });
