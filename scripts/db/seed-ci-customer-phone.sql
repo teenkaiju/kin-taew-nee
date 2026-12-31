@@ -16,6 +16,9 @@ INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_t
  ('ci-pl1', 'ci-p1', 'demo-i-4-1', 'กะเพราหมูสับ', 5250, 2, 'ไข่ดาว', 'เผ็ดน้อย'),
  ('ci-pl2', 'ci-p2', 'demo-i-2-1', 'ก๋วยเตี๋ยวเรือน้ำตก หมู', 4500, 2, 'พิเศษ', 'ไม่ใส่ผักชี'), ('ci-pl3', 'ci-p2', 'demo-i-2-3', 'ก๋วยเตี๋ยวน้ำใส หมู', 1500, 1, NULL, NULL),
  ('ci-pl4', 'ci-p3', 'demo-i-2-1', 'ก๋วยเตี๋ยวเรือน้ำตก หมู', 5500, 1, NULL, NULL), ('ci-pl5', 'ci-p4', 'demo-i-5-1', 'ส้มตำไทย', 8000, 1, NULL, NULL);
+-- เพิ่มเมนูในแชทที่ร้านยืนยันเงินแล้ว (ใบเสร็จต้องนับรวม)
+INSERT INTO order_extras (id, order_id, items, note, amount, status, slip_key, slip_uploaded_at, created_at, updated_at) VALUES
+ ('ci-px1', 'ci-p2', '[{"item_id":"demo-i-2-3","name":"ก๋วยเตี๋ยวน้ำใส หมู","qty":1,"price":1500}]', '', 1500, 'paid', 'ci/none', unixepoch() - 800, unixepoch() - 900, unixepoch() - 780);
 INSERT INTO refunds (id, order_id, amount, reason, status, channel, account_no, account_name, bank, deadline_at, created_at, updated_at) VALUES
  ('ci-pr1', 'ci-p4', 8000, 'ของหมด', 'done', 'promptpay', NULL, NULL, NULL, unixepoch() - 300000, unixepoch() - 430000, unixepoch() - 400000);
 INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES
