@@ -28,6 +28,9 @@ INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_t
  ('ci-ul3', 'ci-u2', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4500, 2, 'พิเศษ', 'ไม่เอาแตงกวา'), ('ci-ul4', 'ci-u2', 'demo-i-1-7', 'น้ำเก๊กฮวย', 1500, 1, NULL, NULL);
 INSERT INTO order_messages (id, order_id, sender, body, created_at, kind) VALUES
  ('ci-um1', 'ci-u2', 'shop', 'รับออเดอร์แล้วค่ะ ทำให้เลย', unixepoch() - 1400, 'text'), ('ci-um2', 'ci-u2', 'customer', 'ขอบคุณครับ ฝากวางหน้าห้องได้เลย', unixepoch() - 1350, 'text'), ('ci-um3', 'ci-u2', 'shop', 'ได้ค่ะ น้องเจกำลังออกไปส่งนะคะ', unixepoch() - 190, 'text');
+-- ร้านใส่หมายเหตุในออเดอร์จากแชท (#213): ของรายการเดียว และทั้งออเดอร์
+INSERT INTO order_shop_notes (id, order_id, item_id, body, author_id, created_at) VALUES
+ ('ci-un1', 'ci-u2', 'ci-ul3', 'น้ำจิ้มแยกถุง', 'demo-owner-1', unixepoch() - 1300), ('ci-un2', 'ci-u2', NULL, 'ขอช้อนส้อม 2 ชุด', 'demo-owner-1', unixepoch() - 1290);
 
 -- แชทกับทีมงานและแจ้งเตือนแบบใหม่ (migration 0041): เคยทักไว้ 15 นาทีก่อน ทีมงานเพิ่งตอบ ยังไม่อ่าน
 DELETE FROM team_messages WHERE user_id = 'ci-c2';

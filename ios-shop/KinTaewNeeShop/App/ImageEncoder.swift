@@ -12,7 +12,26 @@ enum ImageEncoder {
     }
 
     static func slip(_ image: UIImage) -> Encoded { encode(image, maxSide: 1080, quality: 65, gray: true) }
-    static func chatPhoto(_ image: UIImage) -> Encoded { encode(image, maxSide: 1280, quality: 75) }
+    /// รูปในแชท: รูปเต็ม + รูปเล็ก 320px ที่โชว์ในห้อง + ขนาด (อีกฝั่งจองที่ไว้ก่อนรูปโหลดเสร็จ)
+    struct ChatPhoto {
+        let file: Encoded
+        let thumb: Encoded
+        let width: Int
+        let height: Int
+        var fields: [String: String] { ["w": String(width), "h": String(height)] }
+    }
+
+    static func chatPhoto(_ image: UIImage) -> ChatPhoto {
+        let (w, h) = fitted(image, maxSide: 1280)
+        return ChatPhoto(file: encode(image, maxSide: 1280, quality: 75), thumb: encode(image, maxSide: 320, quality: 70), width: w, height: h)
+    }
+
+    /// ขนาดพิกเซลหลังย่อให้ด้านยาวไม่เกิน maxSide
+    private static func fitted(_ image: UIImage, maxSide: CGFloat) -> (Int, Int) {
+        let (w, h) = (image.size.width * image.scale, image.size.height * image.scale)
+        let k = min(1, maxSide / max(w, h, 1))
+        return (max(1, Int((w * k).rounded())), max(1, Int((h * k).rounded())))
+    }
 
     /// รูปหน้าร้าน 16:9 (1200) + รูปเล็ก 480 · รูปเมนูจัตุรัส 800 + รูปเล็ก 320 · แบนเนอร์ 3:1 กว้าง 1200 · QR ถุงเงิน 1000 คมชัด
     static func shopPhoto(_ image: UIImage) -> (Encoded, Encoded) { (encode(image, maxSide: 1200, quality: 82), encode(image, maxSide: 480, quality: 75)) }
@@ -35,9 +54,7 @@ enum ImageEncoder {
         let srcW = image.size.width * image.scale
         let srcH = image.size.height * image.scale
         guard srcW > 0, srcH > 0 else { return nil }
-        let scale = min(1, maxSide / max(srcW, srcH))
-        let w = max(1, Int((srcW * scale).rounded()))
-        let h = max(1, Int((srcH * scale).rounded()))
+        let (w, h) = fitted(image, maxSide: maxSide)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
