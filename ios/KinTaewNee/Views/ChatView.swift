@@ -31,6 +31,9 @@ struct ChatView: View {
     @State private var text = ""
     @State private var error: String?
     @State private var showAttach = false
+    /// แผงสติกเกอร์เปิดอยู่
+    @State private var stickers = false
+    @State private var quickNow: [String] = []
     @State private var sheet: ChatSheet?
     @State private var sending = false
     @State private var swapping = false
@@ -97,15 +100,6 @@ struct ChatView: View {
         return all.enumerated().sorted { a, b in
             a.element.at != b.element.at ? a.element.at < b.element.at : a.offset < b.offset
         }.map(\.element)
-    }
-
-    /// ข้อความด่วนตามวิธีรับ (ชุดเดียวกับ ChatPanel.tsx) · ร้านส่ง: ลูกค้ารออยู่ที่ห้อง ไม่ได้มาหน้าร้าน
-    private var quickReplies: [String] {
-        switch info?.method {
-        case "delivery": ["ลงไปรับแล้ว", "วางหน้าห้องได้เลย", "รอแป๊บนึง", "ขอบคุณ", "ขอช้อนส้อม"]
-        case "dinein": ["ขอน้ำเปล่า", "ขอช้อนส้อม", "ขอไม่ใส่ผัก", "ขอบคุณ"]
-        default: ["ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"]
-        }
     }
 
     /// เบอร์ร้าน (แชทไม่ส่งมา ดึงจากออเดอร์ครั้งเดียว)
@@ -525,6 +519,13 @@ struct ChatView: View {
         case "order": OrderCardBubble(meta: m.meta)
         case "arrived": DoneCard(title: "บอกร้านแล้วว่าคุณมาถึง")
         case "unsent": UnsentBubble(who: m.mine ? nil : quoteWho(m.quote))
+        case "sticker":
+            if let s = Sticker(m.sticker) {
+                VStack(alignment: m.mine ? .trailing : .leading, spacing: 6) {
+                    quoteBox(m.reply, mine: false)
+                    StickerView(sticker: s)
+                }
+            } else { textBubble(m) }
         case "pickup": PickupCardBubble(meta: m.meta)
         case "problem": ProblemCardBubble(message: m)
         case "swap": SwapCardBubble(meta: m.meta, orderStatus: info?.status ?? "", busy: swapping) { yes in Task { await answerSwap(m.id, yes) } }
@@ -648,25 +649,12 @@ struct ChatView: View {
         VStack(spacing: 8) {
             ErrorBanner(message: error)
             if let leftText { Text(leftText).font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
-            if open && !blocked && deletesAt == nil && text.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(quickReplies, id: \.self) { q in
-                            Button(q) { sendText(q) }
-                                .font(.kSubheadline)
-                                .padding(.horizontal, 16).frame(height: 40)
-                                .foregroundStyle(Theme.ink)
-                                .background(Theme.surface, in: Capsule())
-                                .overlay(Capsule().stroke(Theme.line))
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-            }
+            if open, !blocked, !stickers, !showAttach, text.isEmpty, !quickNow.isEmpty { QuickChips(list: quickNow) { sendText($0) } }
             ReplyBar(actions: actions, who: quoteWho)
             HStack(spacing: 10) {
                 Button {
                     typing = false
+                    stickers = false
                     withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { showAttach.toggle() }
                 } label: {
                     Image(systemName: "plus")
@@ -682,11 +670,21 @@ struct ChatView: View {
                 TextField(open ? "พิมพ์ข้อความถึงร้าน" : "แชทปิดแล้ว", text: $text, axis: .vertical)
                     .font(.kBody)
                     .lineLimit(1...4)
-                    .padding(.horizontal, 16).padding(.vertical, 13)
+                    .padding(.leading, 16).padding(.trailing, 46).padding(.vertical, 13)
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .focused($typing)
                     .disabled(!open)
-                    .onChange(of: typing) { _, on in if on { withAnimation { showAttach = false } } }
+                    .overlay(alignment: .bottomTrailing) {
+                        if open {
+                            StickerButton(open: $stickers) {
+                                typing = false
+                                showAttach = false
+                            }
+                        }
+                    }
+                    .onChange(of: typing) { _, on in
+                        if on { withAnimation { showAttach = false; stickers = false } }
+                    }
                     .onChange(of: text) { _, v in pingTyping(v) }
                 Button {
                     let body = text
@@ -703,6 +701,7 @@ struct ChatView: View {
                 .accessibilityLabel("ส่ง")
             }
             .padding(.horizontal)
+            if stickers, open { StickerPanel { box.send(path, $0.text, replyTo: actions.take(), sticker: $0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
             if showAttach { attachPanel.transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .padding(.vertical, 8)
@@ -812,6 +811,7 @@ struct ChatView: View {
         muted = r.muted ?? false
         events = r.events ?? []
         deletesAt = r.deletesAt
+        quickNow = r.quickNow ?? []
     }
 
     /// ส่งข้อความพิมพ์/ข้อความด่วน: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (Store/Outbox.swift)
@@ -828,6 +828,8 @@ struct ChatView: View {
                 Group {
                     if let img = box.image(p.id) {
                         PhotoRow(pics: [ChatPic(p, image: img)]) { _ in }
+                    } else if let s = Sticker(p.sticker) {
+                        StickerView(sticker: s)
                     } else {
                         VStack(alignment: .leading, spacing: 6) {
                             quoteBox(messages.first { $0.id == p.replyTo }?.quote, mine: true)

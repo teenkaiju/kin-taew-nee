@@ -9,6 +9,7 @@ struct SupportPage: View {
     /// เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
     @State private var topic: String?
     @State private var plus = false
+    @State private var stickers = false
     @State private var peerTyping = false
     @State private var camera = false
     @ObservedObject private var box = Outbox.shared
@@ -110,18 +111,26 @@ struct SupportPage: View {
             }
             ReplyBar(actions: actions, who: who)
             HStack(alignment: .bottom, spacing: 8) {
-                Button { withAnimation(Motion.move) { plus.toggle() } } label: {
+                Button { withAnimation(Motion.move) { plus.toggle(); stickers = false } } label: {
                     Image(systemName: "plus").font(.headline).rotationEffect(.degrees(plus ? 45 : 0)).frame(width: 46, height: 46)
                         .foregroundStyle(plus ? Theme.onInk : Theme.ink).background(plus ? Theme.ink : Theme.fill, in: Circle())
                 }
                 .buttonStyle(RowButtonStyle())
                 .accessibilityLabel(plus ? "ปิดเมนู" : "เปิดเมนู")
                 TextField("ข้อความถึงทีมงาน", text: $text, axis: .vertical).font(.kBody).lineLimit(1...4)
-                    .padding(.horizontal, 14).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22))
+                    .padding(.leading, 14).padding(.trailing, 46).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22))
                     .focused($typing)
+                    .overlay(alignment: .bottomTrailing) {
+                        StickerButton(open: $stickers) {
+                            typing = false
+                            plus = false
+                        }
+                    }
+                    .onChange(of: typing) { _, on in if on { withAnimation(Motion.move) { stickers = false } } }
                     .onChange(of: text) { _, v in if v.count > 1000 { text = String(v.prefix(1000)) } }
                 Button("ส่ง") { send() }.buttonStyle(PrimaryButtonStyle(full: false, height: 46)).disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            if stickers { StickerPanel { box.send(Self.path, $0.text, topic: topic, replyTo: actions.take(), sticker: $0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .padding(12)
         .background(.bar)
@@ -129,7 +138,7 @@ struct SupportPage: View {
 
     private func who(_ q: ChatQuote) -> String { q.mine ? "คุณ" : q.authorName ?? "แอดมิน" }
     private func menu(_ m: SupportMessage) -> MessageMenu? {
-        m.sender == "system" || m.kind == "grant" ? nil : MessageMenu(actions: actions, quote: m.quote, open: !asking, copy: m.meta == nil && m.kind != "image" ? m.body : nil)
+        m.sender == "system" || m.kind == "grant" ? nil : MessageMenu(actions: actions, quote: m.quote, open: !asking, copy: (m.kind ?? "text") == "text" ? m.body : nil)
     }
     private func photoMenu(_ p: ChatPic) -> MessageMenu? { support.data?.messages.first { $0.id == p.id }.flatMap(menu) }
     private func photoRuns(_ list: [SupportMessage]) -> PhotoRuns {
@@ -237,6 +246,12 @@ struct SupportPage: View {
                         PhotoRow(pics: run, menu: photoMenu) { viewing = PhotoStart(pics: photos, first: $0.id) }
                     } else if let meta = m.meta {
                         SupportCard(kind: m.kind ?? "", meta: meta).messageMenu(menu(m)).hitGlow(actions.hit == m.id)
+                    } else if let s = Sticker(m.sticker) {
+                        VStack(alignment: m.mine ? .trailing : .leading, spacing: 6) {
+                            if let q = m.reply { QuoteBox(quote: q, who: who(q), actions: actions) }
+                            StickerView(sticker: s)
+                        }
+                        .messageMenu(menu(m)).hitGlow(actions.hit == m.id)
                     } else {
                         textBubble(m.body, mine: m.mine, quote: m.reply).messageMenu(menu(m)).hitGlow(actions.hit == m.id)
                     }
@@ -291,6 +306,8 @@ struct SupportPage: View {
                 Group {
                     if let img = box.image(p.id) {
                         PhotoRow(pics: [ChatPic(p, image: img)]) { _ in }
+                    } else if let s = Sticker(p.sticker) {
+                        StickerView(sticker: s)
                     } else {
                         textBubble(p.body, mine: true, quote: quoteFor(p))
                     }

@@ -6,7 +6,7 @@ import worker from "../../worker/index.ts";
 import { sessionHash } from "../../worker/services/auth.ts";
 import { quickReplies } from "../../shared/chat-quick.ts";
 import { STICKERS } from "../../shared/stickers.ts";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const SHOP = "https://kin-taew-nee-shop.kintaewnee.workers.dev";
 const CUS = "https://kin-taew-nee.kintaewnee.workers.dev";
@@ -137,6 +137,10 @@ test("สติกเกอร์: มีไฟล์ครบทั้งเว
       `ios-shop/KinTaewNeeShop/Assets.xcassets/Stickers/${c}.imageset/${c}.svg`,
     ])
       assert.ok(existsSync(f), f);
+  // รหัสและชื่อในแอป iOS ตรงกับชุดเดียวกัน (ไฟล์เดียวกันทั้งสองแอป)
+  const swift = readFileSync("ios/KinTaewNee/Views/Stickers.swift", "utf8");
+  assert.equal(swift, readFileSync("ios-shop/KinTaewNeeShop/Views/Stickers.swift", "utf8"));
+  assert.deepEqual(Object.fromEntries([...swift.matchAll(/case \.(\w+): "(.+?)"/g)].map((m) => [m[1], m[2]])), STICKERS);
 });
 
 const STATUS = [

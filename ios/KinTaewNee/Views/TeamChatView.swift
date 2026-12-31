@@ -25,6 +25,7 @@ struct TeamChatView: View {
     @State private var heard: String?
     @State private var viewing: PhotoStart?
     @StateObject private var actions = ChatActions()
+    @State private var stickers = false
     @State private var allPhotos = false
     @FocusState private var typing: Bool
 
@@ -92,7 +93,7 @@ struct TeamChatView: View {
                                 let next = i + 1 < list.count && list[i + 1].kind != "system" ? list[i + 1] : nil
                                 let joined = marks[m.id] == nil && next.map { sameGroup(m.mine, m.createdAt, $0.mine, $0.createdAt) } == true
                                 let meta: String? = joined ? nil : (m.mine ? "" : m.authorName.map { "\($0) · " } ?? "") + timeText(m.createdAt)
-                                SayBubble(text: m.body, mine: m.mine, meta: meta, read: marks[m.id], quote: m.reply, who: who, actions: actions, menu: menu(m))
+                                SayBubble(text: m.body, mine: m.mine, meta: meta, read: marks[m.id], quote: m.reply, who: who, actions: actions, menu: menu(m), sticker: Sticker(m.sticker))
                                     .padding(.bottom, joined ? -8 : 0)
                                     .id(m.id)
                             }
@@ -131,7 +132,7 @@ struct TeamChatView: View {
 
     private func who(_ q: ChatQuote) -> String { q.mine ? "คุณ" : q.authorName ?? "ทีมงาน" }
     private func menu(_ m: TeamMessage) -> MessageMenu? {
-        m.kind == "system" ? nil : MessageMenu(actions: actions, quote: m.quote, open: !asking, copy: m.kind == "image" ? nil : m.body)
+        m.kind == "system" ? nil : MessageMenu(actions: actions, quote: m.quote, open: !asking, copy: (m.kind ?? "text") == "text" ? m.body : nil)
     }
     private func photoMenu(_ p: ChatPic) -> MessageMenu? { messages?.first { $0.id == p.id }.flatMap(menu) }
     /// รูปหลายใบอยู่แถวของรูปใบแรก
@@ -151,9 +152,11 @@ struct TeamChatView: View {
                 TextField("พิมพ์ข้อความถึงทีมงาน", text: $text, axis: .vertical)
                     .font(.kBody)
                     .lineLimit(1...4)
-                    .padding(.horizontal, 16).padding(.vertical, 13)
+                    .padding(.leading, 16).padding(.trailing, 46).padding(.vertical, 13)
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .focused($typing)
+                    .overlay(alignment: .bottomTrailing) { StickerButton(open: $stickers) { typing = false } }
+                    .onChange(of: typing) { _, on in if on { withAnimation { stickers = false } } }
                     .onChange(of: text) { _, v in if v.count > 1000 { text = String(v.prefix(1000)) } }
                 Button { send() } label: {
                     Image(systemName: "arrow.up")
@@ -166,6 +169,7 @@ struct TeamChatView: View {
                 .accessibilityLabel("ส่งข้อความ")
             }
             .frame(maxWidth: 820)
+            if stickers { StickerPanel { box.send(Self.path, $0.text, topic: topic, replyTo: actions.take(), sticker: $0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .padding()
         .background(.bar)

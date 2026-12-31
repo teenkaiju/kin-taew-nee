@@ -300,6 +300,20 @@ final class PhoneTests: XCTestCase {
         shot("37h-photos-all")
     }
 
+    /// ข้อความด่วนตามสถานะ แตะแล้วส่งเลย · สติกเกอร์ 12 แบบ
+    func test2ChatStickers() {
+        open("?chat=ci-o2")
+        see("ใกล้เสร็จแล้ว")
+        shot("37n-quick")
+        tap(app.buttons["สติกเกอร์"].firstMatch, "ปุ่มสติกเกอร์")
+        see("สติกเกอร์ ไม่เป็นไร")
+        shot("37o-sticker-panel")
+        tap(app.buttons["สติกเกอร์ กำลังทำ"].firstMatch, "สติกเกอร์ กำลังทำ")
+        tap(app.buttons["ปิดสติกเกอร์"].firstMatch, "ปิดแผงสติกเกอร์")
+        see("ส่งแล้ว")
+        shot("37p-sticker-sent")
+    }
+
     /// กดค้างที่ข้อความ: ตอบกลับ แล้วยกเลิกข้อความที่ส่งไป
     func test2ChatReply() {
         open("?chat=ci-o4")

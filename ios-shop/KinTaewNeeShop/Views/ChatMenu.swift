@@ -13,16 +13,18 @@ struct ChatQuote: Decodable, Hashable, Identifiable {
     var gone: String? = nil
     var by: Author? = nil
     var authorName: String? = nil
+    var sticker: String? = nil
 
-    private enum CodingKeys: String, CodingKey { case id, body, kind, mine, gone, by, authorName }
+    private enum CodingKeys: String, CodingKey { case id, body, kind, mine, gone, by, authorName, sticker }
 
-    init(id: String, body: String, kind: String?, mine: Bool, by: Author? = nil, authorName: String? = nil) {
+    init(id: String, body: String, kind: String?, mine: Bool, by: Author? = nil, authorName: String? = nil, sticker: String? = nil) {
         self.id = id
         self.body = body
         self.kind = kind ?? "text"
         self.mine = mine
         self.by = by
         self.authorName = authorName
+        self.sticker = sticker
     }
 
     init(from decoder: Decoder) throws {
@@ -34,13 +36,18 @@ struct ChatQuote: Decodable, Hashable, Identifiable {
         gone = try c.decodeIfPresent(String.self, forKey: .gone)
         by = try c.decodeIfPresent(Author.self, forKey: .by)
         authorName = try c.decodeIfPresent(String.self, forKey: .authorName)
+        sticker = try c.decodeIfPresent(String.self, forKey: .sticker)
     }
 
     var text: String {
         if gone == "deleted" { return "ข้อความเดิมถูกลบแล้ว" }
         if gone != nil || kind == "unsent" { return "ข้อความเดิมถูกยกเลิก" }
+        if known != nil { return "สติกเกอร์" }
         return kind == "image" ? "รูปภาพ" : body
     }
+
+    /// สติกเกอร์ที่แอปรุ่นนี้รู้จัก
+    var known: Sticker? { gone == nil ? Sticker(sticker) : nil }
 
     var icon: String? {
         if gone != nil { return nil }
@@ -108,7 +115,7 @@ struct MessageMenu: View {
 struct PendingMenu: View {
     let item: Outbox.Item
     var body: some View {
-        if Outbox.shared.image(item.id) == nil { Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.body } }
+        if Outbox.shared.image(item.id) == nil, item.sticker == nil { Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.body } }
         if item.state != .sent { Button("ยกเลิกข้อความ", systemImage: "trash", role: .destructive) { Outbox.shared.drop(item.id) } }
     }
 }
@@ -123,6 +130,7 @@ struct QuoteBox: View {
     var body: some View {
         Button { if quote.gone == nil { actions.jump = quote.id } } label: {
             HStack(spacing: 8) {
+                if let s = quote.known { StickerView(sticker: s, width: 32) }
                 if let icon = quote.icon {
                     Image(systemName: icon).font(.system(size: 15, weight: .medium))
                         .foregroundStyle(tint ?? Theme.muted)
