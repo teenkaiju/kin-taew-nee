@@ -91,6 +91,7 @@ import com.kintaewnee.shop.ui.theme.W5
 import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
+import com.kintaewnee.shop.ui.waitText
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
@@ -207,7 +208,7 @@ private fun Ticket(o: ShopOrder, cooking: List<ShopOrder>, now: Long, working: S
         T("#${o.code}", b(46, W7), maxLines = 1)
         Column {
             T(listOfNotNull(o.customer, o.queueNo?.let { "คิว ${queueLabel(it)}" }).joinToString(" "), b(17, W6), maxLines = 1)
-            T(if (o.minutes(now) < 1) "เพิ่งเข้า" else "รอมา ${o.minutes(now)} นาที", b(15), K.colors.muted)
+            T(if (o.minutes(now) < 1) "เพิ่งเข้า" else "รอมา ${waitText(o.minutes(now))}", b(15), K.colors.muted)
         }
     }
     Row(Modifier.fillMaxWidth().box(K.colors.brandTint, 14.dp).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -293,7 +294,7 @@ private fun Before(cooking: List<ShopOrder>, now: Long, modifier: Modifier) = Wh
             Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 T("#${c.code}", b(17, W7), modifier = Modifier.widthIn(min = 66.dp), maxLines = 1)
                 T(c.boardSub, b(15), K.colors.muted, Modifier.weight(1f), maxLines = 1)
-                T("${c.minutes(now)} นาที", b(15, W7), if (c.isLate(now, App.store.shop?.prepMinutes ?: 15)) K.colors.brandDark else K.colors.ink, maxLines = 1)
+                T(waitText(c.minutes(now)), b(15, W7), if (c.isLate(now, App.store.shop?.prepMinutes ?: 15)) K.colors.brandDark else K.colors.ink, maxLines = 1)
             }
         }
     }
@@ -367,7 +368,7 @@ private fun Kitchen(cooking: List<ShopOrder>, now: Long, big: Boolean) = White {
     val store = App.store
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         T("ครัวตอนนี้", b(16, W7))
-        cooking.firstOrNull()?.let { T("รอนานสุด ${it.minutes(now)} นาที", b(14, W7), K.colors.brandDark) }
+        cooking.firstOrNull()?.let { T("รอนานสุด ${waitText(it.minutes(now))}", b(14, W7), K.colors.brandDark) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         T("${cooking.size}", b(if (big) 48 else 38, W7))

@@ -102,6 +102,7 @@ import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.thumb
+import com.kintaewnee.shop.ui.waitText
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonNull
 
@@ -163,6 +164,8 @@ fun PhoneOrders(now: Long) {
             LazyColumn(Modifier.fillMaxSize(), key(router.lane) { rememberLazyListState() }, PaddingValues(start = phoneSide(), end = phoneSide(), top = 2.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 store.offlineSince?.let { since -> item("offline") { PhoneOffline(since) } }
                 item("notices") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { WideNotices(now) } }
+                // เฉพาะตอนว่าง ไม่ดันการ์ดออเดอร์
+                if (router.lane == Lane.New && store.orders != null && new.isEmpty()) item("setup") { SetupCard() }
                 if (store.orders == null) item("load") { LoadingOrError(store.error) { store.loadOrders() } }
                 else if (router.lane == Lane.Done) item("done") { Done { ask = it } }
                 else {
@@ -368,7 +371,7 @@ private fun PhoneWalkinCard(w: Walkin, now: Long) {
     val at = if (w.status == "ready") w.updatedAt else w.createdAt
     val on = store.offlineSince == null
     PhoneZone(head = { fg ->
-        HeadText("คิว ${queueLabel(w.queueNo)}", null, Icons.Filled.Storefront, if (w.dineIn) "หน้าร้าน กินที่ร้าน" else "หน้าร้าน กลับบ้าน", at?.let { if (now - it < 60) "เมื่อกี้" else "${(now - it) / 60} นาที" }.orEmpty(), fg)
+        HeadText("คิว ${queueLabel(w.queueNo)}", null, Icons.Filled.Storefront, if (w.dineIn) "หน้าร้าน กินที่ร้าน" else "หน้าร้าน กลับบ้าน", at?.let { if (now - it < 60) "เมื่อกี้" else waitText((now - it) / 60) }.orEmpty(), fg)
     }, lines = {
         w.items.forEach { ItemLine(it.qty, it.name, boxSize = 32.dp) }
         if (!w.note.isNullOrEmpty()) NoteTag(w.note)

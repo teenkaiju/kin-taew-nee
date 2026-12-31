@@ -143,6 +143,7 @@ import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.theme.bold
 import com.kintaewnee.shop.ui.theme.semibold
+import com.kintaewnee.shop.ui.waitText
 import com.kintaewnee.shop.userMessage
 import java.io.File
 import kotlin.math.max
@@ -230,7 +231,7 @@ private fun ChatRow(
             if (last != null) LastLine(last.body, last.mine, last.read, peer, style, color) else T(empty, style, color, maxLines = 1)
             if (status != null || ask) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (status != null) Pill(Labels.status(status), orderTone(status)) else Pill("ยังไม่สั่ง")
-                if (wait > 0) Pill("รอตอบ $wait นาที", Tone.Bad)
+                if (wait > 0) Pill("รอตอบ ${waitText(wait)}", Tone.Bad)
             }
         }
         Badge(unread)

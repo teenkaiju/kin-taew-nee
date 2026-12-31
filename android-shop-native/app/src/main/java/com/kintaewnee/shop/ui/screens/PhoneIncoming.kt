@@ -88,6 +88,7 @@ import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
+import com.kintaewnee.shop.ui.waitText
 import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.delay
@@ -227,7 +228,7 @@ private fun ColumnScope.Single(o: ShopOrder, now: Long, rush: Rush, ask: (PhoneA
             Ic(o.methodIcon, 22.dp, Color.White)
             T(listOfNotNull(if (o.method == "delivery") "ส่ง ${o.kmText.orEmpty()}" else o.placeText, if (o.method == "dinein") null else o.customer, o.queueNo?.let { "คิว ${queueLabel(it)}" }).joinToString(" "), b(18, W6), Color.White, maxLines = 2)
         }
-        if (o.minutes(now) > 0) T("รอมา ${o.minutes(now)} นาที", b(15), Color.White.copy(alpha = 0.8f))
+        if (o.minutes(now) > 0) T("รอมา ${waitText(o.minutes(now))}", b(15), Color.White.copy(alpha = 0.8f))
     }
     Column(Modifier.fillMaxWidth().heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.66f).background(Color.White, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).navigationBarsPadding().padding(start = phoneSide() + 4.dp, end = phoneSide() + 4.dp, top = 22.dp, bottom = 12.dp)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), Arrangement.spacedBy(14.dp)) {

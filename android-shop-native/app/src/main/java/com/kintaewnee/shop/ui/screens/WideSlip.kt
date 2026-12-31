@@ -87,6 +87,7 @@ import com.kintaewnee.shop.ui.theme.W5
 import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
+import com.kintaewnee.shop.ui.waitText
 import kotlin.math.abs
 
 /** ตรวจสลิปเต็มจอ (จอกว้าง): ออเดอร์ | สลิป | ผลตรวจและปุ่ม · แบบ: S2-Slip */
@@ -139,7 +140,7 @@ private fun SlipBar(o: ShopOrder?, id: String, now: Long, roomy: Boolean) = Row(
     if (o == null) return@Row
     T("ตรวจสลิป #${o.code}", b(22, W7), modifier = Modifier.padding(start = 4.dp).semantics { heading() }, maxLines = 1)
     o.queueNo?.let { Pill("คิว ${queueLabel(it)}", Tone.Dark) }
-    T("รอ ${o.minutes(now)} นาที", b(12, W6), Color.White, Modifier.box(if (o.isLate(now, 0)) K.colors.brand else K.colors.muted, 14.dp).padding(horizontal = 9.dp, vertical = 4.dp), maxLines = 1)
+    T("รอ ${waitText(o.minutes(now))}", b(12, W6), Color.White, Modifier.box(if (o.isLate(now, 0)) K.colors.brand else K.colors.muted, 14.dp).padding(horizontal = 9.dp, vertical = 4.dp), maxLines = 1)
     Spacer(Modifier.weight(1f))
     Capsule("แชทกับลูกค้า", icon = Icons.Filled.ChatBubbleOutline) { App.router.openChat(o.id) }
     if (roomy && !o.phone.isNullOrEmpty()) Capsule("โทร", icon = Icons.Filled.Call) { context.openUrl("tel:" + o.phone.filter { it.isDigit() || it == '+' }) }

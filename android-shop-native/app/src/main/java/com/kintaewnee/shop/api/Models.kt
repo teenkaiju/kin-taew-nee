@@ -4,6 +4,7 @@ import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.Tone
+import com.kintaewnee.shop.ui.waitText
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -93,6 +94,8 @@ data class MyShop(
     val description: String? = null,
     val phone: String? = null,
     val cuisine: String? = null,
+    /** หมวดในหน้าแรกของลูกค้าที่ร้านเลือกเอง · null = ระบบจัดให้ */
+    val foodGroups: List<String>? = null,
     val imageUrl: String? = null,
     val lat: Double? = null,
     val lng: Double? = null,
@@ -140,6 +143,10 @@ data class MyShop(
     fun busy(now: Long) = extraMinutes(now) > 0 || deliveryPaused(now)
 }
 
+/** ตั้งร้านให้ครบ (GET /shop/setup) · auto = หมวดที่ระบบจัดให้จากชื่อเมนู */
+@Serializable data class ShopSetup(val menus: Int = 0, val photos: Int = 0, val auto: List<String> = emptyList(), val steps: Steps = Steps()) {
+    @Serializable data class Steps(val cover: Boolean = false, val menu: Boolean = false, val photos: Boolean = false, val hours: Boolean = false, val groups: Boolean = false)
+}
 @Serializable data class ShopResponse(val shop: MyShop? = null, val role: String? = null, val onDuty: Boolean? = null)
 @Serializable data class DutySaved(val onDuty: Flag = false)
 @Serializable data class ShopSaved(val shop: MyShop)
@@ -360,11 +367,11 @@ data class ShopOrder(
     fun clockText(now: Long): String {
         val m = minutes(now)
         return when {
-            status == "slip_review" -> if (m < 1) "เพิ่งเข้า" else "รอ $m นาที"
-            status == "preparing" -> "ทำมา $m นาที"
-            method == "pickup" -> "รอรับ $m นาที"
-            method == "delivery" -> "ส่งมา $m นาที"
-            else -> "$m นาที"
+            status == "slip_review" -> if (m < 1) "เพิ่งเข้า" else "รอ ${waitText(m)}"
+            status == "preparing" -> "ทำมา ${waitText(m)}"
+            method == "pickup" -> "รอรับ ${waitText(m)}"
+            method == "delivery" -> "ส่งมา ${waitText(m)}"
+            else -> waitText(m)
         }
     }
 

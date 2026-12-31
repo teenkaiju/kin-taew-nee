@@ -74,6 +74,7 @@ import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.semibold
 import com.kintaewnee.shop.userMessage
+import kotlinx.serialization.json.JsonNull
 
 /** ตั้งค่าร้าน: ข้อมูล รับเงิน วิธีรับ รูป เวลาเปิด-ปิด ตำแหน่ง คิว ค่าส่ง */
 @Composable
@@ -98,7 +99,7 @@ private class SettingsDraft(s: MyShop) {
     var name by mutableStateOf(s.name)
     var about by mutableStateOf(s.description.orEmpty())
     var phone by mutableStateOf(s.phone.orEmpty())
-    var cuisine by mutableStateOf(s.cuisine.orEmpty())
+    var groups by mutableStateOf(s.foodGroups)
     var prep by mutableStateOf(s.prepMinutes.toString())
     var ppId by mutableStateOf(s.promptpayId.orEmpty())
     var ppName by mutableStateOf(s.promptpayName.orEmpty())
@@ -131,7 +132,7 @@ private class SettingsDraft(s: MyShop) {
         put("name", name)
         put("description", about)
         put("phone", phone)
-        put("cuisine", cuisine)
+        put("food_groups", groups ?: JsonNull)
         put("prep_minutes", prep.toIntOrNull() ?: 0)
         put("queue_minutes", queueMinutes.toDoubleOrNull() ?: 0)
         put("slot_capacity", slots.toIntOrNull() ?: 0)
@@ -202,7 +203,7 @@ private fun SettingsForm(shop: MyShop, title: String) {
     }) {
         Section("ข้อมูลร้าน") {
             Field("ชื่อร้าน", d.name, { d.name = it })
-            CuisinePicker(d.cuisine) { d.cuisine = it }
+            GroupPicker(d.groups) { d.groups = it }
             Field("ขายอะไร", d.about, { d.about = it })
             Field("เบอร์โทรร้าน", d.phone, { d.phone = it }, keyboard = KeyboardType.Phone, hint = "ลูกค้าเห็นเมื่อเลือกร้านส่ง")
             Field("เวลาทำโดยประมาณ (นาที)", d.prep, { d.prep = it }, keyboard = KeyboardType.Number, hint = "ตัวจับเวลาในออเดอร์เป็นสีแดงเมื่อเกินนี้")

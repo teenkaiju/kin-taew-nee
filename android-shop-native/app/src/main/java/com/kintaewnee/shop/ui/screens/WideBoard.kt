@@ -97,6 +97,7 @@ import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
+import com.kintaewnee.shop.ui.waitText
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
@@ -126,9 +127,9 @@ val ShopOrder.placeText: String get() = when (method) {
 fun ShopOrder.boardClock(now: Long): String {
     val m = minutes(now)
     return when (status) {
-        "ready" -> if (m < 1) "เพิ่งพร้อม" else "รอ $m นาที"
-        "delivering" -> if (m < 1) "เพิ่งออก" else "ออกไป $m นาที"
-        else -> if (m < 1) "เมื่อกี้" else "$m นาที"
+        "ready" -> if (m < 1) "เพิ่งพร้อม" else "รอ ${waitText(m)}"
+        "delivering" -> if (m < 1) "เพิ่งออก" else "ออกไป ${waitText(m)}"
+        else -> if (m < 1) "เมื่อกี้" else waitText(m)
     }
 }
 
@@ -188,6 +189,7 @@ fun WideOrders(now: Long, onSheet: (OrderSheet) -> Unit) {
     val all = store.orders
     Column(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(10.dp)) {
         WideNotices(now)
+        if (all?.none { it.status == "slip_review" } == true) SetupCard()
         if (all == null) return@Column LoadingOrError(store.error) { store.loadOrders() }
         LaunchedEffect(store.doneKey) { store.loadDone() }
         val done = store.closedOrders.size
@@ -406,7 +408,7 @@ private fun WalkinTicket(w: Walkin, now: Long) {
                 T(if (w.dineIn) "หน้าร้าน กินที่ร้าน" else "หน้าร้าน กลับบ้าน", b(15, W6), fg, maxLines = 1)
             }
         }
-        (if (w.status == "ready") w.updatedAt else w.createdAt)?.let { at -> T(if (now - at < 60) "เมื่อกี้" else "${(now - at) / 60} นาที", b(16, W7), fg, maxLines = 1) }
+        (if (w.status == "ready") w.updatedAt else w.createdAt)?.let { at -> T(if (now - at < 60) "เมื่อกี้" else waitText((now - at) / 60), b(16, W7), fg, maxLines = 1) }
     }, lines = {
         w.items.forEach { ItemLine(it.qty, it.name) }
         if (!w.note.isNullOrEmpty()) NoteTag(w.note)

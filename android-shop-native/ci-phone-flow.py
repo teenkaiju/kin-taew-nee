@@ -327,6 +327,31 @@ def fill(label, text):
     time.sleep(1.5)
 
 
+def setup():
+    """ช่องใหม่ว่าง: การ์ดตั้งร้านให้ครบบอกข้อที่เหลือ แตะแล้วไปหน้านั้น กดซ่อนแล้วไม่กลับมา · หมวดหน้าแรกของลูกค้าเลือกได้ในข้อมูลร้าน"""
+    sql("UPDATE menu_items SET image_key = NULL WHERE shop_id = 'demo-shop-1'")
+    open_page("orders")
+    see("ตั้งร้านให้ครบ")
+    see("ใส่รูปเมนูอย่างน้อยครึ่งหนึ่ง")
+    shot("46-setup-card")
+    press("ใส่รูปเมนูอย่างน้อยครึ่งหนึ่ง")
+    see("เพิ่มเมนู")
+    open_page("orders")
+    press("ซ่อน", exact=True)
+    see("ตั้งร้านให้ครบ", there=False, why="กดซ่อนแล้วการ์ดยังอยู่")
+    open_page("orders")
+    see("สถานะร้าน")
+    see("ตั้งร้านให้ครบ", there=False, why="ซ่อนแล้วเปิดแอปใหม่ต้องไม่กลับมา")
+    open_page("settings")
+    press("ข้อมูลร้าน", scroll=True)
+    see("หมวดในหน้าแรกของลูกค้า")
+    press("อีสาน", exact=True)
+    see("ร้านเลือกเอง ไม่เกิน 3 หมวด")
+    shot("47-food-groups")
+    press("ให้ระบบจัดให้", exact=True)
+    see("ร้านเลือกเอง", there=False, why="กดให้ระบบจัดให้แล้วยังเป็นร้านเลือกเอง")
+
+
 def entry():
     """บัญชีที่ยังไม่มีร้าน: กดเลือกในหน้าเข้าสู่ระบบ แล้วเข้าไปเจอหน้านั้นเลย ไม่ต้องเลือกซ้ำ"""
     sql("UPDATE shop_staff SET removed_at = unixepoch() WHERE id = 'ci-st2'")
@@ -351,6 +376,6 @@ def entry():
     sql("UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'")
 
 
-for part in (orders, owner, staff, many, entry):
+for part in (orders, owner, staff, many, setup, entry):
     part()
 sys.exit(0 if ok else 1)
