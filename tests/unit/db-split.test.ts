@@ -252,6 +252,7 @@ test("สำรองข้อมูลทุกคืนได้ครบท�
   const files = new Map<string, string>();
   env.BACKUPS = {
     put: async (k: string, v: string) => void files.set(k, v),
+    head: async () => null,
     list: async () => ({ delimitedPrefixes: [], objects: [], truncated: false }),
     delete: async () => {},
   };
@@ -261,6 +262,8 @@ test("สำรองข้อมูลทุกคืนได้ครบท�
   assert.equal(r.done, true, JSON.stringify(r));
   const { tables } = JSON.parse(files.get("2027-01-05/manifest.json")!);
   const rows = Object.fromEntries(tables.map((t: any) => [t.name, t.rows]));
+  // ทุกตารางของทุกฐานเสริมอยู่ในชุด (รวมฐานแชท)
+  for (const t of Object.values(SIDE_TABLES).flat()) assert.ok(t in rows, t);
   assert.deepEqual([rows.notifications, rows.chat_notes, rows.order_archive, rows.users], [1, 1, 1, 3]);
 });
 
