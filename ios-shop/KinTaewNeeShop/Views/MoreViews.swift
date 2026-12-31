@@ -515,7 +515,7 @@ struct DeliveriesView: View {
     private func step(_ j: DeliveryJob, _ s: String) {
         busy = j.id
         Task {
-            if await list.run({ try await APIClient.shared.run("POST", "/shop/deliveries/\(j.id)/\(s)") }) {
+            if await list.run({ if s == "out" { try await j.goOut() } else { try await APIClient.shared.run("POST", "/shop/deliveries/\(j.id)/\(s)") } }) {
                 Haptic.success()
                 Chime.shared.play(.done)
             }

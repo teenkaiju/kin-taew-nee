@@ -3833,55 +3833,6 @@ table.adm-tbl.fit {
 .adm-noteline svg {
   flex: none;
 }
-/* ยกเลิกข้อความ: จอสัมผัสเห็นตลอด · เมาส์ชี้หรือโฟกัสที่ข้อความ */
-@media (hover: none) {
-  .bubble:has(> .bubble-undo) {
-    display: flex;
-    flex-direction: column;
-  }
-  .bubble-undo {
-    order: 9;
-  }
-}
-.bubble-undo {
-  display: block;
-  margin-left: auto;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .bubble-undo {
-    position: absolute;
-    right: calc(100% + 8px);
-    top: 50%;
-    transform: translateY(-50%);
-    min-height: 44px;
-    white-space: nowrap;
-    color: var(--muted);
-    opacity: 0;
-    transition: opacity 150ms;
-  }
-  .bubble:has(> .bubble-undo) {
-    position: relative;
-  }
-  .bubble:hover > .bubble-undo,
-  .bubble-undo:focus-visible {
-    opacity: 1;
-  }
-}
-.adm-thread .bubble.unsent {
-  background: none;
-  border: 1px dashed #c9c9cf;
-  color: var(--muted);
-}
 /* เลือกร้าน: เลื่อนดูได้ทุกร้าน */
 .adm-options.all {
   max-height: 380px;

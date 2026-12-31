@@ -61,7 +61,7 @@ struct DeliverSheet: View {
             do {
                 if let photo {
                     let file = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(photo) }.value
-                    try await APIClient.shared.upload(path, file: file, as: EmptyResponse.self)
+                    try await APIClient.shared.upload(path, file: file.file, thumb: file.thumb, fields: file.fields, as: EmptyResponse.self)
                 } else {
                     try await APIClient.shared.run("POST", path)
                 }
@@ -91,7 +91,7 @@ struct JobDoneTools: View {
                 }
                 .buttonStyle(RowButtonStyle())
                 .accessibilityLabel("ดูรูปตอนส่งถึง #\(job.code)")
-                .fullScreenCover(isPresented: $viewing) { PhotoViewer(path: path, title: "รูปตอนส่งถึง", at: job.updatedAt ?? 0) }
+                .fullScreenCover(isPresented: $viewing) { PhotoGallery(ChatPic(id: path, path: path, who: "รูปตอนส่งถึง", at: job.updatedAt ?? 0)) }
             }
             PhoneIconButton(icon: "camera", label: job.photo == nil ? "ส่งรูป #\(job.code)" : "ส่งรูปใหม่ #\(job.code)", action: send)
         }

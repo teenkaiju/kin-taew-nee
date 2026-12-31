@@ -1,6 +1,7 @@
 import { baht } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
 import type { OrderData } from "@/features/customer/pages/OrderPage.tsx";
+import { noteText } from "@/lib/order-notes.ts";
 
 /** พิกัดร้านและจุดส่งของออเดอร์ */
 export function pointsOf({ order: o, shop }: OrderData) {
@@ -25,11 +26,18 @@ export function OrderLines({ data, total = true }: { data: OrderData; total?: bo
           <span className="txt">
             <strong>{i.name}</strong>
             {i.options_text && <span>{i.options_text}</span>}
-            {i.note && <span className="note">{i.note}</span>}
+            {noteText(i) && <span className="note">{noteText(i)}</span>}
           </span>
           <span>{baht(i.price * i.qty)}</span>
         </div>
       ))}
+      {!!data.shop_notes?.length && (
+        <div className="w-oline">
+          <span className="txt">
+            <span className="note">{noteText(data)}</span>
+          </span>
+        </div>
+      )}
       {total && (
         <div className="w-kv total">
           <span>{label.join(" ")}</span>
