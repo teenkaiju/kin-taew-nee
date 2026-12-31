@@ -197,24 +197,6 @@
 .spn-pinto:not(:disabled):hover .spn-pinto-art {
   transform: rotate(-3deg) translateY(-3px);
 }
-.spn-art {
-  display: block;
-  width: 132px;
-  height: auto;
-}
-.spn-count {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 2px 12px;
-  border-radius: 14px;
-  background: #fff;
-  border: 1px solid #fed7aa;
-  font-size: 13px;
-  font-weight: 600;
-  color: #9a3412;
-  text-align: center;
-}
 
 /* สั่นปิ่นโต 700ms (ตรงกับ SHAKE_MS ใน SpinPage.tsx) */
 .spn-pinto.shaking .spn-pinto-art {
@@ -314,10 +296,6 @@
   padding: 8px 16px;
   border-radius: 20px;
   background: #fff7ed;
-}
-.spn-banner .spn-art {
-  width: 84px;
-  flex: none;
 }
 .spn-banner-text {
   display: flex;
