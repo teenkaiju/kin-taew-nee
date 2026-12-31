@@ -621,12 +621,13 @@ fun BoxScope.PhoneToast() {
     val message = Toast.message
     LaunchedEffect(message) { if (message != null) last = message to Toast.good }
     AnimatedVisibility(
-        message != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 72.dp),
+        message != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 72.dp + Toast.lift.dp),
         enter = slideInVertically(Motion.toastIn()) { it } + fadeIn(Motion.toastIn()), exit = slideOutVertically(Motion.move()) { it } + fadeOut(Motion.move()),
     ) {
         Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.box(K.colors.heroBg, 24.dp).padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (if (message != null) Toast.good else last.second) Ic(Icons.Filled.Check, 18.dp, Color(0xFF86EFAC))
-            T(message ?: last.first, b(15, W6), Color.White)
+            T(message ?: last.first, b(15, W6), Color.White, Modifier.weight(1f, fill = false))
+            if (Toast.undo != null) UndoButton()
         }
     }
 }

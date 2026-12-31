@@ -489,7 +489,9 @@ data class MenuItem(
     @Serializable data class Group(val title: String, val names: List<Name> = emptyList())
 }
 @Serializable data class ItemCreated(val id: String)
-@Serializable data class MenuResponse(val items: List<MenuItem> = emptyList(), val categories: List<MenuCategory>? = null, val ingredients: List<Ingredient>? = null)
+@Serializable data class MenuResponse(val items: List<MenuItem> = emptyList(), val categories: List<MenuCategory>? = null, val ingredients: List<Ingredient>? = null,
+    /** หมวดสำเร็จรูปที่ร้านยังไม่มี เรียงตามเมนูของร้าน */
+    val categoryIdeas: List<String>? = null)
 
 // ---------- แชท ----------
 

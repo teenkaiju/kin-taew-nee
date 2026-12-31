@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,9 +49,11 @@ import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.Motion
+import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.medium
+import com.kintaewnee.shop.ui.theme.semibold
 import kotlinx.coroutines.launch
 
 /** ข้อความสั้นด้านบนจอ */
@@ -60,14 +64,20 @@ fun ToastOverlay() {
     LaunchedEffect(message) { if (message != null) last = message }
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp), Alignment.Center) {
         AnimatedVisibility(message != null, enter = slideInVertically(Motion.toastIn()) { -it } + fadeIn(Motion.toastIn()), exit = slideOutVertically(Motion.move()) { -it } + fadeOut(Motion.move())) {
-            T(
-                message ?: last, KType.subheadline.medium(), Color.White,
+            Row(
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }.clip(RoundedCornerShape(24.dp)).background(Color(0xFF1C1917)).padding(horizontal = 18.dp, vertical = 12.dp),
-                TextAlign.Center,
-            )
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                T(message ?: last, KType.subheadline.medium(), Color.White, Modifier.weight(1f, fill = false), TextAlign.Center)
+                if (Toast.undo != null) UndoButton()
+            }
         }
     }
 }
+
+/** เลิกทำสิ่งที่เพิ่งกด */
+@Composable
+fun UndoButton() = Box(Modifier.heightIn(min = 32.dp).widthIn(min = 52.dp).tap { Toast.runUndo() }, Alignment.Center) { T("เลิกทำ", KType.subheadline.semibold(), Color(0xFFFDBA74), maxLines = 1) }
 
 private class SheetGate {
     var locked = false

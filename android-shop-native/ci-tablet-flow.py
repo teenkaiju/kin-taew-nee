@@ -87,4 +87,12 @@ time.sleep(1)
 ok &= tap("บันทึก", scroll=False, wait=4)
 expect("407฿", "ราคาใหม่ต้องขึ้นในรายการเมนู")
 shot("31-menu-saved")
+
+# แก้หลายเมนู: ฟอร์มแก้หุบ แถบล่างขึ้น เลือกทั้งหมดได้ แล้วกลับเหมือนเดิม
+ok &= tap("แก้หลายเมนู", scroll=False, exact=True)
+ok &= tap("เลือกทั้งหมด", scroll=False, exact=True)
+expect("เลือกแล้ว ", "เลือกทั้งหมดแล้วต้องบอกจำนวน")
+shot("32-menu-bulk")
+ok &= tap("เสร็จ", scroll=False, exact=True)
+expect("แก้หลายเมนู", "กดเสร็จแล้วต้องกลับหน้าเมนูปกติ")
 sys.exit(0 if ok else 1)
