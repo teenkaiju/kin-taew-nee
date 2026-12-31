@@ -7,7 +7,8 @@ import { initialOf } from "@/lib/initial.ts";
 import { t } from "@/lib/i18n.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { LastLine } from "@/components/ChatBits.tsx";
-import { ChatPanel, statusTone } from "@/components/ChatPanel.tsx";
+import { ChatPanel } from "@/components/ChatPanel.tsx";
+import { statusTone } from "@/components/chat/status.ts";
 import { BackIcon, Glyph } from "@/features/shop/icons.tsx";
 import { JOBS_PATH, type Job, type Jobs } from "@/features/shop/jobs.ts";
 
