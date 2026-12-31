@@ -6,7 +6,6 @@ import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { SupportThread } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
-import { TeamNotes } from "../components/TeamNotes.tsx";
 import { DeleteChat, unsend } from "../components/RoomActions.tsx";
 import { ChatTools } from "../components/ChatTools.tsx";
 import { CaseBar, type CaseCols } from "../components/CaseBits.tsx";

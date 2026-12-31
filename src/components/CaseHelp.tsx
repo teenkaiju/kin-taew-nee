@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { HelpTopic } from "../../shared/help-topics.ts";
 import { Link } from "@/app/router.tsx";
-import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { api, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 import { CardLines, ChatCard, DoneCard, type Tone } from "@/components/ChatCards.tsx";
