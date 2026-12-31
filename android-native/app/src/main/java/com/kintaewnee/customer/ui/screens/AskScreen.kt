@@ -1,7 +1,5 @@
 package com.kintaewnee.customer.ui.screens
 
-import com.kintaewnee.customer.ui.components.Pinto
-import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -37,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.AskResponse
+import com.kintaewnee.customer.api.ChatQuote
 import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Safety
 import com.kintaewnee.customer.store.Sounds
@@ -69,6 +70,7 @@ import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.LoginRequired
 import com.kintaewnee.customer.ui.components.NoteChip
 import com.kintaewnee.customer.ui.components.PhoneBar
+import com.kintaewnee.customer.ui.components.Pinto
 import com.kintaewnee.customer.ui.components.TopBar
 import com.kintaewnee.customer.ui.components.backAction
 import com.kintaewnee.customer.ui.theme.K
@@ -103,6 +105,8 @@ fun AskScreen(shopId: String) {
     var confirmDelete by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     var reported by remember { mutableStateOf(false) }
+    val actions = remember(shopId) { ChatActions() }
+    val spots = remember { RowSpots() }
 
     suspend fun load() {
         try {
@@ -132,7 +136,7 @@ fun AskScreen(shopId: String) {
     }
     fun send(raw: String) {
         error = null
-        Outbox.send(path, raw)
+        Outbox.send(path, raw, replyTo = actions.take())
         text = ""
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
@@ -146,6 +150,11 @@ fun AskScreen(shopId: String) {
 
     val name = d?.shop?.name ?: "ถามร้าน"
     val sub = "ถามก่อนสั่ง" + (d?.let { if (it.shop.open) " · ร้านเปิดอยู่" else " · ร้านปิดอยู่" } ?: "")
+    fun who(q: ChatQuote) = if (q.mine) "คุณ" else d?.shop?.name ?: "ร้าน"
+    fun quoteFor(id: String) = d?.messages?.firstOrNull { it.id == id }?.quote
+    val focus = rememberReplyFocus(actions)
+    Jumps(actions, listState, follow, spots)
+    Unsending(actions, "ร้านอาจอ่านไปแล้ว", { Api.delete("$path/messages/$it") }, { load() }) { error = it }
     val tools: @Composable RowScope.() -> Unit = {
         if (d != null) Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "ตัวเลือกแชท", tint = c.ink) }
@@ -170,15 +179,18 @@ fun AskScreen(shopId: String) {
             }
             else LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val marks = receiptMarks(d.messages, { it.id }, { it.mine }) { d.peerSeenAt >= it.createdAt }
+                spots.start()
+                d.messages.forEach { spots.add(it.id) }
                 itemsIndexed(d.messages, key = { _, m -> m.id }) { i, m ->
                     val next = d.messages.getOrNull(i + 1)
                     val joined = marks[m.id] == null && next != null && sameGroup(m.mine, m.createdAt, next.mine, next.createdAt)
                     Column(Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
                         if (i == 0 || !sameDay(d.messages[i - 1].createdAt, m.createdAt)) DayDivider(m.createdAt)
-                        SayBubble(m.body, m.mine, if (joined) null else (if (m.auto) "ข้อความอัตโนมัติ · " else "") + timeText(m.createdAt), marks[m.id])
+                        SayBubble(m.body, m.mine, if (joined) null else (if (m.auto) "ข้อความอัตโนมัติ · " else "") + timeText(m.createdAt), marks[m.id], actions, ::who, m.reply,
+                            menu = if (m.kind == "unsent") null else MessageMenu(actions, m.quote, open = !d.blocked, copy = m.body, unsendUntil = m.unsendUntil), unsent = if (m.kind == "unsent") who(m.quote) else null)
                     }
                 }
-                itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1)) { text = it } }
+                itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1), actions, ::who, ::quoteFor) { text = it } }
                 if (typing) item(key = "typing") { TypingBubble(name) }
             }
             JumpButton(follow, Modifier.align(Alignment.BottomEnd))
@@ -193,10 +205,11 @@ fun AskScreen(shopId: String) {
             if (d.messages.isEmpty() && pending.isEmpty() && text.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 askQuick.forEach { q -> NoteChip(q, on = false) { send(q) } }
             }
+            ReplyBar(actions, who = ::who)
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BasicTextField(
                     value = text, onValueChange = { text = it.take(500) }, textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงร้าน" },
+                    modifier = Modifier.weight(1f).focusRequester(focus).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงร้าน" },
                     decorationBox = { inner ->
                         if (text.isEmpty()) Text("พิมพ์ข้อความถึงร้าน", style = KType.body, color = c.muted)
                         inner()

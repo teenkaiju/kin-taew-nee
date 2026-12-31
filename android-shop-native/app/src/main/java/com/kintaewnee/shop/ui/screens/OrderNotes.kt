@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.api.Api
+import com.kintaewnee.shop.api.ChatQuote
 import com.kintaewnee.shop.api.OrderNotes
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.Toast
@@ -41,8 +42,8 @@ import kotlinx.coroutines.launch
 
 // ใส่ข้อความของลูกค้าเป็นหมายเหตุในออเดอร์ (docs/CHAT-UI.md ข้อ 11) · คู่กับ OrderNotes.swift และ OrderNoteSheet.tsx · คนส่งใส่ไม่ได้
 
-/** body = ข้อความของลูกค้าที่จะใส่ · note = รหัสหมายเหตุที่ใส่ไว้แล้ว */
-class NoteStart(val body: String? = null, val note: String? = null)
+/** said = ข้อความของลูกค้าที่จะใส่ · note = รหัสหมายเหตุที่ใส่ไว้แล้ว */
+class NoteStart(val said: ChatQuote? = null, val note: String? = null)
 
 /** บรรทัดในแชท: ใส่อะไรไว้ในออเดอร์แล้ว · แตะเพื่อแก้หรือลบ */
 @Composable
@@ -60,8 +61,9 @@ internal fun NoteEventRow(text: String, at: Long, onEdit: (() -> Unit)?) = Box(M
 private const val NOTE_MAX = 140
 private val SPACES = Regex("\\s+")
 
+/** onReply = อาหารเสร็จแล้วใส่ไม่ได้: ตอบกลับข้อความนั้นแทน */
 @Composable
-fun OrderNoteSheet(orderId: String, start: NoteStart, onSaved: suspend () -> Unit, onDismiss: () -> Unit) {
+fun OrderNoteSheet(orderId: String, start: NoteStart, onSaved: suspend () -> Unit, onReply: (ChatQuote) -> Unit, onDismiss: () -> Unit) {
     val path = "/orders/$orderId/notes"
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<OrderNotes?>(null) }
@@ -75,8 +77,8 @@ fun OrderNoteSheet(orderId: String, start: NoteStart, onSaved: suspend () -> Uni
     suspend fun load(first: Boolean = false) {
         try {
             val d = Api.get<OrderNotes>(path)
-            if (first && start.body != null) {
-                text = start.body.replace(SPACES, " ").trim().take(NOTE_MAX)
+            if (first && start.said != null) {
+                text = start.said.body.replace(SPACES, " ").trim().take(NOTE_MAX)
                 // ลูกค้าพิมพ์ชื่อเมนูมาด้วย: เลือกให้เลย · ไม่มี = รายการแรก
                 item = (d.items.firstOrNull { it.name in text } ?: d.items.firstOrNull())?.id
             }
@@ -85,7 +87,9 @@ fun OrderNoteSheet(orderId: String, start: NoteStart, onSaved: suspend () -> Uni
     }
     LaunchedEffect(Unit) { load(first = true) }
 
-    Sheet(onDismiss, locked = busy) { close ->
+    // ตอบกลับหลังแผ่นนี้ปิดสนิท แป้นพิมพ์จึงขึ้นได้
+    var answer by remember { mutableStateOf<ChatQuote?>(null) }
+    Sheet({ onDismiss(); answer?.let(onReply) }, locked = busy) { close ->
         fun save(method: String, to: String, json: Map<String, Any?>, told: String) {
             busy = true; error = null
             scope.launch {
@@ -115,7 +119,8 @@ fun OrderNoteSheet(orderId: String, start: NoteStart, onSaved: suspend () -> Uni
             !d.open -> {
                 T("ใส่ในออเดอร์ไม่ได้แล้ว", KType.title3)
                 T("ตอบลูกค้าในแชทแทน", KType.body, K.colors.muted)
-                SecondaryButton("ปิด", height = 50.dp, onClick = close)
+                if (start.said == null) SecondaryButton("ปิด", height = 50.dp, onClick = close)
+                else SecondaryButton("ตอบกลับ", height = 50.dp) { answer = start.said; close() }
             }
             note != null && !editing -> {
                 T(note.body, KType.title3)

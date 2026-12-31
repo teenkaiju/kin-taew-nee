@@ -44,6 +44,8 @@ object Outbox {
         val tries: Int = 0,
         /** หัวข้อเคส (ห้องทีมงาน) */
         val topic: String? = null,
+        /** รหัสข้อความที่ตอบ */
+        val replyTo: String? = null,
         /** เซิร์ฟเวอร์ไม่รับ: เหตุผล */
         val error: String? = null,
         /** ส่งถึงแล้ว: รหัสในห้อง (รอให้รายการที่โหลดมีข้อความนี้แล้วค่อยเอาออก ข้อความจึงไม่กระพริบ) */
@@ -108,10 +110,10 @@ object Outbox {
     fun pending(path: String): List<Item> = items.filter { it.path == path }
     fun photo(id: String): Photo? = photos[id]
 
-    fun send(path: String, body: String, topic: String? = null, photo: Photo? = null) {
+    fun send(path: String, body: String, topic: String? = null, photo: Photo? = null, replyTo: String? = null) {
         val text = body.trim()
         if (text.isEmpty()) return
-        val item = Item(UUID.randomUUID().toString(), path, text, now(), if (online) State.Sending else State.Queued, topic = topic)
+        val item = Item(UUID.randomUUID().toString(), path, text, now(), if (online) State.Sending else State.Queued, topic = topic, replyTo = replyTo)
         if (photo != null) photos[item.id] = photo
         items = items + item
         save()
@@ -229,7 +231,7 @@ object Outbox {
     }
 
     private suspend fun post(item: Item, attempt: Int): Api.Said {
-        val photo = photos[item.id] ?: return Api.say(item.path, mapOf("body" to item.body, "topic" to item.topic), item.id, attempt)
+        val photo = photos[item.id] ?: return Api.say(item.path, mapOf("body" to item.body, "topic" to item.topic, "reply_to" to item.replyTo), item.id, attempt)
         val at = if (item.path.startsWith("/orders/")) item.path + "/photo" else item.path.removeSuffix("/messages") + "/photo"
         val image = photo.encode()
         val said = Api.sayPhoto(at + item.topic?.let { "?topic=$it" }.orEmpty(), image, item.id, attempt)

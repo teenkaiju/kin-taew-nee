@@ -55,9 +55,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -84,6 +86,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -216,16 +219,26 @@ private fun rememberCalm(): Boolean {
 
 /** รูปเดียวไม่ตัด · หลายรูปเป็นช่องละ 84 แถวเดียว ไม่เกิน 3 ช่อง ที่เหลือขึ้น "+จำนวน" */
 @Composable
-fun PhotoRow(pics: List<ChatPic>, onLong: (() -> Unit)? = null, onOpen: (ChatPic) -> Unit = {}) {
+fun PhotoRow(pics: List<ChatPic>, menu: ((ChatPic) -> MessageMenu?)? = null, hit: String? = null, onOpen: (ChatPic) -> Unit = {}) {
     fun act(p: ChatPic) { if (p.sending == ChatPic.Sending.Failed) Outbox.retry(p.id) else if (p.local == null) onOpen(p) }
     val one = pics.singleOrNull()
-    if (one != null) return PhotoTile(one, if (one.w != null && one.h != null) fitPhoto(one.w, one.h) else null, 16.dp, onLong = onLong) { act(one) }
+    if (one != null) return HeldPhoto(menu?.invoke(one), hit == one.id) { long -> PhotoTile(one, if (one.w != null && one.h != null) fitPhoto(one.w, one.h) else null, 16.dp, onLong = long) { act(one) } }
     // รูปที่ส่งไม่ไปต้องเห็นเสมอ ไม่ซ่อนใน +จำนวน
     val shown = (pics.filter { it.sending == ChatPic.Sending.Failed } + pics.filter { it.sending != ChatPic.Sending.Failed }).take(3).map { it.id }.toSet()
     Row(Modifier.clip(RoundedCornerShape(16.dp)), Arrangement.spacedBy(3.dp)) {
         pics.filter { it.id in shown }.forEachIndexed { i, p ->
-            PhotoTile(p, DpSize(84.dp, 84.dp), 0.dp, more = if (i == 2 && pics.size > 3) pics.size - 2 else 0, onLong = onLong) { act(p) }
+            HeldPhoto(menu?.invoke(p), hit == p.id) { long -> PhotoTile(p, DpSize(84.dp, 84.dp), 0.dp, more = if (i == 2 && pics.size > 3) pics.size - 2 else 0, onLong = long) { act(p) } }
         }
+    }
+}
+
+/** รูปแต่ละรูปมีเมนูกดค้างของตัวเอง */
+@Composable
+private fun HeldPhoto(menu: MessageMenu?, hit: Boolean, tile: @Composable (onLong: (() -> Unit)?) -> Unit) {
+    var on by remember { mutableStateOf(false) }
+    Box(Modifier.hitGlow(hit)) {
+        tile(if (menu == null || menu.empty) null else ({ on = true }))
+        if (menu != null) MessageItems(menu, on) { on = false }
     }
 }
 
@@ -314,7 +327,7 @@ fun SendingPhoto(item: Outbox.Item) { Outbox.photo(item.id)?.let { PhotoRow(list
 
 /** ดูรูปเต็มจอในหน้าเดิม: ปัดซ้ายขวาดูทุกรูป · กางนิ้วหรือแตะสองครั้งซูม · ปัดลงปิด · บันทึกรูป */
 @Composable
-fun PhotoGallery(start: List<ChatPic>, first: String, onClose: () -> Unit) {
+fun PhotoGallery(start: List<ChatPic>, first: String, menu: ((ChatPic) -> MessageMenu?)? = null, onAct: () -> Unit = {}, onClose: () -> Unit) {
     // จำรายการตอนเปิด: มีรูปใหม่เข้ามาระหว่างดู เลขและตำแหน่งไม่กระโดด
     val pics = remember { start }
     if (pics.isEmpty()) return
@@ -351,9 +364,11 @@ fun PhotoGallery(start: List<ChatPic>, first: String, onClose: () -> Unit) {
             }
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp)) {
                 if (pics.size > 1) PhotoStrip(pics, at) { i -> scope.launch { if (calm || abs(i - at) > 1) pager.scrollToPage(i) else pager.animateScrollToPage(i) } }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.14f)).clickable(enabled = !saving, role = Role.Button) {
-                        if (!ChatPhotoStore.canSave) { note = "เครื่องนี้บันทึกไม่ได้ แคปหน้าจอแทน"; return@clickable }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val m = menu?.invoke(pics[at])
+                    if (m != null && m.open) GalleryButton("ตอบกลับ", Icons.AutoMirrored.Outlined.Reply, Modifier.weight(1f)) { onClose(); onAct(); m.actions.reply = m.quote }
+                    GalleryButton(note ?: if (saving) "กำลังบันทึก…" else "บันทึกรูป", Icons.Outlined.FileDownload, Modifier.weight(1f), enabled = !saving) {
+                        if (!ChatPhotoStore.canSave) { note = "เครื่องนี้บันทึกไม่ได้ แคปหน้าจอแทน"; return@GalleryButton }
                         val pic = pics[at]
                         saving = true
                         scope.launch {
@@ -362,15 +377,22 @@ fun PhotoGallery(start: List<ChatPic>, first: String, onClose: () -> Unit) {
                             if (pics[pager.currentPage].id == pic.id) note = said
                             saving = false
                         }
-                    },
-                    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.FileDownload, null, Modifier.size(20.dp), Color.White)
-                    Text(note ?: if (saving) "กำลังบันทึก…" else "บันทึกรูป", style = KType.subheadline.semibold(), color = Color.White)
+                    }
+                    if (m != null && m.canUnsend) GalleryButton(null, Icons.Outlined.Delete, Modifier.size(48.dp), label = "ยกเลิกข้อความ") { onClose(); onAct(); m.actions.asking = m.quote }
                 }
             }
         }
     }
+}
+
+/** ปุ่มใต้รูปเต็ม · title = null คือมีแต่ไอคอน (label ให้โปรแกรมอ่านจอ) */
+@Composable
+private fun GalleryButton(title: String?, icon: ImageVector, modifier: Modifier, enabled: Boolean = true, label: String? = null, onClick: () -> Unit) = Row(
+    modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.14f)).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = if (title == null) 0.dp else 8.dp),
+    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+) {
+    Icon(icon, label, Modifier.size(20.dp), Color.White)
+    if (title != null) Text(title, style = KType.subheadline.semibold(), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** แถบรูปเล็กใต้รูปเต็ม */
@@ -468,7 +490,7 @@ private fun ZoomPhoto(image: Bitmap, label: String, shown: Boolean, onZoom: (Boo
 // ---------- รูปทั้งหมดในห้อง ----------
 
 @Composable
-private fun ChatPhotosPage(pics: List<ChatPic>, onClose: () -> Unit) {
+private fun ChatPhotosPage(pics: List<ChatPic>, menu: ((ChatPic) -> MessageMenu?)?, onClose: () -> Unit) {
     val c = K.colors
     var viewing by remember { mutableStateOf<String?>(null) }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -482,7 +504,7 @@ private fun ChatPhotosPage(pics: List<ChatPic>, onClose: () -> Unit) {
                 }
             }
         }
-        viewing?.let { id -> PhotoGallery(pics, id) { viewing = null } }
+        viewing?.let { id -> PhotoGallery(pics, id, menu, onAct = onClose) { viewing = null } }
     }
 }
 
@@ -589,7 +611,7 @@ class ChatPhotoLayer {
 
 /** onSend = null คือห้องที่ส่งรูปไม่ได้ */
 @Composable
-fun rememberChatPhotos(pics: List<ChatPic>, onSend: ((List<Uri>, String) -> Unit)? = null): ChatPhotoLayer {
+fun rememberChatPhotos(pics: List<ChatPic>, menu: ((ChatPic) -> MessageMenu?)? = null, onSend: ((List<Uri>, String) -> Unit)? = null): ChatPhotoLayer {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val layer = remember { ChatPhotoLayer() }
@@ -602,8 +624,8 @@ fun rememberChatPhotos(pics: List<ChatPic>, onSend: ((List<Uri>, String) -> Unit
         }
     }
     layer.launch = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-    layer.viewing?.let { id -> PhotoGallery(pics, id) { layer.viewing = null } }
-    if (layer.all) ChatPhotosPage(pics) { layer.all = false }
+    layer.viewing?.let { id -> PhotoGallery(pics, id, menu) { layer.viewing = null } }
+    if (layer.all) ChatPhotosPage(pics, menu) { layer.all = false }
     picked?.let { p -> PickedSheet(p, { picked = null }) { shots, text -> onSend?.invoke(shots, text) } }
     if (broken) AlertDialog(
         onDismissRequest = { broken = false }, containerColor = K.colors.surface,

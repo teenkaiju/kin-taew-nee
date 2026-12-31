@@ -57,6 +57,8 @@ import xml.etree.ElementTree as ET
 print(" | ".join(t for n in ET.parse("ui.xml").iter("node") if (t := (n.get("text") or n.get("content-desc") or "").replace("\n", " ")))[:700])
 PY
 }
+# กดค้าง
+hold() { local p; dump; p=$(at "$1" "${2:-first}"); [ -n "$p" ] || { bad "ไม่เจอ \"$1\" ให้กดค้าง · บนจอ: $(texts)"; return; }; adb shell input swipe $p $p 900; sleep 1; }
 up() { adb shell input swipe 443 1500 443 "${1:-600}" 250; sleep 1; }
 back() { adb shell input keyevent BACK; sleep 2; }
 TABS=(หน้าแรก จับฉลาก ออเดอร์ แชท บัญชี)
@@ -84,7 +86,7 @@ part1() {
   # ถามร้านก่อนสั่ง: อยู่ในรายการเดียวกัน ป้าย "ยังไม่สั่ง" · ลบฝั่งเราได้
   sees "ยังไม่สั่ง" "แถวถามก่อนสั่ง"; tap "ยังไม่สั่ง"; sees "ได้เลย เลือกความหวานตอนสั่งได้" "ห้องถามก่อนสั่ง"; shot 17d-ask; tap "ตัวเลือกแชท"; tap "ลบแชท"; sees "ร้านยังเห็นข้อความเดิม" "ถามก่อนลบแชท"; shot 17e-delete; tap "ยกเลิก" last; back
   tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end; adb shell input swipe 443 600 443 1500 200; sleep 1; tap "การแจ้งเตือน"; sees "แจ้งเรื่องอะไรบ้าง" "หน้าการแจ้งเตือน"; shot 21-notify; back
-  part_cards
+  part_cards; part_reply
 }
 part2() {
   login --ei ktn.tab 2; tap "รอจ่ายเงิน"; sees "QR ใช้ได้อีก" "หน้าจ่ายเงิน"; sleep 2; shot 30-pay; back
@@ -173,6 +175,13 @@ part_cards() {
   login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees "ขอเพิ่มเมนู" "การ์ดขอเพิ่มเมนู"; for _ in 1 2 3 4; do adb shell input swipe 443 600 443 1500 200; done; sleep 1; sees "ออเดอร์ #A102" "การ์ดออเดอร์ที่ขึ้นเอง"; shot 22-card-order; sees "น้ำจิ้มแยกถุง" "หมายเหตุของร้านในการ์ดออเดอร์"; sees "ขอช้อนส้อม 2 ชุด" "หมายเหตุทั้งออเดอร์ในการ์ด"
   CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "UPDATE order_extras SET status = 'accepted' WHERE id = 'ci-x1'; UPDATE orders SET status = 'completed', updated_at = unixepoch() WHERE id = 'ci-o2'" > cards.log 2>&1 || { tail -20 cards.log; bad "เตรียมคำขอเพิ่มเมนูไม่ได้"; }
   login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees "โอนไปแล้ว แนบสลิป" "การ์ดแนบสลิปหลังออเดอร์จบ"; shot 22a-card-late; tap "โอนไปแล้ว แนบสลิป"; sees "แนบสลิปเฉพาะที่โอนไปแล้ว" "แผ่นแนบสลิปส่วนเพิ่ม"; shot 22b-late-sheet
+}
+# กดค้างที่ข้อความ: ตอบกลับมีข้อความเดิมในกรอบ และยกเลิกข้อความของเรา
+part_reply() {
+  login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; tap "พิมพ์ข้อความถึงร้าน"; adb shell input text hello; sleep 1; tap "ส่ง" last 4
+  hold "hello" last; sees "คัดลอก" "เมนูของข้อความ"; shot 22e-menu; tap "ตอบกลับ"; sees "ตอบกลับข้อความของคุณ" "แถบกำลังตอบกลับ"; shot 22f-reply
+  adb shell input text again; sleep 1; tap "ส่ง" last 4; sees "ตอบกลับ คุณ: hello" "ข้อความเดิมในกรอบ"; shot 22g-replied
+  hold "again" last; tap "ยกเลิกข้อความ"; sees "ร้านอาจอ่านไปแล้ว" "ถามก่อนยกเลิกข้อความ"; shot 22h-unsend-ask; tap "ยกเลิกข้อความ" last 4; sees "คุณยกเลิกข้อความแล้ว" "ข้อความที่ยกเลิก"; shot 22i-unsent
 }
 # "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
 places_ready() {

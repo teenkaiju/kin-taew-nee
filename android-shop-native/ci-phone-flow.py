@@ -583,6 +583,38 @@ def notes():
     see("ใส่ในออเดอร์แล้ว: ขอช้อนส้อม 2 ชุด", there=False, why="ลบแล้วบรรทัดในแชทต้องหาย")
 
 
+def replies():
+    """กดค้างที่ข้อความ: ใส่ในออเดอร์ ตอบกลับ และยกเลิกข้อความของเรา"""
+    sql("INSERT OR REPLACE INTO order_messages (id, order_id, sender, body, created_at, kind) VALUES ('ci-rm1', 'ci-o2', 'customer', 'ขอข้าวน้อยหน่อยนะ', unixepoch() - 5, 'text')")
+    open_page("?chat=ci-o2")
+    press("ขอข้าวน้อยหน่อยนะ", exact=True, last=True, hold=True)
+    see("คัดลอก")
+    see("ยกเลิกข้อความ", there=False, why="ข้อความของลูกค้าร้านยกเลิกไม่ได้")
+    shot("37m-menu")
+    press("ใส่ในออเดอร์", exact=True)
+    see("หมายเหตุไม่เปลี่ยนราคา")
+    shot("37n-note-new")
+    press("ใส่ในออเดอร์", exact=True, last=True, wait=4)
+    see("ใส่ในออเดอร์แล้ว: ขอข้าวน้อยหน่อยนะ")
+    press("ขอข้าวน้อยหน่อยนะ", exact=True, last=True, hold=True)
+    press("ตอบกลับ", exact=True)
+    see("เลิกตอบกลับ")
+    shot("37o-reply")
+    adb("shell", "input", "text", "sure")
+    time.sleep(1)
+    press("ส่งข้อความ", exact=True, last=True, wait=4)
+    see(": ขอข้าวน้อยหน่อยนะ", why="ข้อความที่ส่งต้องมีข้อความเดิมอยู่ในกรอบ")
+    see("เลิกตอบกลับ", there=False, why="ส่งแล้วแถบตอบกลับต้องปิด")
+    shot("37p-replied")
+    press("sure", exact=True, last=True, hold=True)
+    press("ยกเลิกข้อความ", exact=True)
+    see("ลูกค้าอาจอ่านไปแล้ว")
+    shot("37q-unsend-ask")
+    press("ยกเลิกข้อความ", exact=True, last=True, wait=4)
+    see("คุณยกเลิกข้อความแล้ว")
+    shot("37r-unsent")
+
+
 def photos():
     """รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง"""
     subprocess.run(["node", "scripts/ci-chat-photos.mjs", "shop1", "ci-o4", "5"], check=True)
@@ -604,6 +636,6 @@ def photos():
     shot("37j-photos-all")
 
 
-for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, notes, photos, setup, pending, entry):
+for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, notes, replies, photos, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)

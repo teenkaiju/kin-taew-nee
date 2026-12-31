@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.AskRow
+import com.kintaewnee.customer.api.ChatQuote
 import com.kintaewnee.customer.api.ChatRow
 import com.kintaewnee.customer.api.ChatSocket
 import com.kintaewnee.customer.api.ChatsResponse
@@ -118,19 +119,30 @@ fun TypingBubble(name: String) {
     }
 }
 
-/** ข้อความในห้องทีมงานและห้องถามร้าน · กรอบกว้างตามข้อความ · meta = เวลา (null = มีข้อความต่อในกลุ่มเดียวกัน) · มือถือข้อความเราสีส้ม จอกว้างสีเข้ม */
+/** ข้อความในห้องทีมงานและห้องถามร้าน · กรอบกว้างตามข้อความ · meta = เวลา (null = มีข้อความต่อในกลุ่มเดียวกัน)
+ *  quote = ข้อความเดิมที่ตอบ · unsent = ยกเลิกแล้ว (ชื่อคนที่ยกเลิก) · pending = ยังส่งไม่ถึง */
 @Composable
-fun SayBubble(text: String, mine: Boolean, meta: String?, read: Boolean?, faint: Boolean = false) {
+fun SayBubble(
+    text: String, mine: Boolean, meta: String?, read: Boolean?, actions: ChatActions, who: (ChatQuote) -> String,
+    quote: ChatQuote? = null, menu: MessageMenu? = null, unsent: String? = null, pending: Outbox.Item? = null,
+) {
     val c = K.colors
     val phone = !LocalScreen.current.wide
     val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp)
+    val ink = if (!mine) c.ink else if (phone) Color.White else c.onInk
+    val bubble: @Composable () -> Unit = {
+        if (unsent != null) UnsentBubble(if (mine) null else unsent)
+        else Column(
+            Modifier.clip(shape).background(if (!mine) c.surface else if (phone) c.brand else c.ink).then(if (mine || phone) Modifier else Modifier.border(1.dp, c.line, shape)).padding(horizontal = 14.dp, vertical = 10.dp),
+            Arrangement.spacedBy(6.dp),
+        ) {
+            if (quote != null) QuoteBox(quote, who(quote), if (mine) ink else null, actions)
+            Text(richText(text), style = KType.body, color = ink)
+        }
+    }
     Row(Modifier.fillMaxWidth(), if (mine) Arrangement.End else Arrangement.Start) {
         Column(Modifier.widthIn(max = 300.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            Text(
-                richText(text), style = KType.body, color = if (faint) c.muted else if (!mine) c.ink else if (phone) Color.White else c.onInk,
-                modifier = Modifier.clip(shape).background(if (!mine || faint) c.surface else if (phone) c.brand else c.ink).then(if (mine || phone) Modifier else Modifier.border(1.dp, c.line, shape))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+            if (pending != null) HeldPending(pending, bubble) else Held(menu, menu != null && actions.hit == menu.quote.id, bubble)
             if (meta != null) Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Text(meta, style = KType.caption, color = c.muted)
                 if (read != null) Receipt(read)
@@ -139,13 +151,13 @@ fun SayBubble(text: String, mine: Boolean, meta: String?, read: Boolean?, faint:
     }
 }
 
-/** ข้อความรอส่งต่อท้ายห้อง (ทุกห้องของลูกค้า) */
+/** ข้อความรอส่งต่อท้ายห้อง (ทุกห้องของลูกค้า) · quote = หาข้อความเดิมที่ตอบ */
 @Composable
-fun PendingSay(p: Outbox.Item, next: Outbox.Item?, onEdit: (String) -> Unit) {
+fun PendingSay(p: Outbox.Item, next: Outbox.Item?, actions: ChatActions, who: (ChatQuote) -> String, quote: (String) -> ChatQuote?, onEdit: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
         if (Outbox.photo(p.id) != null) SendingPhoto(p)
-        else Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) { SayBubble(p.body, true, null, null) }
-        PendingNote(p, next, onEdit)
+        else Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) { SayBubble(p.body, true, null, null, actions, who, p.replyTo?.let(quote), pending = p) }
+        PendingNote(p, next) { onEdit(it.body); actions.reply = it.replyTo?.let(quote) }
     }
 }
 

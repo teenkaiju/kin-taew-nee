@@ -49,6 +49,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kintaewnee.shop.App
+import com.kintaewnee.shop.api.ChatQuote
 import com.kintaewnee.shop.api.ChatSocket
 import com.kintaewnee.shop.api.ShopAsk
 import com.kintaewnee.shop.api.ShopOrder
@@ -239,24 +240,30 @@ internal fun Side(mine: Boolean, modifier: Modifier = Modifier, content: @Compos
     )
 }
 
+/** เรื่องตอบกลับของห้องที่เปิดอยู่ · who = ชื่อคนพิมพ์ข้อความเดิม · find = หาข้อความเดิมจากรหัส */
+internal class Talk(val actions: ChatActions, val who: (ChatQuote) -> String, val find: (String) -> ChatQuote?)
+
+/** quote = ข้อความเดิมที่ตอบ */
 @Composable
-internal fun TextBubble(body: String, mine: Boolean, onLong: (() -> Unit)? = null) {
+internal fun TextBubble(body: String, mine: Boolean, talk: Talk, quote: ChatQuote? = null) {
     val phone = !LocalScreen.current.wide
     // มือถือ: หางบอลลูน = มุมล่างฝั่งคนพูด
     val shape = if (phone) RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp) else RoundedCornerShape(18.dp)
-    val base = if (onLong != null) Modifier.tap(scale = 0.99f, role = null, onLongClick = onLong) {} else Modifier
-    Text(
-        richText(body), style = KType.body, color = if (mine) Color.White else K.colors.ink,
-        modifier = base.clip(shape).background(if (!mine) K.colors.surface else if (phone) K.colors.brand else K.colors.shop).border(1.dp, if (mine || phone) Color.Transparent else K.colors.line, shape).padding(horizontal = 14.dp, vertical = 10.dp),
-    )
+    Column(
+        Modifier.clip(shape).background(if (!mine) K.colors.surface else if (phone) K.colors.brand else K.colors.shop).border(1.dp, if (mine || phone) Color.Transparent else K.colors.line, shape).padding(horizontal = 14.dp, vertical = 10.dp),
+        Arrangement.spacedBy(6.dp),
+    ) {
+        if (quote != null) QuoteBox(quote, talk.who(quote), if (mine) Color.White else null, talk.actions)
+        Text(richText(body), style = KType.body, color = if (mine) Color.White else K.colors.ink)
+    }
 }
 
 /** ข้อความรอส่งของห้อง (ออเดอร์ ถามก่อนสั่ง แอดมิน) */
 @Composable
-internal fun PendingRow(p: Outbox.Item, next: Outbox.Item?, onEdit: (String) -> Unit) = Side(mine = true) {
+internal fun PendingRow(p: Outbox.Item, next: Outbox.Item?, talk: Talk, onEdit: (String) -> Unit) = Side(mine = true) {
     if (Outbox.photo(p.id) != null) SendingPhoto(p)
-    else Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) { TextBubble(p.body, true) }
-    PendingNote(p, next, onEdit)
+    else Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) { HeldPending(p) { TextBubble(p.body, true, talk, p.replyTo?.let(talk.find)) } }
+    PendingNote(p, next) { onEdit(it.body); talk.actions.reply = it.replyTo?.let(talk.find) }
 }
 
 /** ช่องพิมพ์ข้อความในห้องแชท */

@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.ChatQuote
 import com.kintaewnee.customer.api.HelpTopic
 import com.kintaewnee.customer.api.TeamCase
 import com.kintaewnee.customer.api.TeamChatResponse
@@ -102,7 +104,14 @@ fun TeamChatScreen(about: String? = null) {
     var heard by remember { mutableStateOf<String?>(null) }
     var peerSeen by remember { mutableStateOf(0L) }
     val pics = remember(messages) { messages.orEmpty().filter { it.kind == "image" }.map { ChatPic(it.id, "/team-chat/photos/${it.id}", if (it.mine) "คุณ" else "ทีมงาน", it.createdAt) } }
-    val photos = rememberChatPhotos(pics)
+    val actions = remember { ChatActions() }
+    val spots = remember { RowSpots() }
+    fun who(q: ChatQuote) = if (q.mine) "คุณ" else q.authorName ?: "ทีมงาน"
+    fun quoteFor(id: String) = messages?.firstOrNull { it.id == id }?.quote
+    // ห้องทีมงานตอบกลับและคัดลอกได้ แต่ยกเลิกข้อความไม่ได้
+    fun menu(m: TeamMessage) = if (m.kind == "system" || m.kind == "unsent") null else MessageMenu(actions, m.quote, open = !asking, copy = m.body.takeIf { (m.kind ?: "text") == "text" })
+    fun photoMenu(p: ChatPic) = messages?.firstOrNull { it.id == p.id }?.let(::menu)
+    val photos = rememberChatPhotos(pics, ::photoMenu)
 
     suspend fun load() {
         try {
@@ -123,7 +132,7 @@ fun TeamChatScreen(about: String? = null) {
 
     fun send() {
         error = null
-        Outbox.send(path, text, topic)
+        Outbox.send(path, text, topic, replyTo = actions.take())
         text = ""
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
@@ -152,6 +161,8 @@ fun TeamChatScreen(about: String? = null) {
     OnSent(path) { load() }
     // มีเมนูช่วยเหลือหรือช่องให้ดาวต่อท้าย: ท้ายห้องคืออันนั้น จึงเห็นก่อน
     val follow = rememberFollowChat(listState, messages?.let { it.lastOrNull { m -> !m.mine && m.kind != "system" }?.id.orEmpty() }, pending.size)
+    val focus = rememberReplyFocus(actions)
+    Jumps(actions, listState, follow, spots)
     // ออกจากห้องแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
@@ -169,6 +180,9 @@ fun TeamChatScreen(about: String? = null) {
             else LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val marks = receiptMarks(list.filter { it.kind != "system" }, { it.id }, { it.mine }) { peerSeen >= it.createdAt }
                 val runs = PhotoRuns(list) { m -> if (m.kind == "image") (if (m.mine) "me" else m.authorName.orEmpty()) to m.createdAt else null }
+                spots.start()
+                list.forEach { spots.add(it.id) }
+                runs.starts.forEach { (at, n) -> for (k in at + 1 until at + n) spots.same(list[k].id, list[at].id) }
                 itemsIndexed(list, key = { _, m -> m.id }) { i, m ->
                     if (i in runs.inside) return@itemsIndexed
                     val next = list.getOrNull(i + 1)?.takeIf { it.kind != "system" }
@@ -178,13 +192,13 @@ fun TeamChatScreen(about: String? = null) {
                         if (m.kind == "system") Text("${m.body} · ${timeText(m.createdAt)}", style = KType.caption, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         else if (i in runs.starts) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val run = list.subList(i, i + runs.starts.getValue(i))
-                            PhotoRow(pics.filter { p -> run.any { it.id == p.id } }, onOpen = photos::open)
+                            PhotoRow(pics.filter { p -> run.any { it.id == p.id } }, ::photoMenu, actions.hit, photos::open)
                             Text(timeText(run.last().createdAt), style = KType.caption, color = c.muted)
                         }
-                        else SayBubble(if (m.kind == "unsent") "ยกเลิกข้อความแล้ว" else m.body, m.mine, if (joined) null else (if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), marks[m.id], faint = m.kind == "unsent")
+                        else SayBubble(m.body, m.mine, if (joined) null else (if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), marks[m.id], actions, ::who, m.reply, menu(m), unsent = if (m.kind == "unsent") who(m.quote) else null)
                     }
                 }
-                itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1)) { text = it } }
+                itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1), actions, ::who, ::quoteFor) { text = it } }
                 if (typing && !asking) item(key = "typing") { TypingBubble(TEAM_NAME) }
                 val k = kase
                 val gone = k?.takeIf { !it.open && list.isNotEmpty() }?.deletesAt
@@ -198,10 +212,11 @@ fun TeamChatScreen(about: String? = null) {
         if (list == null || asking) { Box(Modifier.navigationBarsPadding()) { ErrorBanner(error) }; return@Column }
         Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             ErrorBanner(error)
+            ReplyBar(actions, who = ::who)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BasicTextField(
                     value = text, onValueChange = { text = it.take(1000) }, textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงทีมงาน" },
+                    modifier = Modifier.weight(1f).focusRequester(focus).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงทีมงาน" },
                     decorationBox = { inner ->
                         if (text.isEmpty()) Text("พิมพ์ข้อความถึงทีมงาน", style = KType.body, color = c.muted)
                         inner()

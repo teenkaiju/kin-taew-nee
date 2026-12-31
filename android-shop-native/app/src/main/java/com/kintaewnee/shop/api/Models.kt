@@ -490,7 +490,9 @@ data class Walkin(val id: String, val queueNo: Int, val dineIn: Flag = false, va
     val awaiting: Long? get() = last?.takeIf { !it.mine }?.at
     val at: Long get() = last?.at ?: createdAt
 }
-@Serializable data class AskMessage(val id: String, val body: String = "", val mine: Flag = false, val auto: Flag = false, val createdAt: Long)
+@Serializable data class AskMessage(val id: String, val body: String = "", val mine: Flag = false, val auto: Flag = false, val createdAt: Long, val kind: String? = null, val reply: ChatQuote? = null, val unsendUntil: Long? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine)
+}
 /** ห้องถามก่อนสั่ง (GET /shop/asks/:id) */
 @Serializable data class AskResponse(val customerName: String = "ลูกค้า", val blocked: Flag = false, val messages: List<AskMessage> = emptyList(), val peerSeenAt: Long = 0)
 /** ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done) */
@@ -572,9 +574,26 @@ data class MenuItem(
 
 // ---------- แชท ----------
 
+/** ข้อความเดิมแบบย่อที่ถูกตอบ · gone = ลบ (deleted) หรือยกเลิก (unsent) ไปแล้ว */
+@Serializable
+data class ChatQuote(
+    val id: String, val body: String = "", val kind: String = "text", val mine: Flag = false, val gone: String? = null,
+    val by: ChatMessage.By? = null, val authorName: String? = null,
+) {
+    val text: String
+        get() = when {
+            gone == "deleted" -> "ข้อความเดิมถูกลบแล้ว"
+            gone != null || kind == "unsent" -> "ข้อความเดิมถูกยกเลิก"
+            kind == "image" -> "รูปภาพ"
+            else -> body
+        }
+}
+
 /** kind: text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update · swap (เสนอเมนูแทน) · problem (แจ้งปัญหา) */
 @Serializable
-data class ChatMessage(val id: String, val body: String = "", val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null, val by: By? = null) {
+data class ChatMessage(val id: String, val body: String = "", val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null, val by: By? = null, val reply: ChatQuote? = null, /** เรายกเลิกข้อความนี้ได้ถึงเวลานี้ · null = ไม่ได้ */ val unsendUntil: Long? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, by = by)
+
     /** ใครในร้านเป็นคนส่ง · role = owner front courier */
     @Serializable data class By(val role: String = "", val name: String? = null, val me: Flag = false)
 
@@ -641,7 +660,9 @@ data class ChatResponse(
 
 @Serializable data class ChatSettings(val quick: List<String> = emptyList(), val autoReply: String? = null, val defaults: List<String>? = null, val max: Int? = null)
 
-@Serializable data class SupportMessage(val id: String, val sender: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null) {
+@Serializable data class SupportMessage(val id: String, val sender: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null, val reply: ChatQuote? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, authorName = authorName)
+
     /** รายละเอียดในการ์ด (order | problem | setup | callback | grant) */
     @Serializable
     data class Meta(

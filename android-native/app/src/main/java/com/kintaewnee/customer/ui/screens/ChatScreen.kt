@@ -1,8 +1,5 @@
 package com.kintaewnee.customer.ui.screens
 
-import androidx.compose.foundation.lazy.LazyListScope
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -13,12 +10,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +34,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +52,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Phone
@@ -84,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -98,6 +96,7 @@ import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.ChatEvent
 import com.kintaewnee.customer.api.ChatMessage
+import com.kintaewnee.customer.api.ChatQuote
 import com.kintaewnee.customer.api.ChatResponse
 import com.kintaewnee.customer.api.ChatSocket
 import com.kintaewnee.customer.api.MenuItem
@@ -220,6 +219,16 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
     // สายเรียลไทม์ (docs/CHAT-REALTIME.md) · ต่อไม่ได้ = ดึงแบบเดิม
     val live = remember { ChatSocket(scope) }
     val gate = remember { LoadGate() }
+    val actions = remember(id) { ChatActions() }
+    val spots = remember { RowSpots() }
+    fun who(q: ChatQuote) = if (q.mine) "คุณ" else if (q.by?.role == "courier") "คนส่ง" else shopName.ifEmpty { "ร้าน" }
+    fun quoteFor(mid: String) = messages.firstOrNull { it.id == mid }?.quote
+    fun menu(m: ChatMessage): MessageMenu? {
+        if (m.kind == "unsent" || m.kind == "extra_update") return null
+        val report = MessageMenu.Extra("แจ้งข้อความนี้", Icons.Outlined.Flag) { reporting = m }
+        return MessageMenu(actions, m.quote, open && !blocked, if (m.mine) emptyList() else listOf(report), m.body.takeIf { (m.kind ?: "text") == "text" }, m.unsendUntil)
+    }
+    fun photoMenu(p: ChatPic) = messages.firstOrNull { it.id == p.id }?.let(::menu)
 
     fun show(r: ChatResponse) {
         if (r.messages != messages) messages = r.messages
@@ -277,7 +286,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
     /** ส่งข้อความพิมพ์/ข้อความด่วน: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (store/Outbox.kt) */
     fun sendText(raw: String) {
         error = null; showAttach = false
-        Outbox.send(path, raw)
+        Outbox.send(path, raw, replyTo = actions.take())
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
@@ -298,12 +307,12 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
     fun sendPhotos(photos: List<Outbox.Photo>, body: String = "") {
         error = null; showAttach = false
         photos.forEach { Outbox.send(path, "รูปภาพ", photo = it) }
-        Outbox.send(path, body)
+        if (body.isNotBlank()) Outbox.send(path, body, replyTo = actions.take())
     }
 
     fun pic(m: ChatMessage) = ChatPic(m.id, "$path/${m.id}/photo", if (m.mine) "คุณ" else if (m.by?.role == "courier") "คนส่ง" else shopName.ifEmpty { "ร้าน" }, m.createdAt, m.meta?.w, m.meta?.h)
     // ทุกรูปในห้อง: ปัดดูต่อกันได้
-    val photos = rememberChatPhotos(remember(messages, shopName) { messages.filter { it.kind == "image" }.map(::pic) }) { uris, body -> sendPhotos(uris.map { u -> Outbox.Photo(u) { ImageEncoder.chatPhoto(ctx, u) } }, body) }
+    val photos = rememberChatPhotos(remember(messages, shopName) { messages.filter { it.kind == "image" }.map(::pic) }, ::photoMenu) { uris, body -> sendPhotos(uris.map { u -> Outbox.Photo(u) { ImageEncoder.chatPhoto(ctx, u) } }, body) }
 
     fun setBlocked(on: Boolean) {
         scope.launch {
@@ -364,11 +373,20 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
         }
     }
     val follow = rememberFollowChat(listState, if (info == null) null else messages.lastOrNull { !it.mine }?.id.orEmpty(), pending.size)
+    val focus = rememberReplyFocus(actions)
+    Jumps(actions, listState, follow, spots)
     // ออกจากแชทแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
     // ไปหน้าออเดอร์: มาจากหน้านั้นอยู่แล้วก็ย้อนกลับ
     val openOrder: () -> Unit = { if (nav.previousBackStackEntry?.destination?.route == "order/{id}") nav.popBackStack() else nav.navigate(Routes.order(id)) }
+
+    /** แถวในห้องแชท · joined = ข้อความถัดไปเป็นของคนเดียวกันในนาทีเดียวกัน (ชิดกัน) · ids = รูปที่อยู่ในแถวนี้ */
+    fun LazyListScope.gap(key: Any, joined: Boolean = false, ids: List<String> = emptyList(), content: @Composable () -> Unit) {
+        spots.add(key)
+        ids.forEach { spots.same(it, key) }
+        item(key = key) { Box(Modifier.fillMaxWidth().padding(bottom = if (joined) 0.dp else 8.dp)) { content() } }
+    }
 
     Column(Modifier.fillMaxSize().background(if (order == null) c.bgSoft else c.surface).imePadding()) {
         // หัว: ปุ่มกลับ ชื่อร้าน ออเดอร์ และเมนู ⋯
@@ -403,6 +421,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            spots.start()
             info?.takeIf { order == null && it.placedAt == null }?.let { o ->
                 if (phone) gap("header") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -462,12 +481,11 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                         val end = i + runs.starts.getValue(i)
                         val run = list.subList(i, end).map { x -> (x as ChatItem.Msg).m }
                         val joined = isJoined(list, end - 1, marks)
-                        gap(it.key, joined) { PhotoLine(run.map(::pic), run.last(), marks[run.last().id], joined, queue.takeIf { join && end == list.size }, { reporting = run.last() }, photos::open) }
+                        gap(it.key, joined, run.map { m -> m.id }) { PhotoLine(run.map(::pic), run.last(), marks[run.last().id], joined, queue.takeIf { join && end == list.size }, ::photoMenu, actions.hit, photos::open) }
                     } else gap(it.key, isJoined(list, i, marks)) {
                         val m = it.m
                         MessageRow(
-                            m, extras, info, marks[m.id], isJoined(list, i, marks),
-                    onReport = { reporting = m },
+                            m, extras, info, marks[m.id], isJoined(list, i, marks), actions, ::who, menu(m),
                     onPayExtra = { sheet = ChatSheet.PayExtra(it) },
                     onCancelExtra = { ex -> scope.launch { try { Api.postUnit("/orders/$id/extras/${ex.id}/cancel"); load() } catch (e: Exception) { error = e.message } } },
                             onOpenOrder = { oid -> nav.navigate(Routes.order(oid)) },
@@ -481,7 +499,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                 }
             }
             if (!join && queue.photos.isNotEmpty()) gap("sending") { SendingPhotos(queue) }
-            queue.rest.forEachIndexed { i, p -> gap(p.id) { PendingSay(p, queue.rest.getOrNull(i + 1)) { text = it } } }
+            queue.rest.forEachIndexed { i, p -> gap(p.id) { PendingSay(p, queue.rest.getOrNull(i + 1), actions, ::who, ::quoteFor) { text = it } } }
             if (open && peerTyping) gap("typing") {
                 TypingBubble(shopName.ifEmpty { "ร้าน" })
             }
@@ -531,6 +549,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                     }
                 }
             }
+            ReplyBar(actions, who = ::who)
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val rot by androidx.compose.animation.core.animateFloatAsState(if (showAttach) 45f else 0f, label = "plus")
                 Box(
@@ -540,7 +559,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                 BasicTextField(
                     value = text, onValueChange = { text = it; if (showAttach) showAttach = false; pingTyping(it) }, enabled = open,
                     textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1f).focusRequester(focus).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp),
                     decorationBox = { inner ->
                         if (text.isEmpty()) Text(if (open) "พิมพ์ข้อความถึงร้าน" else "แชทปิดแล้ว", style = KType.body, color = c.muted)
                         inner()
@@ -598,12 +617,10 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
             onConfirm = { confirmBlock = false; setBlocked(true) }, onDismiss = { confirmBlock = false },
         )
     }
+    Unsending(actions, "ร้านอาจอ่านไปแล้ว", { Api.delete("$path/$it") }, { loadSoon() }) { error = it }
     reporting?.let { m -> ReportChatDialog(id, m.id, m.body, if (blocked) null else ({ setBlocked(true) })) { reporting = null } }
     if (reportAll) ReportChatDialog(id, null, null, if (blocked) null else ({ setBlocked(true) })) { reportAll = false }
 }
-
-/** แถวในห้องแชท · joined = ข้อความถัดไปเป็นของคนเดียวกันในนาทีเดียวกัน (ชิดกัน) */
-private fun LazyListScope.gap(key: Any, joined: Boolean = false, content: @Composable () -> Unit) = item(key = key) { Box(Modifier.fillMaxWidth().padding(bottom = if (joined) 0.dp else 8.dp)) { content() } }
 
 private fun isJoined(list: List<ChatItem>, i: Int, marks: Map<String, Boolean>): Boolean {
     val a = (list[i] as? ChatItem.Msg)?.m ?: return false
@@ -613,14 +630,10 @@ private fun isJoined(list: List<ChatItem>, i: Int, marks: Map<String, Boolean>):
 
 /** รูปติดกันของคนเดียวกันอยู่แถวเดียว · last = รูปสุดท้ายของแถว · queue = รูปที่กำลังส่งต่อท้ายแถวนี้ */
 @Composable
-private fun PhotoLine(pics: List<ChatPic>, last: ChatMessage, read: Boolean?, joined: Boolean, queue: WaitingPhotos?, onReport: () -> Unit, onOpen: (ChatPic) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+private fun PhotoLine(pics: List<ChatPic>, last: ChatMessage, read: Boolean?, joined: Boolean, queue: WaitingPhotos?, menu: (ChatPic) -> MessageMenu?, hit: String?, onOpen: (ChatPic) -> Unit) {
     Row(Modifier.fillMaxWidth(), if (last.mine) Arrangement.End else Arrangement.Start) {
         Column(horizontalAlignment = if (last.mine) Alignment.End else Alignment.Start) {
-            Box {
-                PhotoRow(pics + queue?.pics.orEmpty(), onLong = if (last.mine) null else ({ menu = true }), onOpen = onOpen)
-                DropdownMenu(menu, { menu = false }) { DropdownMenuItem(text = { Text("แจ้งข้อความนี้") }, onClick = { menu = false; onReport() }) }
-            }
+            PhotoRow(pics + queue?.pics.orEmpty(), menu, hit, onOpen)
             if (queue != null) Box(Modifier.padding(top = 4.dp)) { PhotoSendNote(queue.photos) } else if (!joined) Caption(last, read)
         }
     }
@@ -633,25 +646,22 @@ private fun Caption(m: ChatMessage, read: Boolean?) = Row(Modifier.padding(top =
     if (read != null) Receipt(read)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageRow(
-    m: ChatMessage, extras: List<OrderExtra>, info: ChatResponse.OrderInfo?, read: Boolean?, joined: Boolean,
-    onReport: () -> Unit, onPayExtra: (OrderExtra) -> Unit, onCancelExtra: (OrderExtra) -> Unit, onOpenOrder: (String) -> Unit,
+    m: ChatMessage, extras: List<OrderExtra>, info: ChatResponse.OrderInfo?, read: Boolean?, joined: Boolean, actions: ChatActions, who: (ChatQuote) -> String, menu: MessageMenu?,
+    onPayExtra: (OrderExtra) -> Unit, onCancelExtra: (OrderExtra) -> Unit, onOpenOrder: (String) -> Unit,
     onSwap: (Boolean) -> Unit,
 ) {
     val c = K.colors
-    val ctx = LocalContext.current
     if (m.kind == "extra_update") {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(m.body, style = KType.caption, color = c.muted, modifier = Modifier.clip(CircleShape).background(c.fill).padding(horizontal = 12.dp, vertical = 6.dp))
         }
         return
     }
-    var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.mine) Arrangement.End else Arrangement.Start) {
         Column(horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 300.dp)) {
-            Box(Modifier.combinedClickable(onClick = {}, onLongClick = { menu = true })) {
+            Held(menu, actions.hit == m.id) {
                 when (m.kind ?: "text") {
                     "order" -> OrderCard(m.meta, onOpenOrder)
                     "arrived" -> DoneCard("บอกร้านแล้วว่าคุณมาถึง")
@@ -660,16 +670,10 @@ private fun MessageRow(
                     "swap" -> SwapCard(m.meta, info?.status.orEmpty(), onSwap)
                     "extra" -> {
                         val ex = extras.firstOrNull { it.id == m.meta?.extraId }
-                        if (ex != null) ExtraCard(ex, m.mine, { onPayExtra(ex) }) { onCancelExtra(ex) } else TextBubble(m)
+                        if (ex != null) ExtraCard(ex, m.mine, { onPayExtra(ex) }) { onCancelExtra(ex) } else TextBubble(m, actions, who)
                     }
-                    else -> TextBubble(m)
-                }
-                DropdownMenu(menu, { menu = false }) {
-                    if (!m.mine) DropdownMenuItem(text = { Text("แจ้งข้อความนี้") }, onClick = { menu = false; onReport() })
-                    DropdownMenuItem(text = { Text("คัดลอก") }, onClick = {
-                        menu = false
-                        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("ข้อความ", m.body))
-                    })
+                    "unsent" -> UnsentBubble(if (m.mine) null else who(m.quote))
+                    else -> TextBubble(m, actions, who)
                 }
             }
             if (!joined) Caption(m, read)
@@ -678,17 +682,21 @@ private fun MessageRow(
 }
 
 @Composable
-private fun TextBubble(m: ChatMessage) {
+private fun TextBubble(m: ChatMessage, actions: ChatActions, who: (ChatQuote) -> String) {
     val c = K.colors
     // ข้อความเราสีเข้ม มุมล่างขวาแหลม · ของร้านพื้นขาวมีเส้นขอบ มุมล่างซ้ายแหลม
     // มือถือ: ข้อความเราสีส้ม
     val phone = !LocalScreen.current.wide
     val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (m.mine) 18.dp else 4.dp, bottomEnd = if (m.mine) 4.dp else 18.dp)
-    Text(
-        richText(m.body), style = KType.body, color = if (!m.mine) c.ink else if (phone) Color.White else c.onInk,
-        modifier = Modifier.clip(shape).background(if (!m.mine) c.surface else if (phone) c.brand else c.ink).then(if (m.mine || phone) Modifier else Modifier.border(1.dp, c.line, shape))
+    val ink = if (!m.mine) c.ink else if (phone) Color.White else c.onInk
+    Column(
+        Modifier.clip(shape).background(if (!m.mine) c.surface else if (phone) c.brand else c.ink).then(if (m.mine || phone) Modifier else Modifier.border(1.dp, c.line, shape))
             .padding(horizontal = 14.dp, vertical = 10.dp),
-    )
+        Arrangement.spacedBy(6.dp),
+    ) {
+        m.reply?.let { QuoteBox(it, who(it), if (m.mine) ink else null, actions) }
+        Text(richText(m.body), style = KType.body, color = ink)
+    }
 }
 
 @Composable

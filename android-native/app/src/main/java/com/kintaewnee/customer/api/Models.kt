@@ -374,6 +374,21 @@ data class OrderRow(
 )
 @Serializable data class OrdersResponse(val orders: List<OrderRow> = emptyList())
 
+/** ข้อความเดิมแบบย่อที่ถูกตอบ · gone = ลบ (deleted) หรือยกเลิก (unsent) ไปแล้ว */
+@Serializable
+data class ChatQuote(
+    val id: String, val body: String = "", val kind: String = "text", val mine: Boolean = false, val gone: String? = null,
+    val by: ChatMessage.By? = null, val authorName: String? = null,
+) {
+    val text: String
+        get() = when {
+            gone == "deleted" -> "ข้อความเดิมถูกลบแล้ว"
+            gone != null || kind == "unsent" -> "ข้อความเดิมถูกยกเลิก"
+            kind == "image" -> "รูปภาพ"
+            else -> body
+        }
+}
+
 @Serializable
 data class ChatMessage(
     val id: String,
@@ -384,7 +399,13 @@ data class ChatMessage(
     val kind: String? = null,
     val meta: Meta? = null,
     val by: By? = null,
+    /** ข้อความเดิมที่ตอบ */
+    val reply: ChatQuote? = null,
+    /** เรายกเลิกข้อความนี้ได้ถึงเวลานี้ · null = ไม่ได้ */
+    val unsendUntil: Long? = null,
 ) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, by = by)
+
     /** ใครในร้านเป็นคนส่ง (ไม่บอกชื่อ) · role = owner front courier */
     @Serializable data class By(val role: String = "")
 
@@ -534,14 +555,18 @@ data class ChatRow(
 @Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList(), val team: TeamChatRow? = null, val asks: List<AskRow> = emptyList())
 /** ถามร้านก่อนสั่ง (ไม่มีออเดอร์) · เงียบ 3 วันลบเอง */
 @Serializable data class AskRow(val shopId: String, val shopName: String, val lastAt: Long, val last: TeamChatRow.Last? = null, val unread: Int = 0, val deletesAt: Long = 0)
-@Serializable data class AskMessage(val id: String, val body: String = "", val mine: Boolean = false, val auto: Boolean = false, val createdAt: Long)
+@Serializable data class AskMessage(val id: String, val body: String = "", val mine: Boolean = false, val auto: Boolean = false, val createdAt: Long, val kind: String? = null, val reply: ChatQuote? = null, val unsendUntil: Long? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine)
+}
 /** ห้องถามก่อนสั่ง (GET /shops/:id/ask) */
 @Serializable data class AskResponse(val shop: Shop, val blocked: Boolean = false, val messages: List<AskMessage> = emptyList(), val peerSeenAt: Long = 0) {
     @Serializable data class Shop(val id: String, val name: String, val open: Boolean = false)
 }
 
 /** แชทกับทีมงาน (GET /team-chat) */
-@Serializable data class TeamMessage(val id: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Boolean = false, val kind: String? = null)
+@Serializable data class TeamMessage(val id: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Boolean = false, val kind: String? = null, val reply: ChatQuote? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, authorName = authorName)
+}
 @Serializable data class TeamChatResponse(val messages: List<TeamMessage> = emptyList(), @SerialName("case") val kase: TeamCase? = null, val help: List<HelpTopic>? = null, val peerSeenAt: Long? = null)
 /** เคสล่าสุดกับทีมงาน · ให้ดาวได้ภายใน 7 วันหลังปิด */
 @Serializable data class TeamCase(val no: Int, val title: String = "", val open: Boolean = false, val canRate: Boolean = false, val stars: Int? = null, val deletesAt: Long? = null)
