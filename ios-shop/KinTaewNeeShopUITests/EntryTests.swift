@@ -38,17 +38,12 @@ final class EntryTests: XCTestCase {
         tap(app.buttons["เข้าแบบทดลอง"], "เข้าแบบทดลอง")
 
         XCTAssertTrue(text(title).waitForExistence(timeout: 40), "เข้าแล้วไม่ไปหน้า \(title) · บนจอ: " + screen())
-        // iOS ชวนบันทึกรหัสผ่านเมื่อแอปถูกเซ็น บังหน้าจออยู่จนกว่าจะปิด
-        let hosts = [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")]
         let back = app.buttons["กลับ"].firstMatch
-        var clear = 0
-        for _ in 0 ..< 20 where clear < 3 {
-            if let no = hosts.map({ $0.buttons["Not Now"].firstMatch }).first(where: \.exists) { no.tap(); clear = 0 } else { clear = back.exists && back.isHittable ? clear + 1 : 0 }
-            sleep(1)
-        }
+        reveal(back)
         shot("51-entry-\(name)-done")
         // กดกลับได้ และไม่เด้งเข้าไปซ้ำ
-        tap(app.buttons["กลับ"].firstMatch, "ปุ่มกลับ")
+        reveal(back)
+        tap(back, "ปุ่มกลับ")
         XCTAssertTrue(text("เริ่มแบบไหนดี").waitForExistence(timeout: 10), "กดกลับแล้วไม่เจอหน้าเลือก · บนจอ: " + screen())
         sleep(1)
         XCTAssertFalse(text(title).exists, "กดกลับแล้วเด้งเข้าไปหน้าเดิม")
@@ -102,6 +97,18 @@ final class EntryTests: XCTestCase {
         for _ in 0 ..< 6 where !e.isHittable || underKeyboard(e) { app.swipeUp(velocity: .slow); usleep(500_000) }
         e.tap()
         usleep(700_000)
+    }
+
+    /// iOS ชวนบันทึกรหัสผ่านเมื่อแอปถูกเซ็น กล่องมาช้าเร็วไม่แน่นอนและบังทั้งจอ: ปิดกล่องจนกว่าปุ่มจะแตะได้จริง
+    private func reveal(_ e: XCUIElement) {
+        let hosts = [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")]
+        let end = Date().addingTimeInterval(40)
+        var clear = 0
+        while clear < 3, Date() < end {
+            if let no = hosts.map({ $0.buttons["Not Now"].firstMatch }).first(where: { $0.exists && $0.isHittable }) { no.tap(); clear = 0 } else { clear = e.exists && e.isHittable ? clear + 1 : 0 }
+            sleep(1)
+        }
+        if clear < 3 { XCTFail("มีอะไรบังปุ่มอยู่ · บนจอ: " + screen() + " · ระบบ: " + hosts[1].buttons.allElementsBoundByIndex.prefix(20).map(\.label).joined(separator: " | ")) }
     }
 
     /// isHittable ไม่รู้จักแป้นพิมพ์: ปุ่มที่ถูกบังอยู่แตะแล้วโดนแป้นแทน
