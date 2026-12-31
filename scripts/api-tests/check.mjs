@@ -3,15 +3,17 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { listCommands, TRACE_DIR } from "./routes.ts";
 
+/** คำสั่งที่ตั้งใจให้ไม่มีวันถูกปฏิเสธ ต้องมีเทสต์ที่สำเร็จอย่างเดียว */
+const NEVER_REFUSED = ["POST /auth/app/logout"]; // ไม่มีกุญแจก็ตอบสำเร็จ แอปจะได้ออกจากระบบได้เสมอ
 /** คำสั่งที่ยังขาดเทสต์ตอนนี้ · ลดได้อย่างเดียว ห้ามเพิ่ม */
-const MISSING_NOW = 68;
+const MISSING_NOW = 0;
 
 if (!existsSync(TRACE_DIR)) {
   console.error("ยังไม่มีผลของเทสต์: รัน npm test ก่อน");
   process.exit(1);
 }
 const commands = listCommands();
-const seen = new Map(commands.map((c) => [c.key, { ok: false, no: false }]));
+const seen = new Map(commands.map((c) => [c.key, { ok: false, no: NEVER_REFUSED.includes(c.key) }]));
 for (const f of readdirSync(TRACE_DIR))
   for (const line of readFileSync(new URL(f, TRACE_DIR), "utf8").split("\n")) {
     const [method, path, status] = line.split(" ");
