@@ -8,7 +8,7 @@ import { mayUnsend, OWN_UNSEND_SEC } from "../services/unsend.ts";
 import { searchFood, suggestFood } from "../../shared/food-search.ts";
 import { foodIndex } from "../services/food-index.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
-import { openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
+import { openChatRows, openMeta } from "../lib/chat-crypt.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
 import { newId, now, requireUser } from "../services/auth.ts";
@@ -27,7 +27,7 @@ import { kindsOf } from "../../shared/shop-notes.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
 import { chatInsert, chatPending, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
 import { PHOTO_EXT, photoFile, putChatPhoto, sendChatPhoto } from "../services/chat-photo.ts";
-import { getSlip, maxSlipBytes, readImageUpload } from "../services/storage.ts";
+import { maxSlipBytes, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
 import { quickReplies } from "../../shared/chat-quick.ts";
 import { readSaid, saidMeta } from "../services/stickers.ts";
@@ -35,8 +35,8 @@ import { ownQuickReplies, placedAt, shopQuickReplies, statusEvents } from "../li
 import { noteEvents, notesOfOrder, shopNotes, withItemNotes } from "../services/order-notes.ts";
 import { orderQueue } from "../services/queue.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
-import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
+import { receiptOf, type ReceiptRefund } from "../services/receipt.ts";
 import { refundChatUntil } from "../services/refunds.ts";
 import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
 import { postSupport } from "./support.ts";
@@ -115,7 +115,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
           .then((r) => withItemNotes(r.results, notes)),
         ["slip_review", "preparing"].includes(order.status) ? orderQueue(c.env, order, shop, now()) : null,
         TERMINAL.includes(order.status)
-          ? c.env.DB.prepare("SELECT amount, status FROM refunds WHERE order_id = ?").bind(order.id).first<{ amount: number; status: string }>()
+          ? c.env.DB.prepare("SELECT amount, status, created_at, updated_at FROM refunds WHERE order_id = ?").bind(order.id).first<ReceiptRefund>()
           : null,
       ])
     : [[], null, null];
@@ -208,7 +208,9 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
       arrived: !!order.arrived_at,
       // เหตุผลที่ร้านหรือลูกค้ายกเลิก
       reason: (order.status === "rejected" ? order.reject_reason : order.status === "cancelled" ? order.cancel_reason : null) ?? null,
-      refund,
+      refund: refund && { amount: refund.amount, status: refund.status },
+      // ลูกค้า: ออเดอร์จบแล้วและมีใบเสร็จ การ์ดมีลิงก์ "ดูใบเสร็จ"
+      receipt: role === "customer" && showCard && TERMINAL.includes(order.status) && !!receiptOf(order, extraRows, refund),
       // คนส่งไม่เห็นเรื่องเงิน
       ...(courier ? { refund: null } : {}),
     },

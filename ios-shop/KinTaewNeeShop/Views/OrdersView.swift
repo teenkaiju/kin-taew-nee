@@ -50,7 +50,9 @@ struct DoneList: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("#\(o.code) · \(o.customer)").font(.kSubheadline.weight(.semibold))
                             Text("\(Labels.method(o.method)) · \(Labels.status(o.status)) \(closedTime(o))").hint()
-                            if store.isOwner, o.paidAt != nil, o.status == "completed" {
+                            if store.isOwner, let note = o.unpaidNote {
+                                Text(note).hint()
+                            } else if store.isOwner, o.canReportUnpaid {
                                 Button("แจ้งว่าไม่ได้รับเงิน") { onSheet(.reportUnpaid(o)) }.font(.kFootnote.weight(.semibold)).foregroundStyle(Theme.bad).frame(minHeight: 32)
                             }
                         }

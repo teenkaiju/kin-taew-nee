@@ -38,6 +38,8 @@ export type OrderInfo = {
   arrived?: boolean;
   reason?: string | null;
   refund?: { amount: number; status: string } | null;
+  /** ลูกค้า: ออเดอร์จบแล้วและมีใบเสร็จให้ดู */
+  receipt?: boolean;
 };
 type Side = "customer" | "shop";
 /** ใครกำลังดูการ์ด และทำอะไรได้ */
@@ -85,6 +87,7 @@ export function PlacedCard({ c }: { c: RoomCtx }) {
         tone={o.status === "completed" ? "ok" : "off"}
         title={`${orderName(o.code)} ${STATUS_TH[o.status]}`}
         sub={o.status === "completed" ? null : o.reason}
+        link={cust && o.receipt && <Link href={`/o/${c.orderId}/receipt`}>{t("ดูใบเสร็จ")}</Link>}
       />
     );
   const steps = STEPS[o.method] ?? STEPS.pickup;

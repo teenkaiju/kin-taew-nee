@@ -278,9 +278,6 @@ struct OrderDetail: Decodable {
 
         /// ยอด 0 บาท: ไม่ต้องจ่าย ไม่มีสลิป ไม่มีเงินให้คืน
         var free: Bool { total == 0 }
-
-        /// ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า)
-        var hasReceipt: Bool { paidAt != nil && !["pending_payment", "awaiting_slip"].contains(status) }
     }
     struct SlipCheck: Decodable {
         let autoPassed: Bool?
@@ -356,10 +353,32 @@ struct OrderDetail: Decodable {
     let rounds: [Round]?
     /// แจ้งเตือนสด (Dynamic Island และหน้าจอล็อก) · nil = ไม่ต้องมี
     var live: OrderLive? = nil
+    /// ใบเสร็จ (หลังบ้านคิดยอดให้ ใช้ชุดเดียวกับเว็บ) · nil = ร้านยังไม่ยืนยันเงิน หรือไม่เคยได้รับเงิน
+    var receipt: OrderReceipt? = nil
+    /// คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว: ยังบอกยอดส่วนเพิ่มไม่ได้
+    var receiptDown: Bool? = nil
 
     var isTerminal: Bool { ["completed", "cancelled", "rejected"].contains(order.status) }
     /// หยุดโหลดใหม่เมื่อจบแล้วและไม่มีเรื่องคืนเงินค้าง
     var isSettled: Bool { isTerminal && (refund == nil || refund?.status == "done") }
+}
+
+/// ใบเสร็จ 1 ใบ (shared/receipt.ts) · ยอดเป็นสตางค์
+struct OrderReceipt: Decodable {
+    struct Line: Decodable { let name: String; let qty: Int; let price: Int }
+    /// paid · free (0 บาท) · refunding · refunded
+    let state: String
+    /// จ่ายจริงทั้งหมด รวมส่วนเพิ่มในแชท
+    let paid: Int
+    /// จ่ายจริงของออเดอร์ (ไม่รวมส่วนเพิ่ม)
+    let orderPaid: Int
+    let extras: [Line]
+    let paidAt: Int
+    let refundAmount: Int?
+    let refundedAt: Int?
+    /// shop · customer · nil = ไม่ได้ยกเลิก
+    let cancelledBy: String?
+    let reason: String?
 }
 
 /// บัญชีรับเงินคืนที่บันทึกไว้ (API ส่งแค่เลขแบบปิดบางส่วน)
@@ -476,6 +495,8 @@ struct ChatResponse: Decodable {
         var refund: Refund? = nil
         /// หมายเหตุทั้งออเดอร์
         var shopNotes: [ShopNote]? = nil
+        /// ออเดอร์จบแล้วและมีใบเสร็จ
+        var receipt: Bool? = nil
         struct Line: Decodable, Hashable, Noted { let name: String; let qty: Int; var note: String? = nil; var shopNotes: [ShopNote]? = nil }
     }
     struct Refund: Decodable, Hashable { let amount: Int; let status: String }
@@ -703,6 +724,8 @@ struct PaymentsHistory: Decodable {
     struct Row: Decodable, Identifiable {
         let id: String; let code: String; let status: String; let total: Int; let createdAt: Int
         let paidAt: Int?; let shopName: String; let refundStatus: String?; let refundAmount: Int?
+        /// เวลาที่จ่าย ยอดที่จ่ายจริง และสถานะใบเสร็จ (nil = ยังไม่มีใบเสร็จ)
+        var payAt: Int? = nil; var paidTotal: Int? = nil; var receiptState: String? = nil
     }
     let month: String
     let months: [String]
@@ -710,6 +733,8 @@ struct PaymentsHistory: Decodable {
     let paid: Int
     let refunded: Int
     let spent: Int
+    /// คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว: ใบเก่าและยอดยังไม่ครบ
+    var partial: Bool? = nil
 }
 
 /// /account/delete-check: ok = ลบได้ · block.error = เหตุผลที่ยังลบไม่ได้

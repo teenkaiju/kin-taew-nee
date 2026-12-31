@@ -8,6 +8,7 @@ import { funnelDays } from "../services/funnel.ts";
 import { FUNNEL_DAYS } from "../../shared/funnel.ts";
 import { quotaUse } from "../services/quota.ts";
 import { backupRuns } from "../services/backup.ts";
+import { askPhotoRestore, photoBackup } from "../services/photo-backup.ts";
 import { MIN_VERSION_APPS, cleanAppVersions, type MinVersionApp } from "../../shared/app-version.ts";
 import { readAppVersions, saveAppVersions } from "../services/app-version.ts";
 
@@ -59,7 +60,21 @@ admin.put("/app-version/:app", async (c) => {
 admin.get("/funnel", async (c) => c.json({ days: await funnelDays(c.env, now(), FUNNEL_DAYS) }));
 
 // สำรองข้อมูลทุกคืน: สถานะแต่ละวัน
-admin.get("/backups", async (c) => c.json({ enabled: !!c.env.BACKUPS, runs: await backupRuns(c.env) }));
+admin.get("/backups", async (c) => {
+  const [runs, photos] = await Promise.all([backupRuns(c.env), photoBackup(c.env)]);
+  return c.json({ enabled: !!c.env.BACKUPS, runs, photos: photos && { ...photos, after: undefined } });
+});
+
+// กู้รูปที่หายจากสำเนา: cron ทยอยทำ ไม่ทับรูปที่มีอยู่
+admin.post("/backups/photos/restore", async (c) => {
+  if (!c.env.BACKUPS || !c.env.SLIPS) return c.json({ error: "ยังไม่ได้ผูกที่เก็บไฟล์สำรอง" }, 503);
+  const s = await photoBackup(c.env);
+  if (s?.restore && !s.done_at) return c.json({ ok: true });
+  if (!s?.missing) return c.json({ error: "ไม่มีรูปที่ต้องกู้" }, 409);
+  await askPhotoRestore(c.env, now());
+  c.set("audit", { kind: "photo_restore", detail: `สั่งกู้รูปที่หาย ${s.missing} รูป` });
+  return c.json({ ok: true });
+});
 
 // พื้นที่และโควตาฟรีของ Cloudflare
 admin.get("/quota", async (c) => c.json(await quotaUse(c.env, now())));

@@ -409,6 +409,57 @@ final class PhoneTests: XCTestCase {
         shot("36-notifications")
     }
 
+    /// ใบเสร็จ (Issue #217): รันหลัง testZOrders ที่กดได้รับอาหาร A111 แล้ว · A111 มีส่วนเพิ่มในแชทที่จ่ายแล้ว 15฿
+    func testZReceipts() {
+        launch()
+        home()
+        tab("บัญชี")
+        button("ใบเสร็จ")
+        sees("จ่ายเดือนนี้", "รายการใบเสร็จ")
+        sees("115฿", "ยอดในรายการต้องรวมส่วนเพิ่มในแชท")
+        shot("90-receipts")
+        tapFirst("115฿")
+        sees("เพิ่มในแชท", "ใบเสร็จ")
+        sees("ส่วนลดโปรโมชัน", "ใบเสร็จ")
+        shot("91-receipt")
+        button("บันทึกรูป")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Allow")).firstMatch
+        if allow.waitForExistence(timeout: 8) { allow.tap() }
+        XCTAssertTrue(app.staticTexts["บันทึกรูปแล้ว"].waitForExistence(timeout: 8), "บันทึกรูปแล้วไม่ขึ้นข้อความ")
+        shot("92-receipt-saved")
+        back()
+        if any("คืนเงินแล้ว") != nil {
+            tapFirst("คืนเงินแล้ว")
+            sees("ร้านยกเลิก", "ใบเสร็จที่คืนเงินแล้ว")
+            shot("93-receipt-refunded")
+            back()
+        }
+        back()
+        tab("แชท")
+        tapFirst("ก๋วยเตี๋ยวเรือลุงชัย")
+        sees("ดูใบเสร็จ", "การ์ดออเดอร์ที่จบแล้วในแชท")
+        shot("94-chat-receipt")
+        button("ดูใบเสร็จ")
+        sees("จ่ายเมื่อ", "ใบเสร็จที่เปิดจากแชท")
+        shot("94a-receipt-from-chat")
+        launch(["-ktn.theme", "dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])
+        home()
+        tab("บัญชี")
+        button("ใบเสร็จ")
+        sees("115฿", "รายการใบเสร็จโหมดมืด")
+        shot("95-receipts-dark")
+        tapFirst("115฿")
+        sees("เพิ่มในแชท", "ใบเสร็จโหมดมืด")
+        shot("96-receipt-dark")
+    }
+
+    private func tapFirst(_ part: String) {
+        let e = wait { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", part)).allElementsBoundByIndex.first { $0.isHittable } }
+        guard let e else { return XCTFail("ไม่เจอปุ่ม \(part)") }
+        e.tap()
+        sleep(2)
+    }
+
     /// ออเดอร์เก่าที่ร้านแจ้งว่าไม่ได้รับเงิน: กล่องข้อพิพาทและปุ่มให้คะแนนต้องขึ้นเอง
     func testHistory() {
         launch()

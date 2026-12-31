@@ -14,7 +14,6 @@ import { StarPicker, Stars } from "@/components/Stars.tsx";
 import { ReviewTagPicker, ReviewTags } from "@/components/ReviewTags.tsx";
 import type { ReviewTag } from "@shared/review-tags.ts";
 import RefundBlock from "@/features/customer/components/RefundBlock.tsx";
-import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
 import { problemLine, reorder, SLIP_SLOW_MIN, TableRounds, type OrderData } from "@/features/customer/pages/OrderPage.tsx";
 import type { Problem } from "@/features/customer/pages/ProblemPage.tsx";
 import { uploadSlip } from "@/lib/image.ts";
@@ -25,7 +24,7 @@ import { customerSound } from "@/lib/sound.ts";
 import { CopyIcon, PressLabel, useCopied, usePress } from "@/lib/transitions.tsx";
 import { t } from "@/lib/i18n.ts";
 import { isToday, orderTitle, PhBar, PhIcon, PhRow, PhSheet, Pinto, pintoTiers, PullPinto, shortDay } from "./kit.tsx";
-import { noteText, type ShopNote } from "@/lib/order-notes.ts";
+import { noteText } from "@/lib/order-notes.ts";
 
 const HERE = ["ready", "delivered", "served"];
 const TERMINAL = ["completed", "cancelled", "rejected"];
@@ -291,7 +290,7 @@ function Track({ data, reload, error, problem, canReport, onChat }: Props) {
       )}
       <div className="ph-group">
         {ended && <PhRow icon="chat" label={t("แชทกับร้าน")} onClick={onChat} />}
-        {hasReceipt(order) && <PhRow icon="receipt" label={t("ดูใบเสร็จ")} href={`/o/${order.id}/receipt`} />}
+        {data.receipt && <PhRow icon="receipt" label={t("ดูใบเสร็จ")} href={`/o/${order.id}/receipt`} />}
         {shop.phone && <PhRow icon="phone" label={t("โทรหาร้าน")} value={shop.phone} href={`tel:${shop.phone}`} />}
         {way && order.status !== "ready" && order.method !== "delivery" && <PhRow icon="way" label={t("นำทางไปร้าน")} href={way} />}
         {problem && problem.status !== "closed" ? (
