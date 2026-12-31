@@ -226,7 +226,7 @@ struct ChatView: View {
     /// ไปหน้าออเดอร์: มาจากหน้านั้นอยู่แล้วก็ย้อนกลับ
     @ViewBuilder private func placedCard(_ o: ChatResponse.OrderInfo) -> some View {
         if o.receipt == true {
-            PlacedCard(o: o, open: { AnyView(openOrder { $0 }.buttonStyle(.plain).accessibilityHint("ดูออเดอร์")) }, link: AnyView(receiptLink))
+            PlacedCard(o: o, open: { head in AnyView(openOrder { head }.buttonStyle(.plain).accessibilityHint("ดูออเดอร์")) }, link: AnyView(receiptLink))
         } else {
             openOrder { PlacedCard(o: o) }.buttonStyle(.plain).accessibilityHint("ดูออเดอร์")
         }
