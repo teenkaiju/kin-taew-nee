@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { FOOD_GROUPS } from "@shared/dishes.ts";
 import { api } from "@/lib/api.ts";
@@ -13,7 +13,8 @@ import { ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { useFavorites } from "@/lib/favorites.ts";
 import { navigate } from "@/app/router.tsx";
-import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
+import { OrderAgain, useAgain } from "@/features/customer/components/OrderAgain.tsx";
+import { readSlots, rememberSlot, useReady, useSlot, useTouched, type Slot } from "@/lib/home-slots.ts";
 import { BellIcon, EmptyState, SkeletonList, replay, usePrevious } from "@/lib/motion.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { Fold, Photo } from "@/lib/transitions.tsx";
@@ -62,6 +63,8 @@ export default function HomePage() {
   const [shops, setShops] = useState<ShopSummary[] | null>(() => (demo ? null : (last<{ shops: ShopSummary[] }>("/shops")?.shops ?? null)));
   const [banners, setBanners] = useState<Banner[]>(() => last<{ banners: Banner[] }>("/banners")?.banners ?? []);
   const [bannersFresh, setBannersFresh] = useState(false);
+  // รู้แล้วว่ามีโฆษณาไหม (โหลดไม่สำเร็จ = ถือว่าไม่มี)
+  const [bannersKnown, setBannersKnown] = useState(false);
   // การ์ดขึ้นทีละใบเฉพาะครั้งที่ต้องรอโหลด
   const [warm] = useState(() => shops !== null);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +97,8 @@ export default function HomePage() {
   const loadBanners = () =>
     fetchRecent<{ banners: Banner[] }>("/banners")
       .then((r) => (setBanners(r.banners), setBannersFresh(true)))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setBannersKnown(true));
   const loadShops = (alive: () => boolean = () => true) =>
     Promise.all([
       fetchRecent<{ shops: ShopSummary[] }>("/shops"),
@@ -139,6 +143,29 @@ export default function HomePage() {
     };
     return orderBanners(eligible, firstSeen.current, Math.floor(Date.now() / 1000), dice);
   }, [banners, shops, loc]);
+
+  // หน้าไม่กระโดด: ส่วนใต้หมวดหมู่ขึ้นพร้อมกันเมื่อข้อมูลมาครบ · โฆษณาและ "สั่งอีกครั้ง" ที่มาช้าใช้ที่ที่จองไว้
+  const again = useAgain(me ? (me.user?.id ?? null) : undefined);
+  const [slots] = useState(readSlots);
+  const touched = useTouched();
+  const ready = useReady(!!shops, !!shops && bannersKnown && !!again, warm);
+  const bannerSlot = useSlot({ present: openBanners.length > 0, pending: !shops || !bannersKnown, remembered: !!slots?.banner, ready: ready || wide }, touched);
+  const againSlot = useSlot({ present: !!again?.length, pending: !again, remembered: !!slots?.again, ready: ready || wide }, touched);
+  useEffect(() => {
+    if (shops && bannersKnown) rememberSlot({ banner: openBanners.length });
+  }, [shops, bannersKnown, openBanners.length]);
+  useEffect(() => {
+    if (again && !again.length) rememberSlot({ again: 0 });
+  }, [again]);
+  const bannerStrip =
+    bannerSlot === "show" ? (
+      <BannerStrip banners={openBanners} fresh={bannersFresh} />
+    ) : (
+      <SlotHold slot={bannerSlot}>
+        <div className="banner-frame skel" />
+        {(slots?.banner ?? 0) > 1 && <div className="banner-dots" style={{ height: 6 }} />}
+      </SlotHold>
+    );
 
   const shown = useMemo(() => {
     const list = (shops ?? [])
@@ -218,7 +245,8 @@ export default function HomePage() {
           note={locError}
           located={!!loc}
           onLocate={() => askLoc().catch((e) => setLocError(e.message))}
-          banner={openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
+          banner={bannerStrip}
+          again={again ?? []}
           hits={found && <SearchNote found={found} count={shown.length} />}
           state={
             error || (q && searchError) ? (
@@ -233,6 +261,66 @@ export default function HomePage() {
         />
       </Suspense>
     );
+  // ส่วนใต้หมวดหมู่
+  const rest = (
+    <>
+      {!cuisine && bannerStrip}
+      {!cuisine &&
+        (againSlot === "show" ? (
+          <OrderAgain list={again ?? []} />
+        ) : (
+          <SlotHold slot={againSlot}>
+            <div className="skel" style={{ height: slots?.again }} />
+          </SlotHold>
+        ))}
+      {!cuisine && <SpinEntry />}
+      {popular.length > 1 && !cuisine && (
+        <section className="stack" style={{ gap: 8 }}>
+          <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
+          <div className="popular-row">
+            {popular.map((s) => (
+              <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
+                <span className="popular-img" aria-hidden="true">
+                  {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : initialOf(s.name)}
+                </span>
+                <strong>{s.name}</strong>
+                <span className="small muted">
+                  {[s.rating != null && `★ ${s.rating.toFixed(1)}`, distanceTo(loc, s)?.text ?? (s.cuisine && t(s.cuisine))].filter(Boolean).join(" · ")}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      <div className="section-head">
+        <h2>{t("ร้านทั้งหมด")}</h2>
+        {loc ? (
+          <span className="small muted">{t("เรียงตามระยะ")}</span>
+        ) : (
+          <button
+            className="btn sm"
+            style={{ border: 0, color: "var(--brand-dark)", padding: 0, height: 32 }}
+            onClick={() => askLoc().catch((e) => setLocError(e.message))}
+          >
+            {t("แสดงระยะทาง")}
+          </button>
+        )}
+      </div>
+      {!shops && error ? <LoadError message={error} onRetry={() => loadShops()} /> : <ErrorBox message={error} />}
+      {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
+      {shops && shown.length === 0 && (
+        <EmptyState
+          icon={STORE_ICON}
+          title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}
+          sub={favOnly && !favs.ids.size ? t("กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : undefined}
+        />
+      )}
+      <div className="stack">
+        {adShops.map((s, i) => card(s, i, true))}
+        {shown.map((s, i) => card(s, i + adShops.length))}
+      </div>
+    </>
+  );
   const body = (
     <div className="phone-body">
       {naming && createPortal(<PlaceSheet loc={loc} spot={spot} askLoc={askLoc} onClose={() => setNaming(false)} />, document.body)}
@@ -278,7 +366,8 @@ export default function HomePage() {
         </div>
         <div className="home-greet">
           <h1>{t("วันนี้กินอะไรดี?")}</h1>
-          {shops && <span className="home-sub">{openCount ? t("เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>}
+          {/* จองบรรทัดไว้ตั้งแต่ยังไม่รู้จำนวนร้าน */}
+          <span className="home-sub">{!shops ? "\u00a0" : openCount ? t("เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>
         </div>
         <div className="home-search-row">
           <Link href="/search" className="search">
@@ -351,54 +440,7 @@ export default function HomePage() {
           </button>
         ))}
       </div>
-      {!cuisine && openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
-      {me?.user && !cuisine && <OrderAgain userId={me.user.id} />}
-      {!cuisine && <SpinEntry />}
-      {popular.length > 1 && !cuisine && (
-        <section className="stack" style={{ gap: 8 }}>
-          <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
-          <div className="popular-row">
-            {popular.map((s) => (
-              <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
-                <span className="popular-img" aria-hidden="true">
-                  {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : initialOf(s.name)}
-                </span>
-                <strong>{s.name}</strong>
-                <span className="small muted">
-                  {[s.rating != null && `★ ${s.rating.toFixed(1)}`, distanceTo(loc, s)?.text ?? (s.cuisine && t(s.cuisine))].filter(Boolean).join(" · ")}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-      <div className="section-head">
-        <h2>{t("ร้านทั้งหมด")}</h2>
-        {loc ? (
-          <span className="small muted">{t("เรียงตามระยะ")}</span>
-        ) : (
-          <button
-            className="btn sm"
-            style={{ border: 0, color: "var(--brand-dark)", padding: 0, height: 32 }}
-            onClick={() => askLoc().catch((e) => setLocError(e.message))}
-          >
-            {t("แสดงระยะทาง")}
-          </button>
-        )}
-      </div>
-      {!shops && error ? <LoadError message={error} onRetry={() => loadShops()} /> : <ErrorBox message={error} />}
-      {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
-      {shops && shown.length === 0 && (
-        <EmptyState
-          icon={STORE_ICON}
-          title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}
-          sub={favOnly && !favs.ids.size ? t("กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : undefined}
-        />
-      )}
-      <div className="stack">
-        {adShops.map((s, i) => card(s, i, true))}
-        {shown.map((s, i) => card(s, i + adShops.length))}
-      </div>
+      {ready ? rest : error ? <LoadError message={error} onRetry={() => loadShops()} /> : <SkeletonList label={t("กำลังโหลดร้าน")} />}
     </div>
   );
   return (
@@ -406,6 +448,16 @@ export default function HomePage() {
       <PullPinto onRefresh={() => Promise.all([loadShops(), loadBanners()])}>{body}</PullPinto>
       <OrderStatusBar />
       <TabBar active="home" />
+    </div>
+  );
+}
+
+/** ที่ว่างที่จองไว้ให้ส่วนที่ยังโหลดไม่เสร็จ */
+function SlotHold({ slot, children }: { slot: Slot; children: ReactNode }) {
+  if (slot === "none" || slot === "show") return null;
+  return (
+    <div className="stack" style={{ gap: 8, visibility: slot === "blank" ? "hidden" : undefined }} aria-hidden="true">
+      {children}
     </div>
   );
 }
