@@ -1676,6 +1676,33 @@ table.adm-tbl {
 table.adm-tbl.fit {
   min-width: 0;
 }
+/* ผู้ใช้และธง: ตารางอยู่ข้างรายละเอียด ต้องพอดีช่อง ไม่ตัดสถานะ */
+.adm-split.people {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+}
+.adm-tbl.users :is(th, td):first-child {
+  width: 99%;
+  overflow-wrap: anywhere;
+}
+.user-card {
+  scroll-margin-block: 16px 96px;
+}
+.user-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 480px) {
+  .adm-tbl.users :is(th, td) {
+    padding-inline: 5px;
+  }
+  .adm-tbl.users td:last-child .adm-tag {
+    white-space: normal;
+    padding-block: 4px;
+    line-height: 1.3;
+  }
+}
 .adm-tbl .plus {
   color: #166534;
 }

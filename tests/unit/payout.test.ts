@@ -45,6 +45,12 @@ test("พร้อมเพย์ร้านเปลี่ยน: เก็บ
   raw.prepare(`UPDATE users SET notify_prefs = '{"shop":{"money":false}}' WHERE id = ?`).run(owner.id);
   const notes = () => raw.prepare("SELECT body FROM notifications WHERE kind = 'payout_changed'").all() as { body: string }[];
 
+  // ปิดครบทุกวิธีรับไม่ได้ ทั้งส่งมาพร้อมกันและปิดทีละแบบ
+  assert.equal((await call("PATCH", "/api/shop", owner.key, { accept_pickup: false, accept_delivery: false, accept_dinein: false })).status, 400);
+  assert.equal((await call("PATCH", "/api/shop", owner.key, { accept_pickup: true, accept_delivery: false, accept_dinein: false })).status, 200);
+  assert.equal((await call("PATCH", "/api/shop", owner.key, { accept_pickup: false })).status, 400);
+  assert.equal((await call("PATCH", "/api/shop", owner.key, { accept_dinein: true, accept_pickup: false })).status, 200);
+
   // บันทึกหน้าตั้งค่าทั้งหน้าโดยไม่ได้แก้เลข
   await call("PATCH", "/api/shop", owner.key, { phone: "02", promptpay_id: "081-111-1111", promptpay_name: "แดง ใจดี" });
   assert.equal(notes().length, 0);

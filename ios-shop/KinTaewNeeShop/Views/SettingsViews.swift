@@ -302,6 +302,7 @@ private struct SettingsForm: View {
     }
 
     private func save() {
+        if !pickup, !delivery, !dinein { error = "ต้องเปิดวิธีรับอย่างน้อย 1 แบบ"; return }
         if delivery, pin == nil { error = "เปิดร้านส่งต้องตั้งตำแหน่งร้านในข้อมูลร้านก่อน"; return }
         if delivery, steps.isEmpty { error = "เปิดร้านส่งต้องมีค่าส่งอย่างน้อย 1 ขั้น"; return }
         busy = true

@@ -301,6 +301,9 @@ shop.patch("/", withShop, async (c) => {
       setLast("closed_until", want === "paused" ? PAUSED_UNTIL : 0);
     }
   }
+  // ปิดครบทุกวิธีรับ = ลูกค้าสั่งไม่ได้เลย (จะหยุดรับออเดอร์ให้ใช้ปุ่มปิดร้าน)
+  const ways = ["accept_pickup", "accept_delivery", "accept_dinein"] as const;
+  if (ways.some((k) => k in b) && !ways.some((k) => (k in b ? b[k] : s[k]))) return c.json({ error: "ต้องเปิดวิธีรับอย่างน้อย 1 แบบ" }, 400);
   for (const k of ["accept_pickup", "accept_delivery", "accept_dinein", "payshop_pickup", "payshop_dinein"]) if (k in b) set(k, b[k] ? 1 : 0);
   if ("payshop_enabled" in b) {
     if (b.payshop_enabled && !s.payshop_qr_key) return c.json({ error: "ใส่รูป QR ถุงเงินของร้านก่อนเปิดจ่ายผ่านเป๋าตัง" }, 400);

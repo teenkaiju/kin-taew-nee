@@ -17,10 +17,13 @@ const COUNTS = `
   (SELECT COUNT(*) FROM disputes d WHERE d.customer_id = u.id AND d.kind = 'payment_not_received' AND d.status = 'open') AS reports_open,
   (SELECT MAX(o.created_at) FROM orders o WHERE o.customer_id = u.id) AS last_order_at`;
 
+/** ลูกค้า และแอดมินที่เคยสั่งอาหาร (เจ้าของสั่ง 28 ธ.ค. 2569) · แอดมินดูได้อย่างเดียว ตั้งธงหรือระงับไม่ได้ */
+const LISTED = "(u.role = 'customer' OR (u.role = 'admin' AND EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = u.id)))";
+
 admin.get("/users", async (c) => {
   const filter = c.req.query("filter") ?? "all";
   const q = (c.req.query("q") ?? "").trim().slice(0, 60);
-  const where = ["u.role = 'customer'"];
+  const where = [LISTED];
   const vals: unknown[] = [];
   if (filter === "flagged") where.push("u.verify_mode = 1 AND u.suspended_at IS NULL");
   else if (filter === "suspended") where.push("u.suspended_at IS NOT NULL");
@@ -33,16 +36,16 @@ admin.get("/users", async (c) => {
     vals.push(find, find, find, JSON.stringify(guess));
   }
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.name, u.email, u.verify_mode, u.clean_orders_since_flag AS clean, u.suspended_at, u.created_at, ${COUNTS}
+    `SELECT u.id, u.name, u.email, u.role, u.is_demo, u.verify_mode, u.clean_orders_since_flag AS clean, u.suspended_at, u.created_at, ${COUNTS}
      FROM users u WHERE ${where.join(" AND ")} ORDER BY u.suspended_at IS NULL, u.verify_mode DESC, u.created_at DESC LIMIT 100`
   )
     .bind(...vals)
     .all();
   const counts = await c.env.DB.prepare(
     `SELECT COUNT(*) AS all_count,
-       SUM(verify_mode = 1 AND suspended_at IS NULL) AS flagged,
-       SUM(suspended_at IS NOT NULL) AS suspended
-     FROM users WHERE role = 'customer'`
+       SUM(u.verify_mode = 1 AND u.suspended_at IS NULL) AS flagged,
+       SUM(u.suspended_at IS NOT NULL) AS suspended
+     FROM users u WHERE ${LISTED}`
   ).first();
   return c.json({ users: results, counts, need: VERIFY_CLEAR });
 });
@@ -50,12 +53,12 @@ admin.get("/users", async (c) => {
 admin.get("/users/:id", async (c) => {
   const id = c.req.param("id");
   const user = await c.env.DB.prepare(
-    `SELECT u.id, u.name, u.email, u.role, u.verify_mode, u.clean_orders_since_flag AS clean, u.suspended_at, u.created_at, ${COUNTS}
-     FROM users u WHERE u.id = ?`
+    `SELECT u.id, u.name, u.email, u.role, u.is_demo, u.verify_mode, u.clean_orders_since_flag AS clean, u.suspended_at, u.created_at, ${COUNTS}
+     FROM users u WHERE u.id = ? AND ${LISTED}`
   )
     .bind(id)
     .first<Record<string, unknown>>();
-  if (!user || user.role !== "customer") return c.json({ error: "ไม่พบผู้ใช้" }, 404);
+  if (!user) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
   const { results: disputes } = await c.env.DB.prepare(
     `SELECT d.id, d.kind, d.status, d.created_at, d.resolved_at, o.id AS order_id, o.code, s.name AS shop_name
      FROM disputes d JOIN orders o ON o.id = d.order_id JOIN shops s ON s.id = d.shop_id
