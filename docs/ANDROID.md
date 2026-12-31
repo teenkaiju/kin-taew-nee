@@ -49,6 +49,7 @@
 
 | งาน | แอป | ต้นแบบ iOS / เว็บ | API และข้อควรรู้ |
 |---|---|---|---|
+| **รูปในแชท: แถวเดียว ดูเต็มจอ ส่งครั้งละ 10** | ลูกค้า + ร้านค้า | `Views/ChatPhotos.swift` (ไฟล์เดียวกันทั้งสองแอป) · ใช้ใน `ChatView.swift` `TeamChatView.swift` (ลูกค้า) `ChatViews.swift` (ร้าน) | กติกาใน CHAT-UI.md ข้อ 7 · โหลดรูปเล็กด้วย `?s=1` · ตอนส่งเพิ่มช่อง `thumb` `w` `h` (ไม่ส่งก็ยังใช้ได้) |
 | **การ์ดในแชทแบบใหม่ และการ์ดออเดอร์อัปเดตเอง** | ลูกค้า + ร้านค้า | `Views/ChatCards.swift` ทั้งสองแอป · ลูกค้า `ChatView.swift` (`auto` `openOrder`) · ร้าน `ChatViews.swift` | หน้าตาและกติกาอยู่ใน CHAT-UI.md ข้อ 6 · ช่องใหม่ `order.placed_at items ahead reason refund` และ `events[].key` (docs/APP-API.md) · `placed_at` เป็น `null` = ใช้หัวห้องแบบเดิม |
 | **แนบสลิปส่วนเพิ่มหลังออเดอร์จบ และยอดคืนรวมส่วนเพิ่ม** | ลูกค้า + ร้านค้า | ลูกค้า `ExtraCardBubble` `PayExtraSheet` ใน `ChatView.swift` · ร้าน `ShopOrder.refundDue` ใน `Models.swift` | `extras[].can_slip` = โชว์ปุ่ม "โอนไปแล้ว แนบสลิป" (ไม่มี QR) · ร้าน `orders[].extras_paid` บวกกับ `total` ตอนบอกยอดที่ต้องคืน |
 | **เติมชื่อสถานที่ในรายละเอียดจุดส่ง** | ลูกค้า | `PinPicker(onName:)` ใน `MapViews.swift` ใช้ที่ `PhoneCart.swift` และ `CheckoutView.swift` | เลือกผลค้นหาแล้วใส่ชื่อในช่องรายละเอียด ถ้าช่องว่างหรือยังเป็นชื่อที่ระบบเติมให้ · ไม่มี API ใหม่ |

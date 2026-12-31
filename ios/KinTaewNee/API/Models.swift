@@ -396,6 +396,9 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         let qty: Int?
         /// รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo
         let photo: String?
+        /// ขนาดรูป (รูปเก่าไม่มี)
+        var w: Int? = nil
+        var h: Int? = nil
         /// แจ้งปัญหา (kind problem): เรื่องอะไร และร้านตอบหรือยัง
         let title: String?
         let replied: Bool?
