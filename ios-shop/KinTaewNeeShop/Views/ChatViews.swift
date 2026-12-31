@@ -347,7 +347,8 @@ struct ChatRoom: View {
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .modifier(FollowChat(
-                proxy: proxy, count: messages.count + pending.count + (peerTyping ? 1 : 0),
+                // นับบรรทัดเหตุการณ์ด้วย: ใส่หมายเหตุแล้วจอเลื่อนลงให้เห็นบรรทัดใหม่
+                proxy: proxy, count: messages.count + (data?.events ?? []).count + pending.count + (peerTyping ? 1 : 0),
                 newest: messages.last { !$0.mine }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
             ))
             .jumps(actions, proxy, row: rowOf)
