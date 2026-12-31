@@ -61,7 +61,6 @@
 | ลง Play Store | ทั้งสอง | ตัวจริงผ่านเกณฑ์ API 36 และ 16 KB แล้ว (#130) · เลขเวอร์ชัน กุญแจเซ็น และส่งสโตร์ใน #80 | เจ้าของต้องมีบัญชี Play Console และสร้างกุญแจอัปโหลดเอง · #74 (กุญแจเซ็น) ซ้ำกับ #80 เลือกอันเดียว |
 | สแกน QR โต๊ะ | ลูกค้า | #72 (ทำแล้วแบบซ่อน รอแอดมินเปิด) | #72 แตะหลังบ้านและ iOS ด้วย และชนกับ `main` แล้ว · รอเจ้าของเลือกว่าจะเปิดใช้ไหม |
 | แจ้งเตือนตอนปิดแอป | ทั้งสอง | แอปลูกค้าต่อสายไว้แล้วแต่ปิดอยู่ (README) · แอปร้านค้ายังไม่มี | เจ้าของต้องสร้างโปรเจกต์ Firebase ก่อน |
-| แจ้งเตือนสดของออเดอร์ (Live Update) | ลูกค้า | [LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md) กติกา คำ และภาพ · `ios/LiveShared/OrderLive.swift` (LiveWords) | `GET /orders/:id` → `live{phase,ahead,pin,left,waited,until}` หรือ null · **ทำขั้นจ่ายเงินก่อนได้เลย ไม่ต้องรอ FCM** · ห้ามโชว์ที่อยู่ เบอร์ ยอดเงิน · ไม่บอกเวลาคาดการณ์ |
 | วิดเจ็ตหน้าจอโฮม (ออเดอร์ตอนนี้ เขย่าปิ่นโต หน้าร้านตอนนี้) | ทั้งสอง | [WIDGETS.md](WIDGETS.md) กติกาและ API · `ios/LiveShared/WidgetViews.swift` `ios-shop/LiveShared/ShopWidget.swift` | `POST /widget/token` `GET /widget` · ทำด้วย Glance รีเฟรชทุก 15 นาทีขึ้นไป |
 | ประวัติการเปลี่ยนบัญชีรับเงิน | ร้านค้า | `SettingsViews.swift` · `PayoutHistoryResponse` ใน `Models.swift` | กล่องยืนยันมีแล้ว เหลือหน้าประวัติจาก `GET /shop/payout-history` |
 | เข้าด้วย Google ในแอปร้านค้า | ร้านค้า | โค้ดมีแล้ว | เจ้าของต้องสร้าง OAuth client ของ `com.kintaewnee.shop` + SHA-1 |
