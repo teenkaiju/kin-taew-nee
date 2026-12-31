@@ -143,9 +143,10 @@ struct ChatView: View {
                 Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
             }
         } label: {
-            Image(systemName: pushed ? "ellipsis" : "ellipsis.circle").foregroundStyle(pushed || order != nil ? Theme.ink : Theme.brand)
+            // Label ไม่ใช่ Image: เมนูในแถบหัวใช้ชื่อจากป้ายนี้ ไม่งั้นโปรแกรมอ่านจอเรียกตามชื่อไอคอน
+            Label("ตัวเลือกแชท", systemImage: pushed ? "ellipsis" : "ellipsis.circle").labelStyle(.iconOnly)
+                .foregroundStyle(pushed || order != nil ? Theme.ink : Theme.brand)
         }
-        .accessibilityLabel("ตัวเลือกแชท")
     }
 
     /// จำนวนแถวในห้อง (ข้อความ + รอส่ง + กำลังพิมพ์)
