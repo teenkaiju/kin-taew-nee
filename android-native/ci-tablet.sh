@@ -9,6 +9,8 @@ mkdir -p "$OUT"
 FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
 adb logcat -c
+# กล่อง "ไม่ตอบสนอง" ของระบบ (เช่น หน้าหลักของเครื่องจำลอง) บังแอปทั้งรอบ · แอปเราค้างเช็กจาก logcat ตอนท้าย
+adb shell settings put global hide_error_dialogs 1
 adb shell cmd uimode night no > /dev/null
 bad() { echo "::error::$1"; FAIL=1; }
 size() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 3; }
@@ -93,5 +95,6 @@ size 1080x1920 420
 login; shot 50-phone-home; login --ei ktn.tab 2; shot 51-phone-orders; login --ei ktn.tab 4; shot 52-phone-account
 login --es url /shops/demo-shop-4; shot 53-phone-shop; adb shell input swipe 540 1500 540 500; sleep 3; tap "เพิ่ม ไข่เจียวหมูสับ"; tap "ดูตะกร้า"; shot 54-phone-checkout
 size reset reset
+if adb logcat -d | grep -E "ANR in com.kintaewnee.customer" -A 12; then echo "::error::แอปค้าง (ANR)"; FAIL=1; fi
 if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi
 exit $FAIL
