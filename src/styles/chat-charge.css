@@ -1,0 +1,211 @@
+/* เก็บเงินเพิ่มด้วย QR (#211 แคนวาส "เก็บเงินเพิ่มด้วย QR") */
+.kc-why {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--kc-soft);
+  overflow-wrap: anywhere;
+}
+.kc-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 12px 14px;
+  border: 1px solid var(--kc-line);
+  border-radius: 14px;
+  background: #fff;
+  color: #1c1917;
+}
+.kc-qr .kc-pay {
+  width: 100%;
+}
+.kc-qr .kc-pay strong {
+  font-size: 28px;
+}
+.kc-qr small {
+  color: #57534e;
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.kc-slip-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 12px 8px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--kc-soft);
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.kc-slip-row .ic {
+  flex: none;
+  width: 38px;
+  height: 40px;
+  border-radius: 8px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kc-slip-row .tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.kc-slip-row b {
+  font-weight: 500;
+}
+.kc-slip-row small {
+  color: var(--kc-muted);
+  font-size: 13px;
+}
+.kc-slip-row em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--brand);
+}
+.kc-slip-row:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.kc-ask .col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.kc-ask .main {
+  background: var(--brand);
+  color: #fff;
+}
+/* หน้าใส่จำนวนเงิน */
+.kc-charge {
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  color: var(--kc-ink);
+}
+.kc-charge::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.kc-charge form {
+  height: 100%;
+  min-height: 560px;
+  box-sizing: border-box;
+  padding: 0 20px max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.kc-charge header {
+  position: relative;
+  flex: none;
+  height: 64px;
+  margin: 0 -20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--kc-line);
+}
+.kc-charge header .kc-icon-btn {
+  position: absolute;
+  left: 8px;
+  color: var(--kc-ink);
+}
+.kc-charge h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.kc-charge .sum {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--kc-muted);
+  font-size: 14px;
+  text-align: center;
+}
+.kc-charge .sum strong {
+  color: var(--kc-ink);
+  font-size: clamp(44px, 16vw, 64px);
+  line-height: 1.3;
+}
+.kc-charge .bad {
+  min-height: 1.6em;
+  color: #b91c1c;
+}
+.kc-charge .fld {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.kc-charge .fld b {
+  font-weight: 600;
+}
+.kc-charge .fld .input {
+  height: 48px;
+  border-radius: 12px;
+}
+.kc-charge .pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.kc-charge .pad button {
+  height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--kc-soft);
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.kc-charge .pad button:active {
+  background: var(--kc-edge);
+}
+.kc-charge .pad button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.kc-charge .kc-btn.primary {
+  flex: none;
+}
+.kc-charge .kc-btn.primary:disabled {
+  background: var(--kc-soft);
+  border-color: var(--kc-soft);
+  color: var(--kc-muted);
+}
+@media (min-width: 700px) {
+  .kc-charge {
+    width: 420px;
+    height: min(760px, 100dvh - 32px);
+    margin: auto;
+    border-radius: 24px;
+  }
+}
+/* กล่องหมายเหตุ: ของที่คิดเงินเพิ่ม */
+.kc-note .two .main {
+  background: var(--brand);
+  color: #fff;
+}

@@ -2,7 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePolling } from "./polling.ts";
 
 /** ข้อความตัวอักษรที่มากับสัญญาณ: ใส่ลงห้องได้เลย ไม่ต้องรอโหลด (รูปแบบเดียวกับ worker/lib/chat-signal.ts) */
-export type ChatMsg = { id: string; body: string; created_at: number; from: "customer" | "shop" | "team"; courier?: boolean };
+export type ChatMsg = {
+  id: string;
+  body: string;
+  created_at: number;
+  from: "customer" | "shop" | "team";
+  courier?: boolean;
+  reply_to?: string;
+  sticker?: string;
+};
 /** สัญญาณจากห้องแชท (โปรโตคอล: docs/CHAT-REALTIME.md) */
 export type ChatSignal = { t: "hello" } | { t: "changed"; msg?: ChatMsg } | { t: "seen"; role: string } | { t: "typing"; role: string };
 

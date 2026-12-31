@@ -209,14 +209,14 @@ enum AdminForm: String, Identifiable {
 /// แผงเมนู ＋: 6 ปุ่ม 3×2
 struct AdminPanel: View {
     let busy: Bool
-    let onPhoto: (UIImage) async -> Void
+    let onPhoto: () -> Void
     let onCamera: () -> Void
     let onForm: (AdminForm) -> Void
 
     var body: some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
-                PickImageButton(onPick: onPhoto) { PanelTile(icon: "photo", title: "รูปภาพ") }
+                Button(action: onPhoto) { PanelTile(icon: "photo", title: "รูปภาพ") }
                 Button(action: onCamera) { PanelTile(icon: "camera", title: "ถ่ายรูป") }
                     .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 Button { onForm(.order) } label: { PanelTile(icon: "receipt", title: "ส่งออเดอร์") }
