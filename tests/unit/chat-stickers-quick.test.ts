@@ -137,9 +137,8 @@ test("สติกเกอร์: มีไฟล์ครบทั้งเว
       `ios-shop/KinTaewNeeShop/Assets.xcassets/Stickers/${c}.imageset/${c}.svg`,
     ])
       assert.ok(existsSync(f), f);
-  // รหัสและชื่อในแอป iOS ตรงกับชุดเดียวกัน (ไฟล์เดียวกันทั้งสองแอป)
-  const swift = readFileSync("ios/KinTaewNee/Views/Stickers.swift", "utf8");
-  assert.equal(swift, readFileSync("ios-shop/KinTaewNeeShop/Views/Stickers.swift", "utf8"));
+  // รหัสและชื่อในแอป iOS ตรงกับชุดเดียวกัน (สองแอปใช้ไฟล์เดียวกันใน ios-shared)
+  const swift = readFileSync("ios-shared/Stickers.swift", "utf8");
   assert.deepEqual(Object.fromEntries([...swift.matchAll(/case \.(\w+): "(.+?)"/g)].map((m) => [m[1], m[2]])), STICKERS);
 });
 
