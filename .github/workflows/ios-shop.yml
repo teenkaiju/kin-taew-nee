@@ -7,6 +7,7 @@ on:
     paths:
       - "ios-shop/**"
       - "scripts/ci-shop-*.sh"
+      - "scripts/ios-test.sh"
       - "scripts/db/seed-ci-*.sql"
       - ".github/workflows/ios-shop.yml"
   push:
@@ -53,8 +54,8 @@ jobs:
           scripts/ci-shop-verify.sh before
           DEVICE=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; print(next(x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v))")
           xcrun simctl ui "$DEVICE" appearance light
-          xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" -derivedDataPath ios-shop/build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -only-testing:KinTaewNeeShopUITests/FlowTests test-without-building > flow.log 2>&1 || { grep -E "error:|Test Case|FAILED" flow.log | head -40; tail -20 flow.log; FAIL=1; }
-          grep -E "^Test Case.*(passed|failed)|FLOW screen" flow.log || true
+          bash scripts/ios-test.sh flow.log ios-shop KinTaewNeeShop "$DEVICE" FlowTests || FAIL=1
+          grep "FLOW screen" flow.log || true
           scripts/ci-shop-verify.sh after && [ -z "${FAIL:-}" ]
       - name: Phone screens, accepting several orders at once, and sounds
         if: ${{ !cancelled() }}
