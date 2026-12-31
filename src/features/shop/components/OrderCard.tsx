@@ -19,6 +19,7 @@ import {
   toneColor,
   type StoredSlipCheck,
 } from "@/lib/slip-check.ts";
+import { noteText, type ShopNote } from "@/lib/order-notes.ts";
 
 export type ShopOrder = {
   id: string;
@@ -65,7 +66,9 @@ export type ShopOrder = {
   courier_id?: string | null;
   courier_name?: string | null;
   /** price = ราคาต่อหน่วยรวมตัวเลือกแล้ว (สตางค์) · พนักงานไม่ได้ช่องนี้ */
-  items: { menu_item_id?: string; name: string; qty: number; price?: number; options_text?: string | null; note?: string | null }[];
+  items: { menu_item_id?: string; name: string; qty: number; price?: number; options_text?: string | null; note?: string | null; shop_notes?: ShopNote[] }[];
+  /** ร้านใส่หมายเหตุให้ทั้งออเดอร์จากแชท */
+  shop_notes?: ShopNote[];
 };
 
 export const NEXT_LABEL: Record<string, Record<string, string>> = translated({
@@ -250,12 +253,13 @@ export function OrderCard({
             <span className="q">{i.qty}</span>
             <span className="txt">
               <b>{[i.name, i.options_text].filter(Boolean).join(" ")}</b>
-              {i.note && <span className="tag">{i.note}</span>}
+              {noteText(i) && <span className="tag">{noteText(i)}</span>}
             </span>
             {/* ตอนตรวจสลิป: ราคาแต่ละเมนู ไว้เทียบเมื่อยอดไม่ตรง */}
             {review && i.price != null && <span className="amt">{baht(i.price * i.qty)}</span>}
           </li>
         ))}
+        {!!o.shop_notes?.length && <li className="tag">{noteText(o)}</li>}
         {o.diet_note && <li className="tag bad">{o.diet_note}</li>}
         {o.delivery_note && <li className="tag">{o.delivery_note}</li>}
         {o.pickup_at && (review || o.status === "preparing") ? <li className="tag">{t("นัด {0}", { 0: slotText(o.pickup_at) })}</li> : null}

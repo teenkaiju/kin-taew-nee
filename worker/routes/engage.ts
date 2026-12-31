@@ -32,6 +32,7 @@ import type { AppEnv, Env, Order } from "../types.ts";
 import { quickReplies } from "../../shared/chat-quick.ts";
 import { readSaid, saidMeta } from "../services/stickers.ts";
 import { ownQuickReplies, placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
+import { noteEvents, notesOfOrder, shopNotes, withItemNotes } from "../services/order-notes.ts";
 import { orderQueue } from "../services/queue.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { problemChatState } from "../services/problems.ts";
@@ -88,7 +89,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   // คนส่งอ่านแยกจากหน้าร้าน: ฝั่งหนึ่งเปิดอ่าน อีกฝั่งยังเห็นว่ามีข้อความใหม่
   const seenCol = courier ? "chat_seen_courier" : role === "shop" ? "chat_seen_shop" : "chat_seen_customer";
   const seenBefore = (courier ? order.chat_seen_courier : role === "shop" ? order.chat_seen_shop : order.chat_seen_customer) ?? 0;
-  const [{ results }, { results: extraRows }, blockedRaw] = await Promise.all([
+  const [{ results }, { results: extraRows }, blockedRaw, notes] = await Promise.all([
     c.env.DB.prepare(
       // เวลาเก็บเป็นวินาที: วินาทีเดียวกันเรียงตามลำดับที่บันทึก (rowid) ไม่ใช่รหัสสุ่ม
       `SELECT * FROM (SELECT ${ROW} FROM order_messages WHERE order_id = ? AND created_at > ?
@@ -100,16 +101,18 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     c.env.DB.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY created_at").bind(order.id).all<ExtraRow>(),
     // ลูกค้าบล็อกร้านนี้: ไม่เห็นข้อความของร้าน (ร้านส่งใหม่ไม่ได้อยู่แล้ว)
     role !== "admin" ? isShopBlocked(c.env, order.customer_id, shop.id) : Promise.resolve(false),
+    // หมายเหตุที่ร้านใส่ในออเดอร์: บรรทัดในแชท และแถบใต้รายการในการ์ด
+    shopNotes(c.env, order),
   ]);
   // การ์ดออเดอร์ที่ขึ้นเอง: รายการ จำนวนคิว และเรื่องคืนเงิน ณ ตอนนี้
   const placed = placedAt(order);
   const showCard = !expired && placed != null && placed > cleared;
   const [lines, queue, refund] = showCard
     ? await Promise.all([
-        c.env.DB.prepare("SELECT name, qty, note FROM order_items WHERE order_id = ? ORDER BY rowid LIMIT 30")
+        c.env.DB.prepare("SELECT id, name, qty, note FROM order_items WHERE order_id = ? ORDER BY rowid LIMIT 30")
           .bind(order.id)
-          .all<{ name: string; qty: number; note: string | null }>()
-          .then((r) => r.results),
+          .all<{ id: string; name: string; qty: number; note: string | null }>()
+          .then((r) => withItemNotes(r.results, notes)),
         ["slip_review", "preparing"].includes(order.status) ? orderQueue(c.env, order, shop, now()) : null,
         TERMINAL.includes(order.status)
           ? c.env.DB.prepare("SELECT amount, status, created_at, updated_at FROM refunds WHERE order_id = ?").bind(order.id).first<ReceiptRefund>()
@@ -169,7 +172,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     peer_seen_at: peerSeen ?? 0,
     peer_typing: !!peerTyping && now() - peerTyping <= TYPING_SEC,
     muted: !!(role === "shop" ? order.chat_mute_shop : order.chat_mute_customer),
-    events: expired ? [] : statusEvents(order).filter((e) => e.at > cleared),
+    events: expired ? [] : [...statusEvents(order), ...noteEvents(notes, role === "shop")].filter((e) => e.at > cleared).sort((a, b) => a.at - b.at),
     // ร้าน: ข้อความด่วนที่ตั้งเอง
     quick: role === "shop" ? shopQuickReplies(shop.chat_quick_replies) : null,
     // ข้อความด่วนของคนที่เปิดอยู่ ตามสถานะตอนนี้ (shared/chat-quick.ts)
@@ -200,6 +203,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
       // การ์ดออเดอร์ที่ขึ้นเอง · null = ไม่มีการ์ด (ยังไม่จ่าย หรือลบแชทไปแล้ว)
       placed_at: showCard ? placed : null,
       items: lines,
+      shop_notes: showCard ? notesOfOrder(notes) : [],
       ahead: queue?.ahead ?? null,
       arrived: !!order.arrived_at,
       // เหตุผลที่ร้านหรือลูกค้ายกเลิก

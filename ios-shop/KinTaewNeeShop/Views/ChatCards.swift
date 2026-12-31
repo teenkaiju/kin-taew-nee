@@ -65,21 +65,39 @@ struct CardButtonStyle: ButtonStyle {
     }
 }
 
+/// หมายเหตุใต้เมนูในการ์ด: แถบเหลืองอ่อน (แคนวาส "ใส่ในออเดอร์")
+struct NoteStrip: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "note.text").font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
+            Text(text).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Theme.warn)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
 struct CardLines: View {
     struct Line { let name: String; let qty: Int; var note: String? = nil }
     let items: [Line]
+    /// หมายเหตุทั้งออเดอร์
+    var whole: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, i in
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(i.name).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 12)
                         Text("×\(i.qty)").foregroundStyle(Theme.muted)
                     }
-                    if let n = i.note, !n.isEmpty { Text(n).fontWeight(.semibold).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
+                    if let n = i.note, !n.isEmpty { NoteStrip(text: n) }
                 }
             }
+            if let whole { NoteStrip(text: whole) }
         }
     }
 }
@@ -146,7 +164,7 @@ struct PlacedCard: View {
                     ForEach(steps.indices, id: \.self) { i in Capsule().fill(i <= at ? Theme.brand : Theme.line).frame(height: 4) }
                 }
                 .accessibilityHidden(true)
-                CardLines(items: (o.items ?? []).map { .init(name: $0.name, qty: $0.qty, note: $0.note) })
+                CardLines(items: (o.items ?? []).map { .init(name: $0.name, qty: $0.qty, note: $0.noted) }, whole: o.shopNotes.line)
                 CardAmount(label: "รวม", value: o.newTotal ?? o.total)
                 if ask, let review { Button("ตรวจสลิป", action: review).buttonStyle(CardButtonStyle(main: true)) }
             }

@@ -77,7 +77,7 @@ struct ChatView: View {
         var id: String {
             switch self {
             case .msg(let m): m.id
-            case .event(let e): "e\(e.at)\(e.text)"
+            case .event(let e): e.noteId ?? "e\(e.at)\(e.text)"
             case .placed: "placed"
             case .refund: "refund"
             }
@@ -323,7 +323,7 @@ struct ChatView: View {
     }
 
     private func eventLine(_ e: ChatEvent) -> some View {
-        Text("\(clock(e.at)) · \(e.text)")
+        (e.key == "note" ? Text("\(Image(systemName: "note.text")) \(e.text) · \(clock(e.at))") : Text("\(clock(e.at)) · \(e.text)"))
             .font(.kCaption).foregroundStyle(Theme.muted)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

@@ -372,6 +372,10 @@
 | GET | `/orders/:id/messages/:mid/photo` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | POST | `/orders/:id/messages/photo` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | POST | `/orders/:id/new-qr` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
+| GET | `/orders/:id/notes` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
+| POST | `/orders/:id/notes` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
+| PATCH | `/orders/:id/notes/:nid` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
+| DELETE | `/orders/:id/notes/:nid` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
 | POST | `/orders/:id/paid-at-shop` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/payshop-qr` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/problem` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |

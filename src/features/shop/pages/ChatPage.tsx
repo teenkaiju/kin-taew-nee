@@ -20,6 +20,7 @@ import { initialOf } from "@/lib/initial.ts";
 import { LastLine, type LastMsg } from "@/components/ChatBits.tsx";
 import { AskRoom, type AskData } from "@/components/AskRoom.tsx";
 import { CustomerActions } from "@/features/shop/components/CustomerActions.tsx";
+import { noteText } from "@/lib/order-notes.ts";
 
 /** ลูกค้าถามก่อนสั่ง: ไม่มีออเดอร์ เห็นแค่ชื่อเล่น */
 type Ask = { id: string; created_at: number; customer_name: string; last: (LastMsg & { at: number }) | null; unread: number };
@@ -80,9 +81,14 @@ function OrderPane({ o, next, busy, onBoard, onAdvance }: { o: ShopOrder; next?:
         {o.items.map((i, n) => (
           <li key={n}>
             {i.qty} × {i.name}
-            {(i.options_text || i.note) && <small>{[i.options_text, i.note].filter(Boolean).join(" · ")}</small>}
+            {(i.options_text || noteText(i)) && <small>{[i.options_text, noteText(i)].filter(Boolean).join(" · ")}</small>}
           </li>
         ))}
+        {!!o.shop_notes?.length && (
+          <li>
+            <small>{noteText(o)}</small>
+          </li>
+        )}
       </ul>
       <span className="sum">
         <span>{t("รวม")}</span>

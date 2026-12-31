@@ -289,6 +289,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - ยกเลิกข้อความ: `DELETE /orders/:id/messages/:mid` · `DELETE /shops/:id/ask/messages/:mid` (ลูกค้า) · `DELETE /shop/asks/:id/messages/:mid` (ร้าน) · ข้อความที่คนเปิดอยู่ยกเลิกได้มี `unsend_until` (วินาที) ให้โชว์เมนูถึงเวลานั้น · เกินเวลา = 409 `too_late` · ข้อความที่ยกเลิกแล้วมี `kind: "unsent"` และ `body` = "ยกเลิกข้อความแล้ว" (แอปที่ยังไม่รู้จักแสดง body ได้เลย) · ข้อความถามก่อนสั่งมี `kind` เพิ่ม
 - สติกเกอร์ (ทุกห้อง): ส่ง `{ "kind": "sticker", "sticker": "<รหัส>", "reply_to"? }` ไปที่ `POST` ข้อความของห้องนั้น ไม่ต้องส่ง `body` · รหัส `hello thanks ok wait cooking done coming here yummy hungry sorry nevermind` รหัสอื่น = 400 · ข้อความที่ได้มี `kind: "sticker"` `sticker` และ `body` = "สติกเกอร์ สวัสดี" (แอปที่ยังไม่รู้จักแสดง body)
 - `GET /orders/:id/messages` มี `quick_now[]` = ข้อความด่วนของคนที่เปิดอยู่ตามสถานะตอนนี้ (ลูกค้า ร้าน คนส่ง) · `quick` ของเดิมยังอยู่
+- หมายเหตุที่ร้านใส่ในออเดอร์จากแชท (#213): ช่องใหม่ `shop_notes[]{id, body}` ใน `items[]` และในตัวออเดอร์ (ทั้งออเดอร์) ของ `GET /orders/:id` · `GET /shop/orders` · `GET /shop/orders/done` · `GET /orders/:id/messages` (`order.items[]` `order.shop_notes`) · `note` เดิมยังเป็นของที่ลูกค้าเขียน แสดงต่อกันด้วย " · " · `events[]` มี `key: "note"` พร้อม `note_id` `note` (แอปที่ยังไม่รู้จักแสดง `text` ได้เลย)
 
 ## แจ้งเตือนแอป iOS — `POST /push/apns`
 
@@ -545,6 +546,10 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /orders/:id/swaps` | (ร้าน) | `lines[]{id, name, qty, price, choices[]}` เมนูที่เสนอแทนได้ (ราคาเท่ากัน) | |
 | `POST /orders/:id/swaps` | (ร้าน) `line_id` `menu_item_id` | `id` | 403 `blocked` · 409 |
 | `POST /orders/:id/swaps/:mid/answer` | (ลูกค้า) `accept` | `ok` | 409 ตอบไปแล้ว |
+| `GET /orders/:id/notes` | (ร้าน คนส่งไม่ได้) | `code` `open` ยังใส่ได้ · `items[]{id, name, qty, options_text, note}` · `notes[]{id, item_id, body}` `item_id` ว่าง = ทั้งออเดอร์ | 404 |
+| `POST /orders/:id/notes` | (ร้าน) `body` ไม่เกิน 140 ตัว · `item_id?` ไม่ส่ง = ทั้งออเดอร์ | `id` ไม่เปลี่ยนราคา | 400 · 409 `food_ready` อาหารเสร็จหรือออเดอร์จบแล้ว · 409 ครบ 20 อัน |
+| `PATCH /orders/:id/notes/:nid` | (ร้าน) `body` | `ok` | 404 ถูกลบไปแล้ว · 409 `food_ready` |
+| `DELETE /orders/:id/notes/:nid` | (ร้าน) | `ok` | 404 · 409 `food_ready` |
 | `GET /shops/:id/ask` | | `messages[]{id, sender, body, mine, auto, created_at}` · `shop{id, name, open}` · `blocked` `keep_days` `peer_seen_at` `now` | |
 | `POST /shops/:id/ask` | `body` ไม่เกิน 500 ตัว · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 403 `blocked_by_shop` · 409 ร้านของตัวเอง หรือบล็อกร้านอยู่ |
 | `DELETE /shops/:id/ask/messages/:mid` | | `ok` ยกเลิกข้อความของตัวเองภายใน 15 นาที | 403 · 404 · 409 `too_late` |

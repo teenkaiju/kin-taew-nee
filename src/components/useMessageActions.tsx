@@ -90,6 +90,7 @@ export function useMessageActions<M extends Said>({ messages, pending, drop, who
     bind: menu.bind,
     layer: menu.layer,
     bar,
+    reply,
     /** กำลังจะส่งข้อความ: รหัสที่ตอบ (ถ้ามี) แล้วปิดแถบ */
     take() {
       setTo(null);

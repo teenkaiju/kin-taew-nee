@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n.ts";
 const FILES = import.meta.glob<string>("../assets/stickers/*.svg", { eager: true, import: "default", query: "?inline" });
 const srcOf = (code: StickerCode) => FILES[`../assets/stickers/${code}.svg`];
 const CODES = Object.keys(STICKERS) as StickerCode[];
-const nameOf = (code: StickerCode) => t("สติกเกอร์ {name}", { name: t(STICKERS[code]) });
+export const stickerName = (code: StickerCode) => t("สติกเกอร์ {name}", { name: t(STICKERS[code]) });
 
 /** รหัสที่เว็บรุ่นนี้รู้จัก · ไม่รู้จัก = ห้องแสดงชื่อเป็นข้อความธรรมดา */
 export const stickerOf = (m: { kind?: string; sticker?: string }) => (m.kind === "sticker" && isSticker(m.sticker) ? m.sticker : undefined);
@@ -16,7 +16,7 @@ export const Sticker = ({ code, small }: { code: StickerCode; small?: boolean })
   <img
     className={small ? "kc-sticker small" : "kc-sticker"}
     src={srcOf(code)}
-    alt={nameOf(code)}
+    alt={stickerName(code)}
     width={small ? 32 : 116}
     height={small ? 35 : 127}
     draggable={false}
