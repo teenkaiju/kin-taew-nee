@@ -1,8 +1,21 @@
+import type { Quote } from "@/components/ChatReply.tsx";
 import type { Extra, OrderInfo } from "@/components/OrderRoomCards.tsx";
 
 /** ใครในร้านเป็นคนพิมพ์ · ลูกค้าไม่เห็นชื่อ เห็นแค่ร้านหรือคนส่ง */
 export type Author = { role: "owner" | "front" | "courier"; name: string | null; me: boolean };
-export type Msg = { id: string; body: string; created_at: number; mine: boolean; kind?: string; meta?: any; by?: Author | null };
+export type Msg = {
+  id: string;
+  body: string;
+  created_at: number;
+  mine: boolean;
+  kind?: string;
+  meta?: any;
+  by?: Author | null;
+  /** ตอบกลับข้อความไหน */
+  reply?: Quote;
+  /** คนที่เปิดอยู่ยกเลิกข้อความนี้ได้ถึงเวลานี้ · ไม่มี = ยกเลิกไม่ได้ */
+  unsend_until?: number;
+};
 /** บรรทัดสถานะออเดอร์ในแชท */
 export type ChatEvent = { at: number; text: string; key?: string };
 /** คำตอบของ GET /orders/:id/messages */

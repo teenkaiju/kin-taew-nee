@@ -6,8 +6,10 @@
  */
 import type { ReactNode } from "react";
 import type { Msg } from "@/components/chat/types.ts";
+import { QuoteBox, UnsentBubble, type Quote } from "@/components/ChatReply.tsx";
 import type { OrderRoom } from "@/components/chat/useOrderRoom.ts";
 import { Rich } from "@/components/ChatRoomParts.tsx";
+import { t } from "@/lib/i18n.ts";
 import { ArrivedCard, ExtraCard, ProblemCard, SharedOrderCard, SpotCard, SwapCard } from "@/components/OrderRoomCards.tsx";
 
 type Draw = (p: { m: Msg; meta: any; room: OrderRoom; peerName: string }) => ReactNode;
@@ -24,7 +26,13 @@ const CARDS: Record<string, Draw> = {
     return ex ? <ExtraCard c={room.ctx} ex={ex} /> : null;
   },
 };
-const PLAIN: Record<string, Draw> = {};
+/** ใครพิมพ์ข้อความที่ถูกตอบ: เราเอง คนอื่นในร้าน ลูกค้า ร้าน หรือคนส่ง */
+export const quoteWho = (q: Pick<Quote, "mine" | "by">, me: OrderRoom["me"], peerName: string) =>
+  q.mine ? (!q.by?.me && q.by?.name) || t("คุณ") : me === "customer" && q.by?.role === "courier" ? t("คนส่ง") : peerName;
+
+const PLAIN: Record<string, Draw> = {
+  unsent: ({ m, room, peerName }) => <UnsentBubble who={m.mine && (!m.by || m.by.me) ? undefined : quoteWho(m as Quote, room.me, peerName)} />,
+};
 
 export function messageBody(m: Msg, room: OrderRoom, peerName: string): { content: ReactNode; wide: boolean } {
   const p = { m, meta: m.meta ?? {}, room, peerName };
@@ -32,6 +40,7 @@ export function messageBody(m: Msg, room: OrderRoom, peerName: string): { conten
   if (card) return { content: card, wide: true };
   const content = PLAIN[m.kind ?? ""]?.(p) ?? (
     <span className="kc-bub">
+      {m.reply && <QuoteBox q={m.reply} who={quoteWho(m.reply, room.me, peerName)} />}
       <Rich text={m.body} />
     </span>
   );

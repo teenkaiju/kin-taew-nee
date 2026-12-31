@@ -594,16 +594,6 @@
   font: inherit;
   font-size: 16px;
 }
-.kc-undo {
-  min-height: 32px;
-  padding: 0 8px 0 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--kc-muted);
-  text-decoration: underline;
-  cursor: pointer;
-}
 /* การ์ดในแชท: ออเดอร์ จุดรับของ ถึงร้าน ขอเพิ่มเมนู */
 .kc-card {
   position: relative;
@@ -677,7 +667,7 @@
   font-size: 14px;
   line-height: 1.4;
 }
-.kc-msg.mine > .kc-done {
+.kc-msg.mine .kc-done {
   align-self: flex-end;
 }
 .kc-done svg {

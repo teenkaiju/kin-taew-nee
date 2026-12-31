@@ -13,8 +13,10 @@ import { ClosedRoom, EmptyRoom, OrderBar, RoomSkeleton } from "@/components/chat
 import type { ChatResp } from "@/components/chat/types.ts";
 import { useOrderRoom } from "@/components/chat/useOrderRoom.ts";
 import { useChatPhotos } from "@/components/ChatPhotos.tsx";
+import { quoteWho } from "@/components/chat/MessageBody.tsx";
 import { useStick } from "@/components/ChatRoomParts.tsx";
 import { ShopChatMenu } from "@/components/ShopChatMenu.tsx";
+import { useMessageActions, useUnsend } from "@/components/useMessageActions.tsx";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 
@@ -71,19 +73,28 @@ export function ChatPanel({
     setMenu(false);
     setSheet(null);
   };
+  const unsend = useUnsend(`/orders/${orderId}/messages`, isCustomer, room.load);
+  const actions = useMessageActions({
+    messages: msgs ?? [],
+    pending: room.pending,
+    drop: room.drop,
+    who: (q) => quoteWho(q, me, peerName),
+    open,
+    onUnsend: unsend.ask,
+  });
   const say = (body: string, files?: File[]) => {
     setMenu(false);
-    room.say(body, files);
+    room.say(body, files, body ? actions.take() : undefined);
     stick.toEnd();
   };
   const send = () => {
-    if (!room.sayDraft()) return;
-    setMenu(false);
-    stick.toEnd();
+    const body = room.takeDraft();
+    if (body) say(body);
   };
   const photos = useChatPhotos(
     (msgs ?? []).filter((m) => m.kind === "image").map((m) => picOf(m, room, peerName)),
-    (files, body) => say(body, files)
+    (files, body) => say(body, files),
+    actions.photo
   );
   useEffect(() => {
     if (photosRef) photosRef.current = photos.showAll;
@@ -92,7 +103,7 @@ export function ChatPanel({
   const pickCamera = () => picker.camera.current?.click();
 
   return (
-    <section className={`kc${fill ? " fill" : ""}`} aria-label={t("แชทกับ {name}", { name: peerName })}>
+    <section ref={actions.root} className={`kc${fill ? " fill" : ""}`} aria-label={t("แชทกับ {name}", { name: peerName })}>
       {/* มีการ์ดออเดอร์ในห้องแล้ว ไม่ต้องมีแถบซ้ำด้านบน */}
       {!bare && !order?.placed_at && <OrderBar room={room} href={orderHref} />}
       {!room.online && (
@@ -100,10 +111,10 @@ export function ChatPanel({
           {t("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์")}
         </div>
       )}
-      <div className="kc-list" ref={stick.ref} role="log" aria-live="polite">
+      <div className="kc-list" ref={stick.ref} role="log" aria-live="polite" {...actions.bind}>
         {msgs === null && <RoomSkeleton />}
         {msgs?.length === 0 && !room.pending.length && !room.events.length && <EmptyRoom room={room} />}
-        <ChatRows room={room} peerName={peerName} onPhoto={photos.open} />
+        <ChatRows room={room} peerName={peerName} onPhoto={photos.open} actions={actions} />
       </div>
       {stick.jump}
       {foot}
@@ -153,6 +164,7 @@ export function ChatPanel({
         </div>
       )}
       {!open && me && <ClosedRoom room={room} />}
+      {actions.bar}
       {open && me && (
         <Composer
           room={room}
@@ -166,6 +178,8 @@ export function ChatPanel({
         />
       )}
       {photos.layer}
+      {actions.layer}
+      {unsend.layer}
     </section>
   );
 }

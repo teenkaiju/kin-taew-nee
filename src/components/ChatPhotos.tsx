@@ -4,6 +4,7 @@
  * สลิปไม่อยู่ในนี้ เปิดทีละใบด้วย PhotoButton (PhotoViewer.tsx)
  */
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { PickSheet } from "@/components/ChatPhotoPick.tsx";
 import { dayLabel } from "@/components/ChatBits.tsx";
 import { kcIcon } from "@/components/kc-icons.tsx";
 import { timeTH } from "@/lib/api.ts";
@@ -24,7 +25,6 @@ export type Pic = {
   local?: boolean;
   state?: "wait" | "sending" | "failed";
 };
-export const MAX_PICK = 10;
 const small = (p: Pic) => (p.local ? p.src : `${p.src}?s=1`);
 
 /** รูปในกล่องรอส่ง → ช่องในแถว */
@@ -65,6 +65,7 @@ function Tile({ p, more, size, onClick }: { p: Pic; more: number; size?: { w: nu
   return (
     <button
       type="button"
+      data-mid={p.local ? undefined : p.id}
       className={`kc-pic${state === "load" ? " load" : ""}`}
       style={size ? { width: size.w, height: size.h } : undefined}
       aria-label={
@@ -105,7 +106,7 @@ export function PhotoRow({ pics, onOpen, onRetry }: { pics: Pic[]; onOpen: (id: 
   if (pics.length === 1) {
     const p = pics[0];
     return (
-      <div className="kc-pics one">
+      <div className="kc-pics one" data-pics={p.id}>
         <Tile key={p.id} p={p} more={0} size={p.w && p.h ? fitBox(p.w, p.h) : undefined} onClick={() => act(p)} />
       </div>
     );
@@ -115,7 +116,7 @@ export function PhotoRow({ pics, onOpen, onRetry }: { pics: Pic[]; onOpen: (id: 
   const tiles = pics.filter((p) => shown.includes(p));
   const left = pics.length - tiles.length;
   return (
-    <div className="kc-pics">
+    <div className="kc-pics" data-pics={pics.map((p) => p.id).join(" ")}>
       {tiles.map((p, i) => (
         <Tile key={p.id} p={p} more={left && i === 2 ? left + 1 : 0} onClick={() => act(p)} />
       ))}
@@ -215,8 +216,11 @@ function Slide({
   );
 }
 
+/** ปุ่มในตัวดูรูป: ตอบกลับรูปนี้ และยกเลิกรูปที่เราส่ง (ปิดตัวดูรูปก่อนแล้วค่อยทำ) */
+export type PhotoActions = { onReply?: (id: string) => void; canUnsend: (id: string) => boolean; onUnsend: (id: string) => void };
+
 /** ดูรูปเต็มจอในหน้าเดิม เลื่อนได้ทุกรูปในห้อง */
-function Gallery({ pics, first, onClose }: { pics: Pic[]; first: string; onClose: () => void }) {
+function Gallery({ pics, first, onClose, act }: { pics: Pic[]; first: string; onClose: () => void; act?: PhotoActions }) {
   // จำรายการตอนเปิด: มีรูปใหม่เข้ามาระหว่างดู เลขและตำแหน่งไม่กระโดด
   const [list] = useState(pics);
   const [at, setAt] = useState(() =>
@@ -253,6 +257,10 @@ function Gallery({ pics, first, onClose }: { pics: Pic[]; first: string; onClose
     if (!el || i < 0 || i >= list.length) return;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || Math.abs(i - at) > 1;
     el.scrollTo({ left: i * el.clientWidth, behavior: calm ? "auto" : "smooth" });
+  }
+  function leave(then: (id: string) => void) {
+    box.current?.close();
+    then(p.id);
   }
   async function save() {
     setSaving(true);
@@ -330,9 +338,21 @@ function Gallery({ pics, first, onClose }: { pics: Pic[]; first: string; onClose
             ))}
           </div>
         )}
-        <button type="button" className="kc-g-save" disabled={saving} onClick={save}>
-          {saving ? t("กำลังบันทึก…") : (msg ?? t("บันทึกรูป"))}
-        </button>
+        <div className="kc-g-acts">
+          {act?.onReply && !p.local && (
+            <button type="button" className="kc-g-save" onClick={() => leave(act.onReply!)}>
+              {t("ตอบกลับ")}
+            </button>
+          )}
+          <button type="button" className="kc-g-save" disabled={saving} onClick={save}>
+            {saving ? t("กำลังบันทึก…") : (msg ?? t("บันทึกรูป"))}
+          </button>
+          {act?.canUnsend(p.id) && (
+            <button type="button" className="kc-g-save icon" aria-label={t("ยกเลิกข้อความ")} onClick={() => leave(act.onUnsend)}>
+              {kcIcon("trash", 22)}
+            </button>
+          )}
+        </div>
       </footer>
     </dialog>
   );
@@ -373,101 +393,15 @@ function PhotoGrid({ pics, onOpen, onClose }: { pics: Pic[]; onOpen: (id: string
   );
 }
 
-/** ดูก่อนส่ง: เอาออก เพิ่มรูป หรือเขียนข้อความได้ */
-function PickSheet({ files, onSend, onClose }: { files: File[]; onSend: (files: File[], text: string) => void; onClose: () => void }) {
-  const [list, setList] = useState(() => files.slice(0, MAX_PICK).map((file) => ({ file, url: URL.createObjectURL(file) })));
-  const [over, setOver] = useState(files.length > MAX_PICK);
-  const [at, setAt] = useState(0);
-  const [text, setText] = useState("");
-  const box = useRef<HTMLDialogElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const urls = useRef(list.map((x) => x.url));
-  useLayoutEffect(() => box.current?.showModal(), []);
-  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
-  function add(more: File[]) {
-    setOver(list.length + more.length > MAX_PICK);
-    const next = more.slice(0, MAX_PICK - list.length).map((file) => ({ file, url: URL.createObjectURL(file) }));
-    urls.current.push(...next.map((x) => x.url));
-    setList([...list, ...next]);
-  }
-  function drop(i: number) {
-    const next = list.filter((_, k) => k !== i);
-    if (!next.length) return box.current?.close();
-    setOver(false);
-    setList(next);
-    setAt(Math.min(at > i ? at - 1 : at, next.length - 1));
-  }
-  return (
-    <dialog ref={box} className="kc-pick" aria-label={t("ส่ง {0} รูป", { 0: list.length })} onClose={onClose}>
-      <header>
-        <button type="button" className="kc-icon-btn" aria-label={t("ปิด")} onClick={() => box.current?.close()}>
-          {kcIcon("close", 22)}
-        </button>
-        <strong>{t("ส่ง {0} รูป", { 0: list.length })}</strong>
-      </header>
-      <div className="big">
-        <img src={list[at].url} alt={t("รูปที่ {0}", { 0: at + 1 })} />
-      </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSend(
-            list.map((x) => x.file),
-            text.trim()
-          );
-          box.current?.close();
-        }}
-      >
-        <div className="kc-picked">
-          {list.map((x, i) => (
-            <span key={x.url} className={i === at ? "on" : ""}>
-              <button type="button" aria-label={t("รูปที่ {0}", { 0: i + 1 })} onClick={() => setAt(i)}>
-                <img src={x.url} alt="" />
-              </button>
-              <button type="button" className="x" aria-label={t("เอารูปที่ {0} ออก", { 0: i + 1 })} onClick={() => drop(i)}>
-                {kcIcon("close", 13)}
-              </button>
-            </span>
-          ))}
-          {list.length < MAX_PICK && (
-            <button type="button" className="add" aria-label={t("เพิ่มรูป")} onClick={() => input.current?.click()}>
-              {kcIcon("plus", 22)}
-            </button>
-          )}
-        </div>
-        {over && (
-          <span className="kc-pick-note" role="status">
-            {t("ส่งได้ครั้งละ {0} รูป", { 0: MAX_PICK })}
-          </span>
-        )}
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => (add([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ""))}
-        />
-        <div className="row">
-          <input value={text} maxLength={500} onChange={(e) => setText(e.currentTarget.value)} placeholder={t("เขียนข้อความ")} aria-label={t("เขียนข้อความ")} />
-          <button type="submit" className="kc-btn primary">
-            {t("ส่ง")}
-          </button>
-        </div>
-      </form>
-    </dialog>
-  );
-}
-
-/** ใช้ในห้องแชท: เปิดรูป ดูทั้งหมด และเลือกก่อนส่ง · layer = วางไว้ท้ายห้อง */
-export function useChatPhotos(all: Pic[], onSend?: (files: File[], text: string) => void) {
+/** ใช้ในห้องแชท: เปิดรูป ดูทั้งหมด และเลือกก่อนส่ง · act = ปุ่มในตัวดูรูป · layer = วางไว้ท้ายห้อง */
+export function useChatPhotos(all: Pic[], onSend?: (files: File[], text: string) => void, act?: PhotoActions) {
   const [view, setView] = useState<{ pics: Pic[]; id: string } | null>(null);
   const [grid, setGrid] = useState(false);
   const [files, setFiles] = useState<File[] | null>(null);
   const layer: ReactNode = (
     <>
       {grid && <PhotoGrid pics={all} onOpen={(id) => setView({ pics: all, id })} onClose={() => setGrid(false)} />}
-      {view && <Gallery pics={view.pics} first={view.id} onClose={() => setView(null)} />}
+      {view && <Gallery pics={view.pics} first={view.id} act={act} onClose={() => setView(null)} />}
       {files && onSend && <PickSheet files={files} onSend={onSend} onClose={() => setFiles(null)} />}
     </>
   );
