@@ -20,7 +20,7 @@ import { initialOf } from "@/lib/initial.ts";
 import { LastLine, type LastMsg } from "@/components/ChatBits.tsx";
 import { AskRoom, type AskData } from "@/components/AskRoom.tsx";
 import { CustomerActions } from "@/features/shop/components/CustomerActions.tsx";
-import { noteText, type ShopNote } from "@/lib/order-notes.ts";
+import { noteText } from "@/lib/order-notes.ts";
 
 /** ลูกค้าถามก่อนสั่ง: ไม่มีออเดอร์ เห็นแค่ชื่อเล่น */
 type Ask = { id: string; created_at: number; customer_name: string; last: (LastMsg & { at: number }) | null; unread: number };

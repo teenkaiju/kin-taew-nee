@@ -703,6 +703,24 @@ button.kc-sys:focus-visible {
   font-size: 13px;
   color: var(--kc-muted);
 }
+/* ข้อความยาว: เหตุผลและลิงก์ลงบรรทัดใหม่ ไม่เบียดกันในแถวเดียว */
+.kc-done .t {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+.kc-done a {
+  margin: -10px -8px;
+  padding: 0 8px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: none;
+}
 .kc-lines {
   list-style: none;
   margin: 0;
@@ -924,14 +942,6 @@ button.kc-sys:focus-visible {
 .kc-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-}
-.kc-qr {
-  align-self: center;
-  width: 180px;
-  height: 180px;
-  border-radius: 12px;
-  border: 1px solid var(--kc-line);
-  background: #fff;
 }
 /* แถบออเดอร์ติดหัวห้อง */
 .kc-obar {
@@ -1469,12 +1479,6 @@ button.kc-sys:focus-visible {
 }
 
 /* ---------- รายการแชทลูกค้า ---------- */
-.kc-sec {
-  margin: 8px 4px 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: #57534e;
-}
 .kc-row {
   display: flex;
   align-items: center;

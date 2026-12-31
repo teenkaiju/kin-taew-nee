@@ -7,6 +7,10 @@ import { sealBytes, unsealBytes } from "../lib/vault.ts";
 /** รูปสาธารณะ (ร้าน/เมนู/แบนเนอร์) ไม่เข้ารหัส — สลิปและไฟล์อื่นเข้ารหัสทั้งหมด */
 const isPublic = (key: string) => key.startsWith("images/");
 
+/** สำเนารูปทุกคืนอยู่ในที่เก็บ BACKUPS ใต้โฟลเดอร์นี้ (photo-backup.ts) */
+export const COPY_PREFIX = "photos/";
+export const copyKey = (key: string) => COPY_PREFIX + key;
+
 /** เก็บรูปสลิป: ใช้ R2 ถ้ามี binding SLIPS ไม่งั้นเก็บใน D1 (ตาราง slip_blobs) */
 export async function putSlip(env: Env, key: string, plain: ArrayBuffer, contentType: string) {
   const data = isPublic(key) ? plain : await sealBytes(env, plain);
@@ -34,10 +38,13 @@ export async function getSlip(env: Env, key: string): Promise<{ body: ReadableSt
   return { body: isPublic(key) ? data : await unsealBytes(env, data), contentType: row.content_type };
 }
 
-/** ลบไฟล์ (ทั้งใน R2 และ D1 ที่ยังไม่ได้ย้าย) · key ว่าง = ไม่ทำอะไร */
+/** ลบไฟล์ (สำเนา, R2 และ D1 ที่ยังไม่ได้ย้าย) · ลบสำเนาก่อน: พลาดแล้วต้นฉบับยังอยู่ให้ลบซ้ำ · key ว่าง = ไม่ทำอะไร */
 export async function deleteSlip(env: Env, key: string | null | undefined) {
   if (!key) return;
-  if (env.SLIPS) await env.SLIPS.delete(key);
+  if (env.SLIPS) {
+    await env.BACKUPS?.delete(copyKey(key));
+    await env.SLIPS.delete(key);
+  }
   await env.DB.prepare("DELETE FROM slip_blobs WHERE key = ?").bind(key).run();
 }
 
@@ -55,15 +62,20 @@ export async function deleteImage(env: Env, key: string | null | undefined) {
   for (const k of thumbKeys(key)) await deleteSlip(env, k);
 }
 
-/** ลบไฟล์ทั้งหมดที่ขึ้นต้นด้วย prefix ใน R2 (เช่นรูปในแชทของออเดอร์) */
+/** ลบไฟล์ทั้งหมดที่ขึ้นต้นด้วย prefix ใน R2 พร้อมสำเนา (เช่นรูปในแชทของออเดอร์) */
 export async function deletePrefix(env: Env, prefix: string) {
   if (!env.SLIPS) return 0;
+  if (env.BACKUPS) await clearPrefix(env.BACKUPS, copyKey(prefix));
+  return clearPrefix(env.SLIPS, prefix);
+}
+
+async function clearPrefix(bucket: R2Bucket, prefix: string) {
   let n = 0;
   let cursor: string | undefined;
   do {
-    const list = await env.SLIPS.list({ prefix, cursor, limit: 1000 });
+    const list = await bucket.list({ prefix, cursor, limit: 1000 });
     const keys = list.objects.map((o) => o.key);
-    if (keys.length) await env.SLIPS.delete(keys);
+    if (keys.length) await bucket.delete(keys);
     n += keys.length;
     cursor = list.truncated ? list.cursor : undefined;
   } while (cursor);

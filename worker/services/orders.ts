@@ -31,6 +31,8 @@ export const ORDER_MOVED = "สถานะออเดอร์เปลี่�
  * วางคำสั่งพวกนั้นไว้ก่อน UPDATE สถานะ แล้วทั้งชุดจะทำหรือไม่ทำพร้อมกัน
  */
 export const orderStillIn = (...statuses: Order["status"][]) => `EXISTS (SELECT 1 FROM orders WHERE id = ? AND ${statusIn(statuses)})`;
+/** สถานะเรื่อง "เงินไม่เข้า" ของออเดอร์ในตาราง orders ที่กำลังถาม (null = ไม่เคยแจ้ง · ออเดอร์ละเรื่องเดียว) */
+export const unpaidCaseSql = (orderId: string) => `(SELECT d.status FROM disputes d WHERE d.order_id = ${orderId} AND d.kind = 'payment_not_received')`;
 export const statusIn = (statuses: Order["status"][]) => `status IN (${statuses.map((s) => `'${s}'`).join(",")})`;
 
 /** ลูกค้าที่โดนตั้งธง สั่งปกติครบเท่านี้ ธงหายเอง */

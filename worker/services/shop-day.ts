@@ -2,7 +2,7 @@ import { type ShopNote, notesOfItem, notesOfOrder, openNotes } from "./order-not
 import { orderChats } from "./pick.ts";
 import { openChat } from "../lib/chat-crypt.ts";
 import type { Env, Order } from "../types.ts";
-import { orderView } from "./orders.ts";
+import { orderView, unpaidCaseSql } from "./orders.ts";
 import { REFUND_CHAT_DAYS, refundKeepsChatSql } from "./refunds.ts";
 import { bkkMidnight } from "../../shared/invite.ts";
 
@@ -56,6 +56,7 @@ export type ShopOrderRow = Order & {
   chat_last: string | null;
   courier_name: string | null;
   extras_paid: number;
+  not_paid_report: "open" | "closed" | null;
 };
 export type ShopOrderItem = {
   id: string;
@@ -78,7 +79,8 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
   const orders = env.DB.prepare(
     `WITH ids AS (${ids})
      SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
-       (SELECT COALESCE(SUM(e.amount), 0) FROM order_extras e WHERE e.order_id = o.id AND e.status IN ('paid_review','paid')) AS extras_paid
+       (SELECT COALESCE(SUM(e.amount), 0) FROM order_extras e WHERE e.order_id = o.id AND e.status IN ('paid_review','paid')) AS extras_paid,
+       CASE WHEN ${unpaidCaseSql("o.id")} = 'open' THEN 'open' WHEN ${unpaidCaseSql("o.id")} IS NOT NULL THEN 'closed' END AS not_paid_report
      FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
      ORDER BY o.created_at`
   ).bind(shopId, since);
@@ -154,6 +156,8 @@ export function shopOrderViews(
     customer_flagged: Boolean(o.customer_flagged),
     // ลูกค้าจ่ายเพิ่มในแชทแล้วเท่านี้: ร้านยกเลิกต้องคืน total + ยอดนี้
     extras_paid: o.extras_paid ?? 0,
+    // ร้านแจ้งเงินไม่เข้าแล้ว: open = รอทีมงานตรวจ · closed = ทีมงานปิดเรื่องแล้ว แจ้งซ้ำไม่ได้
+    not_paid_report: o.not_paid_report,
     chat_unread: o.chat_unread,
     chat_last: chatLast(o.chat_last, o.chat_seen_customer ?? null),
     // ไม่ขึ้นในรายการแชท (ออเดอร์ยังอยู่ตามปกติ): ร้านลบแชทแล้วยังไม่มีข้อความใหม่ หรือออเดอร์จบไปโดยไม่เคยคุยกัน

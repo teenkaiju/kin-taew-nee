@@ -20,6 +20,7 @@ import { useChatSocket } from "@/lib/chat-socket.ts";
 import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
 import { PressLabel, usePress } from "@/lib/transitions.tsx";
+import type { Receipt } from "@shared/receipt.ts";
 import { t, translated } from "@/lib/i18n.ts";
 import { aheadText, queueLabel, slotText } from "@/lib/queue-text.ts";
 import { getTable, leaveTable } from "@/lib/table.ts";
@@ -27,7 +28,6 @@ import { toast, usePrevious } from "@/lib/motion.tsx";
 import type { ReactNode } from "react";
 import { Icon, Note, PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
-import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
 import { orderOnce, setPaying } from "@/lib/resume.ts";
 import { isIos, saveImageFile, useSavableImage } from "@/lib/save-image.ts";
 import { useSession } from "@/app/session.tsx";
@@ -106,6 +106,8 @@ export type OrderData = {
   shop_notes?: ShopNote[];
   chat_unread: number;
   extras_total?: number;
+  /** null = ยังไม่มีใบเสร็จ (ร้านยังไม่ยืนยันเงิน) */
+  receipt?: Receipt | null;
   shop: { id: string; name: string; phone: string; promptpay_name: string; lat?: number | null; lng?: number | null };
   promptpay_hint: string;
   refund: CustomerRefund | null;
@@ -305,7 +307,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
             {t("ข้อมูลการกิน:")} {order.diet_note}
           </div>
         )}
-        {hasReceipt(order) && (
+        {data.receipt && (
           <Link href={`/o/${order.id}/receipt`} className="small" style={{ alignSelf: "flex-end" }}>
             {t("ดูใบเสร็จ")}
           </Link>

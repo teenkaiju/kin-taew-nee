@@ -331,6 +331,29 @@ test("ตัดสินช้ากว่า: ไม่ทับผลคืน
   assert.equal(one("SELECT false_reports AS f FROM shops").f, 1);
 });
 
+/** แอดมินตัดสินว่าเงินเข้า เสร็จไปก่อนคำสั่งแรกของร้านที่จะเขียน */
+const adminSaysPaid = () => {
+  set("UPDATE disputes SET status = 'resolved_ok', resolved_at = 1");
+  set("UPDATE users SET verify_mode = 0 WHERE id = 'cus'");
+};
+const flagged = () => one("SELECT verify_mode AS v FROM users WHERE id = 'cus'").v;
+
+test("เงินไม่เข้า: แอดมินปิดเรื่องพอดีตอนร้านกดซ้ำ ร้านได้ข้อความว่าปิดแล้ว ลูกค้าไม่ติดธงใหม่", async () => {
+  set(`UPDATE orders SET status = 'completed', paid_at = ${sec()}`);
+  addDispute("payment_not_received");
+  meanwhile = { at: /INTO disputes/, run: adminSaysPaid };
+  await call("own", "/shop/orders/o/not-paid", {}, 409);
+  assert.deepEqual([flagged(), one("SELECT status FROM disputes").status, told("adm", "dispute")], [0, "resolved_ok", 0]);
+});
+
+test("ยกเลิกแบบไม่พบเงินเข้า: แอดมินเพิ่งตัดสินว่าเงินเข้า ออเดอร์ไม่ถูกยกเลิก ลูกค้าไม่ติดธง", async () => {
+  set(`UPDATE orders SET status = 'preparing', paid_at = ${sec()}, slip_check = '{"auto_passed":true}'`);
+  addDispute("payment_not_received");
+  meanwhile = { at: /INTO disputes/, run: adminSaysPaid };
+  await call("own", "/shop/orders/o/reject", { not_paid: true }, 409);
+  assert.deepEqual([flagged(), one("SELECT status FROM orders").status, told("cus", "order")], [0, "preparing", 0]);
+});
+
 test("ร้านโอนใหม่แล้วลูกค้ายังไม่ได้เงินอีก: แอดมินเห็นเรื่องอีกครั้ง และตัดสินได้", async () => {
   addRefund("sent");
   await call("cus", "/orders/o/refund-not-received", { note: "รอบแรก" }, 200);

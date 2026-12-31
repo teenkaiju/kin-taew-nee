@@ -296,6 +296,16 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 `{token, environment: "sandbox"|"production"}` เก็บ device token ไว้ (`DELETE /push/apns/:token` ตอนออกจากระบบ) · ยังไม่ส่งจริง ต้องมีบัญชี Apple Developer แบบเสียเงิน + คีย์ APNs ก่อน
 
+## ใบเสร็จของลูกค้า
+หลังบ้านคิดยอดให้ทั้งหมด (`shared/receipt.ts` `worker/services/receipt.ts`) แอปแสดงตามนั้น ช่องใหม่ทุกช่องต้องอ่านแบบ "ไม่มีก็ได้"
+- `GET /orders/:id` → `receipt` หรือ `null` (ร้านยังไม่ยืนยันเงิน หรือไม่เคยได้รับเงิน):
+  - `state`: `paid` · `free` (0฿) · `refunding` รอเงินคืน · `refunded` คืนแล้ว
+  - `paid` จ่ายจริงทั้งหมด · `order_paid` เฉพาะออเดอร์ · `extras[]{name,qty,price}` และ `extras_paid` ส่วนเพิ่มในแชทที่ร้านยืนยันเงินแล้ว
+  - `paid_at` · `refund_amount` `refunded_at` (น้อยกว่า `paid` = คืนบางส่วน) · `cancelled_by` `shop`/`customer`/`null` · `reason`
+  - `receipt_down: true` = คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว ให้บอกว่าลองใหม่ ไม่ใช่ "ไม่มีใบเสร็จ"
+- `GET /orders/history?month=YYYY-MM` → `orders[]` เพิ่ม `pay_at` (เวลาที่จ่าย ใช้จัดเดือนและวัน) `paid_total` (รวมส่วนเพิ่ม) `receipt_state` (`null` = ยังไม่มีใบเสร็จ) · `paid` `refunded` `spent` นับจากเงินที่จ่ายจริง · `partial: true` = ใบเก่ายังไม่ครบ
+- `GET /orders/:id/messages` → `order.receipt` (`true` เมื่อออเดอร์จบแล้วและมีใบเสร็จ เฉพาะลูกค้า)
+
 ## แจ้งเตือนสด — ช่อง `live` ใน `GET /orders/:id`
 
 `{phase, ahead, pin, left, waited}` หรือ `null` · `POST /orders/:id/live` และ `DELETE /live/:token` สำหรับ iPhone · รายละเอียดทั้งหมดใน [LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md)
@@ -633,8 +643,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `POST /shop/orders/:id/confirm-payment` | | `ok` เงินเข้าแล้ว รับออเดอร์ → `preparing` | 409 ไม่ได้รอตรวจสลิป |
 | `POST /shop/orders/:id/recheck-slip` | | `found` ธนาคารตอบว่าเจอไหม | 409 ตรวจไม่ได้ตอนนี้ |
 | `POST /shop/orders/:id/advance` | | `status` ขั้นถัดไปตามวิธีรับ | 409 ไปต่อไม่ได้ |
-| `POST /shop/orders/:id/reject` | `reason?` ลูกค้าเห็น · `not_paid?` ไม่พบเงินเข้า | `ok` | 409 |
-| `POST /shop/orders/:id/not-paid` | `note?` | `ok` แจ้งทีมงานภายหลังว่าเงินไม่เข้า | 409 ยังไม่ยืนยัน หรือเกิน 7 วัน |
+| `POST /shop/orders/:id/reject` | `reason?` ลูกค้าเห็น · `not_paid?` ไม่พบเงินเข้า | `ok` | 409 · `not_paid` หลังทีมงานตรวจแล้วว่าเงินเข้า |
+| `POST /shop/orders/:id/not-paid` | `note?` | `ok` แจ้งทีมงานภายหลังว่าเงินไม่เข้า | 409 ยังไม่ยืนยัน เกิน 7 วัน หรือทีมงานปิดเรื่องของออเดอร์นี้แล้ว |
 | `POST /shop/orders/:id/assign` | `courier_id` หรือ `null` ให้หน้าร้านส่งเอง | `ok` | 409 มอบไม่ได้ หรือคนส่งปิดรับงาน |
 | `POST /shop/orders/:id/report-customer` | `reason` | `id` | 400 |
 | `POST /shop/orders/:id/block-customer` | | `ok` | |
@@ -653,7 +663,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shop/chat-settings` | | `quick[]` ข้อความด่วน · `auto_reply` · `defaults[]` · `max` | |
 | `PUT /shop/chat-settings` | `quick[]` `auto_reply` (ว่าง = ปิด) | `quick[]` `auto_reply` | 400 |
 
-`orders[]` ฝั่งร้านมีช่องของ `order` ปกติ เพิ่ม: `customer_name` `customer_flagged` ทีมงานตั้งธงไว้ · `courier_id` `courier_name` · `items[]{menu_item_id, name, qty, price, options_text, note}` (`price` เฉพาะเจ้าของ) · `chat_unread` `chat_last` `chat_hidden` · `extras_paid`
+`orders[]` ฝั่งร้านมีช่องของ `order` ปกติ เพิ่ม: `customer_name` `customer_flagged` ทีมงานตั้งธงไว้ · `courier_id` `courier_name` · `items[]{menu_item_id, name, qty, price, options_text, note}` (`price` เฉพาะเจ้าของ) · `chat_unread` `chat_last` `chat_hidden` · `not_paid_report` (`null` ยังไม่เคยแจ้ง · `open` รอทีมงานตรวจ · `closed` ปิดเรื่องแล้ว: ซ่อนปุ่มแจ้งไม่ได้รับเงิน) · `extras_paid`
 
 ## งานส่ง
 ใช้ได้เฉพาะพนักงานส่งของร้าน เห็นเฉพาะงานที่ร้านมอบให้
