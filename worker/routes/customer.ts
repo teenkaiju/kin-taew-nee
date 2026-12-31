@@ -7,36 +7,21 @@ import { openChat, openChatRows } from "../lib/chat-crypt.ts";
 import { Hono, type Context } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv, Order, Shop } from "../types.ts";
-import { newId, now, requireUser } from "../services/auth.ts";
-import { computeDeliveryFee, parseDeliveryConfig, roadDistanceKm } from "../lib/delivery-fee.ts";
+import { now, requireUser } from "../services/auth.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
-import { deliverySummary, imageUrl, openShop, publicShop } from "../services/shops.ts";
+import { deliverySummary, imageUrl, publicShop } from "../services/shops.ts";
 import { notifyShopTeam } from "../services/staff.ts";
-import {
-  CUSTOMER_CAN_COMPLETE,
-  ORDER_MOVED,
-  countCleanOrder,
-  loadOrderFor,
-  loadOrderItems,
-  orderCode,
-  customerOrderView,
-  orderView,
-  pickupCode,
-  statusIn,
-} from "../services/orders.ts";
+import { CUSTOMER_CAN_COMPLETE, ORDER_MOVED, loadOrderFor, loadOrderItems, customerOrderView, orderView } from "../services/orders.ts";
+import { priceCart, renewQr, saveOrder, type CartInput } from "../services/order-create.ts";
+import { attachRestSlip, restOwed } from "../services/order-rest-slip.ts";
 import { attachOrderSlip, CAN_ATTACH_SLIP } from "../services/order-slip.ts";
 import { takeSlip } from "../services/slip-intake.ts";
-import { askBankForShop } from "../services/slip-bank.ts";
-import { restPaid, type SlipRest } from "../../shared/slip-bank.ts";
-import { recheckLater } from "../services/slip-recheck.ts";
 import { listedSql, notSuspendedSql } from "../../shared/shop-hold.ts";
 import { bkkYmd, closureOn, methodsOff, parseClosures, partClosureAt } from "../../shared/closures.ts";
-import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
-import { seal, unseal } from "../lib/vault.ts";
-import { getSlip, putSlip, thumbKeys } from "../services/storage.ts";
-import { priceSelection } from "../lib/menu-options.ts";
+import { unseal } from "../lib/vault.ts";
+import { getSlip, thumbKeys } from "../services/storage.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
-import { chargeAdOrder, markAdOrder, markBannerOrder, sponsoredShopIds } from "../services/ads.ts";
+import { markAdOrder, markBannerOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { chatGate } from "./engage.ts";
 import { teamPeek, teamUnreadForCustomer } from "../services/team-chat.ts";
@@ -47,6 +32,8 @@ import {
   refundForCustomer,
   closeRefund,
   REFUND_MOVED,
+  disputeRefund,
+  setRefundAccount,
   loadSavedRefundAccount,
   refundChatEnds,
   refundKeepsChatSql,
@@ -54,23 +41,18 @@ import {
   type Refund,
 } from "../services/refunds.ts";
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
-import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
+import { orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { liveOf, syncLive } from "../services/live.ts";
-import { refundDue } from "../services/refund-due.ts";
+import { cancelPaid, cancelUnpaid, claimPaidAtShop, completeByCustomer } from "../services/order-moves.ts";
 import { customerAskUnread, customerAsks } from "../services/ask.ts";
 import { canRenewQr } from "../../shared/live.ts";
 import { pickupSlots } from "../../shared/queue.ts";
-import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
-import { applyCode, publicCodes } from "../services/discounts.ts";
-import { applyPlatformCode, onPlatformOrderCompleted, type PlatformApplied } from "../services/invite.ts";
-import { customerCodeOver } from "../services/customer-codes.ts";
-import { dietNote, parseDiet } from "../../shared/diet.ts";
-import { comboable, livePromos, publicPromos } from "../services/promos.ts";
-import { applyPromos, comboIdOf, type ComboConfig, type PromoLine } from "../../shared/promo.ts";
-import { payshopMethods } from "../services/shops.ts";
+import { bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
+import { publicCodes } from "../services/discounts.ts";
+import { onPlatformOrderCompleted } from "../services/invite.ts";
+import { livePromos, publicPromos } from "../services/promos.ts";
 import { demoOrderError } from "../services/demo.ts";
 import { CUSTOMER_TERMS_VERSION } from "../../shared/terms.ts";
-import { normalizeTableLabel } from "../../shared/table.ts";
 import { withBusy } from "../../shared/busy.ts";
 
 const customer = new Hono<AppEnv>();
@@ -193,175 +175,9 @@ customer.get("/img/*", async (c) => {
 });
 
 // ---------- คำนวณราคา / สร้างออเดอร์ ----------
-type CartInput = {
-  shopId: string;
-  items: { id: string; qty: number; choices?: string[]; note?: string }[];
-  method: Order["method"];
-  lat?: number;
-  lng?: number;
-  phone?: string;
-  note?: string;
-  /** ชื่อจุดส่งมาจากไหน (แอปรุ่นเก่าไม่ส่ง) */
-  placeBy?: string;
-  tableLabel?: string;
-  /** รหัสรอบโต๊ะ (กินที่ร้าน สั่งเพิ่มหลายรอบ) สร้างจากเครื่องลูกค้า */
-  tableSession?: string;
-  /** นัดรับ: เวลาเริ่มช่วง (unix) เฉพาะรับที่ร้าน · ไม่ส่ง = รับเร็วที่สุด */
-  pickupAt?: number;
-  /** ลูกค้าเข้าร้านจากการ์ดโฆษณาในรายการร้าน (คิดค่าโฆษณาเมื่อออเดอร์สำเร็จ) */
-  fromAd?: boolean;
-  /** โค้ดส่วนลดของร้าน (1 โค้ดต่อออเดอร์) */
-  discountCode?: string;
-  /** ส่งข้อมูลการกิน (แพ้อาหาร ระดับเผ็ด) ที่ตั้งไว้ในบัญชีให้ร้านในออเดอร์นี้ */
-  sendDiet?: boolean;
-  /** promptpay = QR พร้อมเพย์ + สลิป (ค่าเริ่มต้น), payshop = จ่ายตรงกับร้านผ่านเป๋าตัง */
-  payMethod?: "promptpay" | "payshop";
-};
-
-async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userId: string | null) {
-  const raw = await c.env.DB.prepare(`SELECT * FROM shops WHERE id = ? AND status = 'approved' AND ${notSuspendedSql()}`).bind(input.shopId).first<Shop>();
-  if (!raw) return { error: "ไม่พบร้าน" } as const;
-  const shop = withBusy(await openShop(c.env, raw), now());
-  if (!isShopOpen(shop, now())) return { error: "ร้านปิดอยู่ตอนนี้" } as const;
-  if (input.method === "delivery" && raw.accept_delivery && !shop.accept_delivery) return { error: "ร้านพักการส่งชั่วคราว เลือกรับที่ร้านหรือกินที่ร้านได้" } as const;
-  const methodOk = { pickup: shop.accept_pickup, delivery: shop.accept_delivery, dinein: shop.accept_dinein }[input.method];
-  if (!methodOk) return { error: "ร้านไม่ได้เปิดรับวิธีนี้" } as const;
-  const lines = (input.items ?? []).filter((l) => Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 50);
-  if (!lines.length) return { error: "ตะกร้าว่าง" } as const;
-
-  // โปรที่ใช้ได้ตอนนี้ (คอมโบคิดเป็นราคาบรรทัด ที่เหลือคิดเป็นส่วนลด)
-  const live = await livePromos(c.env, shop.id, now());
-  const comboById = new Map(live.filter((p) => p.kind === "combo").map((p) => [p.id, p]));
-  const comboIds = [...new Set(lines.map((l) => comboIdOf(l.id)).filter((x): x is string => !!x))];
-  for (const cid of comboIds) if (!comboById.has(cid)) return { error: "โปรชุดในตะกร้าหมดเวลาแล้ว ลบออกแล้วสั่งใหม่" } as const;
-  const ids = [
-    ...new Set([
-      ...lines.filter((l) => !comboIdOf(l.id)).map((l) => l.id),
-      ...comboIds.flatMap((cid) => (comboById.get(cid)!.config as ComboConfig).items.map((x) => x.id)),
-    ]),
-  ];
-  const { results: menu } = ids.length
-    ? await c.env.DB.prepare(
-        `SELECT id, name, price, available, options, ingredients FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(",")})`
-      )
-        .bind(shop.id, ...ids)
-        .all<{ id: string; name: string; price: number; available: number; options: string; ingredients: string }>()
-    : { results: [] };
-  const out = await outIngredients(c.env, [shop.id]);
-  const byId = new Map(menu.map((m) => [m.id, stockItem(m, out)]));
-  const priced = [];
-  const promoLines: PromoLine[] = [];
-  for (const l of lines) {
-    const note = typeof l.note === "string" ? l.note.trim().slice(0, 100) || null : null;
-    const cid = comboIdOf(l.id);
-    if (cid) {
-      const p = comboById.get(cid)!;
-      const cfg = p.config as ComboConfig;
-      const parts = cfg.items.map((x) => ({ ...x, m: byId.get(x.id) }));
-      if (parts.some((x) => !x.m)) return { error: `${p.name}: มีเมนูในชุดที่ไม่มีแล้ว` } as const;
-      const gone = parts.find((x) => !x.m!.available || !comboable(x.m!));
-      if (gone) return { error: `${p.name}: ${gone.m!.name} หมดแล้ว` } as const;
-      const text = parts.map((x) => (x.qty > 1 ? `${x.m!.name} ×${x.qty}` : x.m!.name)).join(" + ");
-      priced.push({ id: l.id, name: p.name, available: 1, price: cfg.price, qty: l.qty, options_text: text, note, choices: [] as string[] });
-      continue;
-    }
-    const m = byId.get(l.id);
-    if (!m) return { error: "มีเมนูที่ไม่มีแล้วในตะกร้า" } as const;
-    if (!m.available) return { error: `${m.name} หมดแล้ว` } as const;
-    const sel = priceSelection(m.options, Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String) : []);
-    if ("error" in sel) return { error: `${m.name}: ${sel.error}` } as const;
-    const choices = Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String).sort() : [];
-    priced.push({ id: m.id, name: m.name, available: m.available, price: m.price + sel.extra, qty: l.qty, options_text: sel.text, note, choices });
-    promoLines.push({ id: m.id, base: m.price, qty: l.qty });
-  }
-  const subtotal = priced.reduce((s, l) => s + l.price * l.qty, 0);
-  // โปรเมนู/แถม หักก่อนคิดค่าส่ง (ขั้นค่าส่งและขั้นต่ำใช้ค่าอาหารหลังหักโปรเมนู)
-  const itemOnly = applyPromos(live, promoLines, subtotal, 0);
-  const foodAfterItems = subtotal - itemOnly.itemSaving;
-
-  let deliveryFee = 0;
-  let distanceM: number | null = null;
-  let nextFreeAt: number | null = null;
-  if (input.method === "delivery") {
-    if (typeof input.lat !== "number" || typeof input.lng !== "number") return { error: "กรุณาปักหมุดจุดส่ง", needsPin: true } as const;
-    if (shop.lat == null || shop.lng == null) return { error: "ร้านยังไม่ได้ตั้งตำแหน่งร้าน" } as const;
-    const km = roadDistanceKm(shop.lat, shop.lng, input.lat, input.lng, Number(c.env.ROAD_FACTOR) || 1.3);
-    distanceM = Math.round(km * 1000);
-    const fee = computeDeliveryFee(parseDeliveryConfig(shop.delivery_config), foodAfterItems, km);
-    if (!fee.ok) {
-      const msg =
-        fee.reason === "below_min_order"
-          ? `ร้านส่งขั้นต่ำ ${(fee.minOrder! / 100).toLocaleString("th-TH")}฿`
-          : fee.reason === "too_far"
-            ? `ไกลเกินระยะส่งของร้าน (ไม่เกิน ${fee.maxKm} กม.)`
-            : "ร้านยังไม่ได้ตั้งค่าส่ง";
-      return { error: msg, distanceM } as const;
-    }
-    deliveryFee = fee.fee;
-    nextFreeAt = fee.nextFreeAt;
-  }
-  const payMethod = input.payMethod === "payshop" ? "payshop" : "promptpay";
-  if (payMethod === "payshop") {
-    const ps = payshopMethods(shop);
-    if (!ps) return { error: "ร้านนี้ไม่ได้เปิดจ่ายผ่านเป๋าตัง" } as const;
-    if (input.method === "delivery") return { error: "จ่ายตรงกับร้านใช้ได้เฉพาะรับที่ร้านและกินที่ร้าน" } as const;
-    if (!ps[input.method]) return { error: "ร้านไม่ได้เปิดจ่ายผ่านเป๋าตังกับวิธีรับนี้" } as const;
-  }
-  // ซื้อครบลด / ส่งฟรี (ใช้ค่าส่งจริงเทียบความคุ้ม)
-  const promo = applyPromos(live, promoLines, subtotal, deliveryFee);
-  if (promo.freeDelivery) {
-    deliveryFee = 0;
-    nextFreeAt = null;
-  }
-  const promoDiscount = promo.itemSaving + promo.spendSaving;
-  const promoText =
-    promo.applied
-      .map((a) => a.name)
-      .join(", ")
-      .slice(0, 200) || null;
-  // โค้ดส่วนลด: ลดจากค่าอาหารหลังหักโปร (ไม่รวมค่าส่ง) · ใช้ไม่ได้ = แจ้งเหตุผล แต่ยังคิดราคาปกติให้ดูได้
-  // ไม่ใช่โค้ดร้าน → ลองเป็นโค้ดของแพลตฟอร์ม (รหัสชวนเพื่อน / โค้ดรางวัล ใช้ได้ทุกร้าน · แพลตฟอร์มออกส่วนลด ร้านได้เต็มราคา)
-  let discount = 0;
-  let discountCode: { id: string; code: string } | null = null;
-  let discountError: string | null = null;
-  let platform: PlatformApplied | null = null;
-  if (typeof input.discountCode === "string" && input.discountCode.trim()) {
-    const d = await applyCode(c.env, shop.id, input.discountCode, userId, subtotal - promoDiscount, now());
-    if ("error" in d) {
-      const p = d.notFound ? await applyPlatformCode(c.env, input.discountCode, userId, subtotal - promoDiscount, now(), shop.id) : null;
-      if (p && "error" in p) discountError = p.error;
-      else if (p) {
-        platform = p;
-        discount = p.amount;
-      } else discountError = d.error;
-    } else {
-      discount = d.amount;
-      discountCode = { id: d.code.id, code: d.code.code };
-    }
-  }
-  return {
-    shop,
-    priced,
-    subtotal,
-    deliveryFee,
-    distanceM,
-    nextFreeAt,
-    payMethod,
-    promoDiscount,
-    promoText,
-    promoApplied: promo.applied,
-    freeDelivery: promo.freeDelivery,
-    discount,
-    discountCode,
-    discountError,
-    platform,
-    total: subtotal - promoDiscount - discount + deliveryFee,
-  } as const;
-}
-
 customer.post("/quote", async (c) => {
   const input = await c.req.json<CartInput>();
-  const r = await priceCart(c, input, c.var.user?.id ?? null);
+  const r = await priceCart(c.env, input, c.var.user?.id ?? null);
   if ("error" in r) return c.json(r, 400);
   return c.json({
     subtotal: r.subtotal,
@@ -392,7 +208,7 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   const demoErr = target ? demoOrderError(c, target) : null;
   if (demoErr) return c.json({ error: demoErr }, 403);
   if (target && (await isCustomerBlocked(c.env, target.id, user.id))) return c.json({ error: "ร้านนี้ไม่รับออเดอร์จากบัญชีของคุณ", code: "blocked_by_shop" }, 403);
-  const r = await priceCart(c, input, user.id);
+  const r = await priceCart(c.env, input, user.id);
   if ("error" in r) return c.json(r, 400);
   if (r.discountError) return c.json({ error: r.discountError }, 400);
   const phone = (input.phone ?? "").replace(/[^\d+]/g, "");
@@ -406,77 +222,10 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
     pickupAt = slot.at;
   }
 
-  const id = newId();
   const t = now();
-  const ttl = (Number(c.env.QR_TTL_MIN) || 10) * 60;
-  const code = orderCode();
-  // ยอด 0 บาท (เมนูฟรีล้วน หรือส่วนลดหักหมด): ไม่มีอะไรให้จ่าย ไปรอร้านรับเลย (เจ้าของตัดสิน 26 ธ.ค. 2569)
-  const free = r.total === 0;
-  const stmts = [
-    c.env.DB.prepare(
-      `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone,
-        delivery_lat, delivery_lng, delivery_note, distance_m, table_label, table_session, pickup_code, qr_payload, qr_expires_at, created_at, updated_at, pickup_at,
-        discount, discount_code_id, discount_code, pay_method, promo_discount, promo_text,
-        platform_discount, platform_code_id, invited_by, diet_note, place_by)
-       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      id,
-      code,
-      r.shop.id,
-      user.id,
-      input.method,
-      r.subtotal,
-      r.deliveryFee,
-      r.total,
-      phone || null,
-      input.method === "delivery" ? input.lat : null,
-      input.method === "delivery" ? input.lng : null,
-      (input.note ?? "").slice(0, 200) || null,
-      r.distanceM,
-      input.method === "dinein" ? normalizeTableLabel(input.tableLabel) : null,
-      input.method === "dinein" && /^[A-Za-z0-9-]{8,40}$/.test(input.tableSession ?? "") ? input.tableSession : null,
-      input.method === "pickup" ? pickupCode() : null,
-      // จ่ายตรงกับร้าน: ไม่มี QR พร้อมเพย์ (ลูกค้าสแกน QR ถุงเงินของร้านเอง)
-      await seal(c.env, free || r.payMethod === "payshop" ? "" : promptPayPayload(r.shop.promptpay_id, r.total)),
-      r.payMethod === "payshop" ? t : t + ttl,
-      t,
-      t,
-      pickupAt,
-      r.discount,
-      r.discountCode?.id ?? null,
-      r.discountCode?.code ?? r.platform?.code ?? null,
-      free ? "promptpay" : r.payMethod,
-      r.promoDiscount,
-      r.promoText,
-      r.platform?.amount ?? 0,
-      r.platform?.codeId ?? null,
-      r.platform?.invitedBy ?? null,
-      // ข้อมูลการกิน: ส่งเฉพาะเมื่อลูกค้าเลือก "ส่งข้อมูลการกินให้ร้าน" ในออเดอร์นี้
-      input.sendDiet === true ? dietNote(parseDiet(user.diet_json)) : null,
-      input.method === "delivery" && ["typed", "search", "near"].includes(input.placeBy ?? "") ? input.placeBy : null
-    ),
-    ...r.priced.map((l) =>
-      c.env.DB.prepare(
-        "INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note, choices) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(newId(), id, l.id, l.name, l.price, l.qty, l.options_text, l.note, l.choices.length ? JSON.stringify(l.choices) : null)
-    ),
-  ];
-  // auto_passed: แอปร้านรุ่นเก่าที่ไม่รู้จัก free จะขึ้นปุ่มรับออเดอร์ได้เลย ไม่ถามหาสลิป
-  if (free)
-    stmts.push(
-      bumpQueue(c.env, r.shop.id, t),
-      c.env.DB.prepare(
-        `UPDATE orders SET status = 'slip_review', paid_claimed_at = ?, slip_check = ?, queue_no = ${QUEUE_LAST} WHERE id = ? AND status = 'pending_payment'`
-      ).bind(t, JSON.stringify({ free: true, auto_passed: true, verdict: "pass" }), r.shop.id, bkkDay(t), id)
-    );
-  await c.env.DB.batch(stmts);
-  if (r.platform?.codeId && (await customerCodeOver(c.env, r.platform.codeId, id, t))) {
-    await c.env.DB.batch([
-      c.env.DB.prepare("DELETE FROM order_items WHERE order_id = ?").bind(id),
-      c.env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(id),
-    ]);
-    return c.json({ error: "โค้ดนี้มีคนใช้ครบแล้ว" }, 409);
-  }
+  const saved = await saveOrder(c.env, { input, cart: r, user, phone, pickupAt, t });
+  if (!saved) return c.json({ error: "โค้ดนี้มีคนใช้ครบแล้ว" }, 409);
+  const { id, code, free } = saved;
   // กดแบนเนอร์ร้านนี้มาวันนี้ = คนที่สั่งจากแบนเนอร์ (สถิติอย่างเดียว ไม่คิดเงิน)
   c.executionCtx.waitUntil(
     deviceOf(c)
@@ -885,13 +634,8 @@ customer.post("/orders/:id/new-qr", requireUser, rateLimit("new-qr", 10, 600), a
   const out = await outIngredients(c.env, [shop.id]);
   const gone = menu.find((m) => !m.id || m.deleted_at || !stockItem(m, out).available);
   if (gone) return c.json({ error: `${gone.line} หมดแล้ว สั่งใหม่โดยเลือกเมนูอื่น`, code: "item_gone" }, 409);
-  const until = t + (Number(c.env.QR_TTL_MIN) || 10) * 60;
-  const r = await c.env.DB.prepare(
-    "UPDATE orders SET status = 'pending_payment', qr_payload = ?, qr_expires_at = ?, updated_at = ? WHERE id = ? AND status IN ('pending_payment','awaiting_slip') AND paid_claimed_at IS NULL"
-  )
-    .bind(await seal(c.env, promptPayPayload((await unseal(c.env, shop.promptpay_id)) ?? "", order.total)), until, t, order.id)
-    .run();
-  if (!r.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
+  const until = await renewQr(c.env, order, shop, t);
+  if (!until) return c.json({ error: ORDER_MOVED }, 409);
   return c.json({ ok: true, qr_expires_at: until });
 });
 
@@ -915,9 +659,8 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
 // ---------- โอนขาด: จ่ายเฉพาะส่วนที่ขาด (ธนาคารยืนยันก้อนแรกแล้วเท่านั้น) ----------
 async function restOrder(c: Context<AppEnv>) {
   const found = await loadOrderFor(c, c.req.param("id")!);
-  if (!found || found.role !== "customer" || found.order.status !== "slip_review") return null;
-  const check = JSON.parse(found.order.slip_check ?? "{}") as { rest?: SlipRest };
-  return check.rest && check.rest.state !== "ok" ? { ...found, check: check as any, rest: check.rest } : null;
+  const owed = found?.role === "customer" ? restOwed(found.order) : null;
+  return found && owed ? { ...found, ...owed } : null;
 }
 /** แอปวาด QR เอง · เว็บใช้รูป */
 customer.get("/orders/:id/rest-qr", requireUser, async (c) => {
@@ -939,31 +682,13 @@ customer.get("/orders/:id/rest-qr.svg", requireUser, async (c) => {
 customer.post("/orders/:id/rest-slip", requireUser, rateLimit("slip", 10, 600), async (c) => {
   const f = await restOrder(c);
   if (!f) return c.json({ error: "ออเดอร์นี้ไม่มียอดที่ต้องจ่ายเพิ่ม" }, 409);
-  const { order, shop, check, rest } = f;
+  const { order, shop, rest } = f;
   const slip = await takeSlip(c.env, await c.req.formData());
   if ("error" in slip) return c.json({ error: slip.error, ...(slip.code ? { code: slip.code } : {}) }, slip.status);
-  const owner = `rest:${order.id}`;
-  const refKeys = await slipRefKeys(c.env, slip.qr.transRef, slip.hash);
-  const used = await findSlipOwner(c.env, refKeys);
-  if (used && used !== owner) return c.json({ error: used === order.id ? "สลิปนี้ส่งไปแล้ว ใช้สลิปของการโอนส่วนที่ขาด" : "สลิปนี้ถูกใช้แล้ว" }, 409);
-  const t = now();
-  if (!(await claimSlipRef(c.env, refKeys, owner, t))) return c.json({ error: "สลิปนี้ถูกใช้แล้ว" }, 409);
-  const key = `slips/${order.id}/rest-${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
-  await putSlip(c.env, key, slip.buf, slip.type);
-  const bank =
-    slip.image === "mismatch" ? null : await askBankForShop(c.env, shop, slip.qr, { amount: rest.due, from: order.created_at, until: t, kind: "rest" });
-  const ok = bank?.state === "ok" && slip.image !== "mismatch";
-  const auto = ok && !check.reused && !c.var.user!.verify_mode;
-  const next = ok
-    ? { ...restPaid(check, rest, bank.at), ...(auto ? { auto_passed: true } : {}) }
-    : { ...check, rest: { paid: rest.paid, due: rest.due, sent: true, ...(slip.image === "mismatch" ? { state: "bad" } : bank ? { state: bank.state } : {}) } };
-  const saved = await c.env.DB.prepare(
-    `UPDATE orders SET rest_slip_key = ?, rest_trans_ref = ?, rest_bank = ?, slip_check = ?, updated_at = ? WHERE id = ? AND status = 'slip_review' AND slip_check = ?`
-  )
-    .bind(key, await seal(c.env, slip.qr.transRef), slip.qr.bankCode, JSON.stringify(next), t, order.id, order.slip_check)
-    .run();
-  if (!saved.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
-  c.executionCtx.waitUntil(recheckLater(c.env, bank, ok, { kind: "rest", id: order.id, key }));
+  const r = await attachRestSlip(c.env, { order, shop, slip, payer: c.var.user! });
+  if ("error" in r) return c.json({ error: r.error }, 409);
+  c.executionCtx.waitUntil(r.later);
+  const ok = r.paid;
   const due = [(rest.due / 100).toLocaleString("th-TH"), (rest.due / 100).toLocaleString("en-US")];
   c.executionCtx.waitUntil(
     notifyShopTeam(c.env, shop, {
@@ -1011,16 +736,7 @@ customer.post("/orders/:id/paid-at-shop", requireUser, rateLimit("slip", 10, 600
   const { order } = found;
   if (order.pay_method !== "payshop") return c.json({ error: "ออเดอร์นี้จ่ายด้วยพร้อมเพย์" }, 409);
   if (order.status !== "pending_payment") return c.json({ error: "ออเดอร์นี้แจ้งจ่ายแล้ว" }, 409);
-  const t = now();
-  const check = { pay_method: "payshop", needs_shop_confirm: true, minutes_since_order: Math.round((t - order.created_at) / 60) };
-  const res = await c.env.DB.batch([
-    ...(order.queue_no == null ? [bumpQueue(c.env, order.shop_id, t, { order: order.id, in: ["pending_payment"] })] : []),
-    c.env.DB.prepare(
-      `UPDATE orders SET status = 'slip_review', paid_claimed_at = ?, slip_check = ?, updated_at = ?,
-       queue_no = COALESCE(queue_no, ${QUEUE_LAST}) WHERE id = ? AND status = 'pending_payment'`
-    ).bind(t, JSON.stringify(check), t, order.shop_id, bkkDay(t), order.id),
-  ]);
-  if (!res.at(-1)!.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
+  if (!(await claimPaidAtShop(c.env, order, now()))) return c.json({ error: ORDER_MOVED }, 409);
   c.executionCtx.waitUntil(
     notifyShopTeam(c.env, found.shop, {
       kind: "order_new",
@@ -1054,23 +770,13 @@ customer.post("/orders/:id/cancel", requireUser, async (c) => {
   const t = now();
   // ยังไม่ได้จ่าย → ยกเลิกได้เลย
   if (["pending_payment", "awaiting_slip"].includes(order.status) && !order.paid_claimed_at) {
-    const r = await c.env.DB.prepare("UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = ?")
-      .bind(reason, t, order.id, order.status)
-      .run();
-    if (!r.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
+    if (!(await cancelUnpaid(c.env, order, reason, t))) return c.json({ error: ORDER_MOVED }, 409);
     return c.json({ ok: true, refund: false });
   }
   // แนบสลิปพร้อมเพย์แล้ว แต่ร้านยังไม่รับ → ยกเลิกได้ ร้านโอนคืนเต็ม (ขั้นตอนเดียวกับร้านปฏิเสธ)
   if (order.status === "slip_review" && order.pay_method !== "payshop") {
-    const r = await c.env.DB.prepare("UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = 'slip_review'")
-      .bind(reason, t, order.id)
-      .run();
-    if (!r.meta.changes) return c.json({ error: "ร้านรับออเดอร์ไปแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท" }, 409);
-    const due = await refundDue(c.env, order);
-    if (due > 0)
-      await c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(newId(), order.id, due, `ลูกค้ายกเลิกก่อนร้านรับ${reason ? `: ${reason}` : ""}`, t, t)
-        .run();
+    const { moved, due } = await cancelPaid(c.env, order, reason, t);
+    if (!moved) return c.json({ error: "ร้านรับออเดอร์ไปแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท" }, 409);
     c.executionCtx.waitUntil(
       notifyShopTeam(c.env, shop, {
         kind: "order_cancelled",
@@ -1092,13 +798,7 @@ customer.post("/orders/:id/received", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   if (!CUSTOMER_CAN_COMPLETE.includes(found.order.status)) return c.json({ error: "ยังยืนยันรับไม่ได้" }, 409);
-  const [, done] = await c.env.DB.batch([
-    countCleanOrder(c.env, found.order.customer_id, { order: found.order.id, in: CUSTOMER_CAN_COMPLETE }),
-    c.env.DB.prepare(`UPDATE orders SET status = 'completed', updated_at = ? WHERE id = ? AND ${statusIn(CUSTOMER_CAN_COMPLETE)}`).bind(now(), found.order.id),
-  ]);
-  if (!done.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
-  // ออเดอร์จากการ์ดโฆษณาสำเร็จ → คิดค่าโฆษณา เหมือนตอนร้านกดจบ
-  if (found.order.from_ad) await chargeAdOrder(c.env, found.order.id);
+  if (!(await completeByCustomer(c.env, found.order, now()))) return c.json({ error: ORDER_MOVED }, 409);
   if (found.order.invited_by || found.order.platform_code_id) c.executionCtx.waitUntil(onPlatformOrderCompleted(c.env, found.order));
   c.executionCtx.waitUntil(syncLive(c.env, found.shop.id, now()));
   return c.json({ ok: true });
@@ -1134,23 +834,7 @@ customer.post("/orders/:id/refund-info", requireUser, async (c) => {
     account = parsed.account;
     if (b.save === true && canSave) await saveRefundAccount(c.env, user.id, account);
   }
-  const t = now();
-  // สำเนาของเรื่องนี้แยกจากที่บันทึกไว้: ร้านเห็นเฉพาะตอนต้องโอน และลบเมื่อปิดเรื่อง (closeRefund)
-  const saved = await c.env.DB.prepare(
-    `UPDATE refunds SET status = 'awaiting_transfer', channel = ?, account_no = ?, account_name = ?, bank = ?,
-     deadline_at = ?, updated_at = ? WHERE id = ? AND status IN ('awaiting_info', 'awaiting_transfer')`
-  )
-    .bind(
-      account.channel,
-      await seal(c.env, account.account_no),
-      await seal(c.env, account.account_name),
-      await seal(c.env, account.bank),
-      t + 24 * 3600,
-      t,
-      r.id
-    )
-    .run();
-  if (!saved.meta.changes) return c.json({ error: REFUND_MOVED }, 409);
+  if (!(await setRefundAccount(c.env, r.id, account))) return c.json({ error: REFUND_MOVED }, 409);
   return c.json({ ok: true });
 });
 
@@ -1179,20 +863,9 @@ customer.post("/orders/:id/refund-not-received", requireUser, async (c) => {
   // ข้อความเล่าให้ทีมงานฟัง (ไม่บังคับ) แอดมินเห็นในหน้าเรื่องร้องเรียน
   const body = await c.req.json<{ note?: unknown }>().catch(() => ({}) as { note?: unknown });
   const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) || null : null;
-  const t = now();
-  const res = await c.env.DB.batch([
-    // เปิดเรื่องก่อนแล้วค่อยเปลี่ยนสถานะ: เรื่องคืนเงินไม่ได้อยู่ขั้น "โอนแล้ว" แล้ว = ไม่ทำทั้งชุด
-    // เคยแจ้งและแอดมินให้ร้านโอนใหม่แล้วแต่ยังไม่ได้อีก = เปิดเรื่องเดิมใหม่ (หนึ่งออเดอร์มีเรื่องแบบนี้ได้แถวเดียว)
-    c.env.DB.prepare(
-      `INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at)
-       SELECT ?, 'refund_not_received', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM refunds WHERE id = ? AND status = 'sent')
-       ON CONFLICT(order_id, kind) DO UPDATE SET status = 'open', note = excluded.note, created_at = excluded.created_at, resolved_at = NULL, slip_shared_at = NULL
-         WHERE disputes.status <> 'open'`
-    ).bind(newId(), r.order_id, order.shop_id, order.customer_id, note, t, r.id),
-    c.env.DB.prepare("UPDATE refunds SET status = 'disputed', updated_at = ? WHERE id = ? AND status = 'sent'").bind(t, r.id),
-  ]);
-  if (!res[1]!.meta.changes) return c.json({ error: REFUND_MOVED }, 409);
-  if (res[0]!.meta.changes) c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("refund_not_received", order.code), { shopId: order.shop_id }));
+  const d = await disputeRefund(c.env, r, order, note);
+  if (!d.moved) return c.json({ error: REFUND_MOVED }, 409);
+  if (d.opened) c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("refund_not_received", order.code), { shopId: order.shop_id }));
   return c.json({ ok: true });
 });
 
