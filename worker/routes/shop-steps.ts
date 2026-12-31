@@ -2,11 +2,11 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv, Order } from "../types.ts";
 import { now } from "../services/auth.ts";
-import { chargeAdOrder } from "../services/ads.ts";
 import { onPlatformOrderCompleted } from "../services/invite.ts";
-import { NEXT_STATUS, ORDER_MOVED, countCleanOrder } from "../services/orders.ts";
+import { completeByShop } from "../services/order-moves.ts";
+import { NEXT_STATUS, ORDER_MOVED } from "../services/orders.ts";
 import { CAN_UNDO, asShopSees, holdStep, moveOrder, moved, settleStep, stepOf, undoStep } from "../services/order-step.ts";
-import { shopOrder } from "./shop.ts";
+import { withOrder } from "../services/shop-access.ts";
 
 export const shopSteps = new Hono<AppEnv>();
 
@@ -16,29 +16,25 @@ export async function stepAsk(c: Context<AppEnv>) {
   return { undo: b?.undo === true, from: typeof b?.from === "string" ? b.from : null };
 }
 
-shopSteps.post("/orders/:id/confirm-payment", async (c) => {
-  const f = await shopOrder(c);
-  if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  if (f.o.status !== "slip_review") return c.json({ error: "ออเดอร์นี้ไม่ได้รอตรวจสลิป" }, 409);
+shopSteps.post("/orders/:id/confirm-payment", withOrder, async (c) => {
+  if (c.var.order.status !== "slip_review") return c.json({ error: "ออเดอร์นี้ไม่ได้รอตรวจสลิป" }, 409);
   if ((await stepAsk(c)).undo) {
-    const held = await holdStep(c.env, f.o, "preparing");
+    const held = await holdStep(c.env, c.var.order, "preparing");
     if (!held) return c.json({ error: ORDER_MOVED }, 409);
     if (held.after) c.executionCtx.waitUntil(held.after);
     return c.json({ ok: true, status: "preparing", undo: held.undo });
   }
   // แอปรุ่นเก่ากดรับซ้ำระหว่างที่อีกเครื่องรอย้อนกลับ = รับไปแล้ว
-  if ((await stepOf(c.env, f.o.id)) || !(await moveOrder(c.env, f.o, "preparing"))) return c.json({ error: ORDER_MOVED }, 409);
-  c.executionCtx.waitUntil(moved(c.env, f.o, "preparing"));
+  if ((await stepOf(c.env, c.var.order.id)) || !(await moveOrder(c.env, c.var.order, "preparing"))) return c.json({ error: ORDER_MOVED }, 409);
+  c.executionCtx.waitUntil(moved(c.env, c.var.order, "preparing"));
   return c.json({ ok: true, status: "preparing" });
 });
 
-shopSteps.post("/orders/:id/advance", async (c) => {
-  const f = await shopOrder(c);
-  if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+shopSteps.post("/orders/:id/advance", withOrder, async (c) => {
   const ask = await stepAsk(c);
-  if (ask.from && ask.from !== (await asShopSees(c.env, f.o)).status) return c.json({ error: ORDER_MOVED }, 409);
+  if (ask.from && ask.from !== (await asShopSees(c.env, c.var.order)).status) return c.json({ error: ORDER_MOVED }, 409);
   // ขั้นก่อนหน้ายังรอครบเวลา: แจ้งลูกค้าขั้นนั้นทันทีแล้วไปต่อ
-  const { order: o, after } = await settleStep(c.env, f.o);
+  const { order: o, after } = await settleStep(c.env, c.var.order);
   const told = Promise.resolve(after);
   c.executionCtx.waitUntil(told);
   const next = NEXT_STATUS[o.method][o.status];
@@ -57,23 +53,15 @@ shopSteps.post("/orders/:id/advance", async (c) => {
 /** เปลี่ยนสถานะทันที (แอปรุ่นเก่า ส่งถึง และจบออเดอร์) · false = มีคนเปลี่ยนไปก่อน */
 async function setNow(c: Context<AppEnv>, o: Order, next: Order["status"]) {
   const t = now();
-  if (CAN_UNDO.includes(next)) return moveOrder(c.env, o, next, t);
-  const r = await c.env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?").bind(next, t, o.id, o.status).run();
-  if (!r.meta.changes) return false;
-  if (next === "completed") {
-    await countCleanOrder(c.env, o.customer_id).run();
-    // ออเดอร์จากการ์ดโฆษณาสำเร็จ → คิดค่าโฆษณา
-    if (o.from_ad) await chargeAdOrder(c.env, o.id);
-    // ชวนเพื่อน: ปิดโค้ดแพลตฟอร์มที่ใช้ + ออกรางวัลให้ผู้ชวน
-    if (o.invited_by || o.platform_code_id) c.executionCtx.waitUntil(onPlatformOrderCompleted(c.env, o, t));
-  }
+  if (next !== "completed") return moveOrder(c.env, o, next, t);
+  if (!(await completeByShop(c.env, o, t))) return false;
+  // ชวนเพื่อน: ปิดโค้ดแพลตฟอร์มที่ใช้ + ออกรางวัลให้ผู้ชวน
+  if (o.invited_by || o.platform_code_id) c.executionCtx.waitUntil(onPlatformOrderCompleted(c.env, o, t));
   return true;
 }
 
-shopSteps.post("/orders/:id/undo", async (c) => {
-  const f = await shopOrder(c);
-  if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  return undoAnswer(c, f.o);
+shopSteps.post("/orders/:id/undo", withOrder, async (c) => {
+  return undoAnswer(c, c.var.order);
 });
 
 /** id = รหัสที่ได้ตอนกดเลื่อนสถานะ: ย้อนได้เฉพาะขั้นนั้น */

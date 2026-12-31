@@ -361,6 +361,8 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     let total: Int
     /// จ่ายเพิ่มในแชทแล้ว: ร้านยกเลิกต้องคืนรวมยอดนี้
     let extrasPaid: Int?
+    /// ร้านแจ้งว่าไม่ได้รับเงินแล้ว: "open" รอแอดมินตรวจ · "closed" แอดมินปิดเรื่องแล้ว แจ้งซ้ำไม่ได้
+    let notPaidReport: String?
     let discount: Int?
     let discountCode: String?
     let promoDiscount: Int?
@@ -397,6 +399,10 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
 
     /// ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
     var free: Bool { total == 0 }
+    /// แจ้งว่าไม่ได้รับเงินได้: ออเดอร์จบแล้ว และยังไม่เคยแจ้ง (เฉพาะเจ้าของ)
+    var canReportUnpaid: Bool { paidAt != nil && status == "completed" && notPaidReport == nil }
+    /// ขึ้นแทนปุ่มหลังแจ้งไปแล้ว
+    var unpaidNote: String? { notPaidReport.map { $0 == "open" ? "แจ้งแอดมินว่าไม่ได้รับเงินแล้ว รอตรวจ" : "แอดมินตรวจเรื่องไม่ได้รับเงินแล้ว" } }
     /// ยอดที่ต้องคืนถ้ายกเลิกตอนนี้
     var refundDue: Int { total + (extrasPaid ?? 0) }
     /// สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ

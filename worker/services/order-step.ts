@@ -39,8 +39,10 @@ export const asShopSees = async (env: Env, o: Order) => applyStep(o, await stepO
 
 /** เปลี่ยนสถานะทันที · false = มีคนเปลี่ยนไปก่อน */
 export async function moveOrder(env: Env, o: Order, to: Status, t = now()) {
-  const r = await env.DB.prepare(`UPDATE orders SET status = ?, updated_at = ?, ${stamp(to)} WHERE id = ? AND status = ?`)
-    .bind(to, t, t, o.id, o.status)
+  // ส่งถึงไม่มีเวลาของตัวเอง (อาหารเสร็จนับตอนออกไปส่งแล้ว)
+  const at = CAN_UNDO.includes(to);
+  const r = await env.DB.prepare(`UPDATE orders SET status = ?, updated_at = ?${at ? `, ${stamp(to)}` : ""} WHERE id = ? AND status = ?`)
+    .bind(...(at ? [to, t, t] : [to, t]), o.id, o.status)
     .run();
   return r.meta.changes > 0;
 }

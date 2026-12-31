@@ -359,12 +359,14 @@ final class ShopStore: ObservableObject {
             // คำขอที่กำลังวิ่งอยู่อาจเก่ากว่าปุ่มที่เพิ่งกด รอให้จบแล้วดึงใหม่
             while loadingOrders { try? await Task.sleep(nanoseconds: 80_000_000) }
             await loadOrders()
+            if action == "not-paid" { await loadDone() } // ออเดอร์ที่ปิดนานแล้วมาจากรายการทั้งวัน
             return true
         } catch {
             Haptic.error()
             Chime.shared.play(.error)
             Toast.show(error)
             await loadOrders()
+            if action == "not-paid" { await loadDone() }
             return false
         }
     }

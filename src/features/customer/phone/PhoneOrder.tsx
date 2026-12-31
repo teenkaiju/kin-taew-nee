@@ -24,7 +24,7 @@ import { customerSound } from "@/lib/sound.ts";
 import { CopyIcon, PressLabel, useCopied, usePress } from "@/lib/transitions.tsx";
 import { t } from "@/lib/i18n.ts";
 import { isToday, orderTitle, PhBar, PhIcon, PhRow, PhSheet, Pinto, pintoTiers, PullPinto, shortDay } from "./kit.tsx";
-import { noteText, type ShopNote } from "@/lib/order-notes.ts";
+import { noteText } from "@/lib/order-notes.ts";
 
 const HERE = ["ready", "delivered", "served"];
 const TERMINAL = ["completed", "cancelled", "rejected"];
