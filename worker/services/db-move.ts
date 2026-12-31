@@ -105,10 +105,12 @@ export async function moveSideData(env: Env, max = MAX_PER_RUN) {
 }
 
 /** true ครั้งแรกของวันสำหรับเรื่องนี้ */
-export async function firstToday(env: Env, key: string) {
-  const day = String(Math.floor(Date.now() / 86400_000));
+export const firstToday = (env: Env, key: string) => onceFor(env, key, String(Math.floor(Date.now() / 86400_000)));
+
+/** true ครั้งแรกของรอบนี้ (round เช่นวันที่) สำหรับเรื่องนี้ */
+export async function onceFor(env: Env, key: string, round: string) {
   const r = await env.DB.prepare("INSERT INTO platform_settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2 WHERE value != ?2")
-    .bind(key, day)
+    .bind(key, round)
     .run();
   return (r.meta.changes ?? 0) > 0;
 }
