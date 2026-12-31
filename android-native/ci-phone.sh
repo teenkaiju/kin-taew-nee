@@ -56,8 +56,9 @@ part1() {
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
   up; shot 03-home-list; adb shell input swipe 443 600 443 1600 150; sleep 1
-  tap "ค้นหาร้านหรือเมนู"; shot 04-search; tap "ข้าวผัด"; sleep 1; shot 05-search-found
-  back; back
+  tap "ค้นหาร้านหรือเมนู"; sees "อีสาน" "หมวดในหน้าค้นหา"; shot 04-search; adb shell input text vulko; sleep 2; sees "ค้นหา “vulko”" "คำแนะนำระหว่างพิมพ์"; shot 05-search-typing
+  tap "ล้างคำค้นหา"; tap "ก๋วยเตี๋ยว" first 3; sees "เจอ " "ผลค้นหาเป็นร้าน"; sees "ใกล้สุด" "ตัวกรองในผลค้นหา"; shot 05-search-found
+  back
   login; tab 1; shot 10-spin; tap "เขย่าเลย"; shot 11-spin-result; tap "ตัวกรอง"; shot 12-spin-filter; back
   tab 2; sees "พร้อมรับ" "รายการออเดอร์"; shot 13-orders; tap "ที่ผ่านมา"; sees "ให้คะแนน" "ที่ผ่านมา"; shot 14-past
   tap "ให้คะแนน"; tap "5 ดาว"; tap "อร่อย" last; shot 15-review; tap "ส่งรีวิว"; sleep 1
@@ -89,6 +90,8 @@ part3() {
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 > /dev/null; sleep 8; sees "เข้าด้วย Google" "หน้าแรกสุด"; shot 50-welcome
   launch --ei ktn.tab 2; shot 51-out-orders; tab 4; shot 52-out-account
   launch; shot 53-out-home
+  # ต่อหลังบ้านไม่ได้: บอกเหตุผลและมีปุ่มลองใหม่
+  launch --es ktn.origin http://10.0.2.2:1 --es url /shops/demo-shop-4; sees "ต่ออินเทอร์เน็ตไม่ได้" "หน้าเน็ตหลุด"; sees "ลองใหม่" "หน้าเน็ตหลุด"; shot 54-offline
   # ตัวหนังสือใหญ่
   adb shell settings put system font_scale 1.3
   login; shot 60-large-home; tab 2; shot 61-large-orders; tab 4; shot 62-large-account; login --es url /shops/demo-shop-4; shot 63-large-shop

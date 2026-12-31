@@ -36,6 +36,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,6 +140,24 @@ fun Chip(title: String, on: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(title, style = if (on) KType.subheadline.semibold() else KType.subheadline, color = if (on) c.onInk else c.ink, maxLines = 1)
+    }
+}
+
+/** หน้าโหลดไม่ขึ้น: บอกเหตุผลและปุ่มลองใหม่ (เหมือน iOS LoadError) */
+@Composable
+fun LoadError(message: String, modifier: Modifier = Modifier, retry: suspend () -> Unit) {
+    val c = K.colors
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val off = message == com.kintaewnee.customer.api.OFFLINE
+    Column(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Icon(if (off) Icons.Outlined.WifiOff else Icons.Outlined.ErrorOutline, null, tint = c.muted, modifier = Modifier.size(36.dp))
+        Text(if (off) "ต่ออินเทอร์เน็ตไม่ได้" else message, style = KType.headline, color = c.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (off) Text("ตรวจสอบเน็ตแล้วลองใหม่", style = KType.subheadline, color = c.muted)
+        PillButton(
+            if (busy) "กำลังลองใหม่…" else "ลองใหม่", { scope.launch { busy = true; try { retry() } finally { busy = false } } },
+            Modifier.padding(top = 8.dp), height = 48.dp, size = 16, full = false, pad = 40.dp, enabled = !busy,
+        )
     }
 }
 

@@ -96,7 +96,7 @@ import com.kintaewnee.customer.ui.components.Card
 import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.ChipTone
 import com.kintaewnee.customer.ui.components.ConfirmDialog
-import com.kintaewnee.customer.ui.components.ErrorBanner
+import com.kintaewnee.customer.ui.components.LoadError
 import com.kintaewnee.customer.ui.components.Field
 import com.kintaewnee.customer.ui.components.InfoChip
 import com.kintaewnee.customer.ui.components.Loading
@@ -140,9 +140,10 @@ fun ShopScreen(shopId: String) {
     val total = carts[shopId].orEmpty().sumOf { it.qty * it.unitPrice }
     val fav = shopId in favIds
 
+    suspend fun load() { error = null; try { data = Api.fetch<ShopDetail>("/shops/$shopId") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message } }
     LaunchedEffect(shopId) {
         Funnel.track("view_shop")
-        try { data = Api.fetch<ShopDetail>("/shops/$shopId") } catch (e: Exception) { error = e.message }
+        load()
     }
     LaunchedEffect(me?.user?.id) { if (me?.user != null) AppState.favorites.loadMenus() }
 
@@ -194,7 +195,7 @@ fun ShopScreen(shopId: String) {
                     onFav = { item ->
                         if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
                     })
-                error != null -> ErrorBanner(error, Modifier.padding(16.dp))
+                error != null -> LoadError(error!!, Modifier.align(Alignment.Center)) { load() }
                 else -> Opening(shopId)
             }
             BottomSlide(count > 0, Modifier.align(Alignment.BottomCenter)) {

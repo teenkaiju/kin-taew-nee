@@ -167,6 +167,9 @@ internal object Recent {
     }
 }
 
+/** ข้อความเมื่อต่อเน็ตไม่ได้ (LoadError ใช้แยกหน้าเน็ตหลุด) */
+const val OFFLINE = "เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่"
+
 /** ตัวเรียก API กลาง (ตัวเดียวกับเว็บ) · แนบ Bearer ให้เอง · โดน 401 invalid_token = ต่ออายุแล้วลองใหม่ 1 ครั้ง */
 object Api {
     lateinit var tokens: TokenManager
@@ -362,7 +365,7 @@ object Api {
         try {
             client.newCall(req).execute()
         } catch (e: IOException) {
-            throw ApiError(0, "เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่")
+            throw ApiError(0, OFFLINE)
         }
     }
 

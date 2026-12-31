@@ -66,7 +66,10 @@ data class ShopSummary(
     val ratingCount: Int? = null,
     val queueCount: Int = 0,
     val queueMinutes: Double = 0.0,
+    /** หมวดในหน้าแรก (ร้านหนึ่งอยู่ได้หลายหมวด) · null = เซิร์ฟเวอร์รุ่นก่อน ใช้ cuisine */
+    val groups: List<String>? = null,
 ) {
+    val kinds: List<String> get() = groups ?: listOfNotNull(cuisine)
     val queueText: String get() = Queue.text(queueCount)
 }
 
@@ -76,18 +79,20 @@ data class ShopSummary(
 @Serializable data class Banner(val id: String, val shopId: String, val shopName: String, val imageUrl: String, val weight: Double = 1.0, val newShop: Boolean? = null)
 @Serializable data class BannersResponse(val banners: List<Banner> = emptyList())
 
+/** ผลค้นหา: ร้านเรียงแล้ว พร้อมเมนูที่ตรงในแต่ละร้าน · suggest = คำแนะนำระหว่างพิมพ์ (q ว่าง = หมวดที่มีร้านขาย) */
 @Serializable
-data class MenuHit(
-    val id: String,
-    val name: String,
-    val price: Int,
-    val imageUrl: String? = null,
-    val available: Boolean = true,
-    val shopId: String,
-    val shopName: String,
-    val shopOpen: Boolean = true,
+data class SearchResponse(
+    val query: SearchQuery = SearchQuery(),
+    val results: List<FoundShop> = emptyList(),
+    val similar: List<SimilarShop> = emptyList(),
+    val suggest: List<FoodSuggestion> = emptyList(),
 )
-@Serializable data class SearchResponse(val items: List<MenuHit> = emptyList())
+@Serializable data class SearchQuery(val text: String = "", val fixed: Boolean = false)
+@Serializable data class SimilarShop(val shopId: String)
+@Serializable data class FoundShop(val shopId: String, val count: Int = 0, val items: List<FoundMenu> = emptyList())
+@Serializable data class FoundMenu(val id: String, val name: String, val price: Int, val imageUrl: String? = null, val available: Boolean = true)
+/** kind = dish เมนูกลาง · group หมวด · shop ชื่อร้าน */
+@Serializable data class FoodSuggestion(val text: String, val kind: String = "", val shopId: String? = null, val shops: Int = 0)
 
 @Serializable data class OptChoice(val id: String, val name: String, val price: Int = 0, val soldOut: Boolean? = null)
 

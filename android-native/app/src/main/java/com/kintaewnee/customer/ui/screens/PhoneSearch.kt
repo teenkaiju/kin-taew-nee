@@ -128,9 +128,10 @@ import com.kintaewnee.customer.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val starters = listOf("ข้าวมันไก่", "ก๋วยเตี๋ยว", "ส้มตำ", "ข้าวผัด")
-
-/** ค้นหาเต็มหน้า (มือถือ): คำที่ค้นล่าสุด · เมนูจากทุกร้าน (/search) และร้านที่ชื่อตรง · ไม่เจอ = บอกวิธีลองต่อ */
+/**
+ * ค้นหาเต็มหน้า (มือถือ) · เหมือน iOS Views/PhoneSearch.swift
+ * ยังไม่พิมพ์ = คำที่ค้นล่าสุดและหมวดที่มีร้านขาย · ระหว่างพิมพ์ = คำแนะนำ · กดค้นหา = รายการร้าน พร้อมเมนูที่ตรงในแต่ละร้าน
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen() {
@@ -138,35 +139,70 @@ fun SearchScreen() {
     val nav = LocalNav.current
     val loc = AppState.location
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("ktn.search", android.content.Context.MODE_PRIVATE) }
     val focus = remember { FocusRequester() }
     val keys = LocalFocusManager.current
+    val me by AppState.session.me.collectAsState()
+    val favIds by AppState.favorites.ids.collectAsState()
+    val here by loc.location.collectAsState()
+    val locError by loc.error.collectAsState()
+    val locDenied by loc.denied.collectAsState()
     var typing by remember { mutableStateOf(false) }
     var q by rememberSaveable { mutableStateOf("") }
-    var hits by remember { mutableStateOf<List<MenuHit>>(emptyList()) }
-    var searched by remember { mutableStateOf("") }
+    var sent by rememberSaveable { mutableStateOf("") }
+    var suggest by remember { mutableStateOf<List<FoodSuggestion>>(emptyList()) }
+    // หมวดที่มีร้านขาย โชว์ตอนช่องยังว่าง · จำของรอบก่อนไว้ เปิดมาเห็นทันที
+    var groups by remember { mutableStateOf(Api.last<SearchResponse>(FoodFound.GROUPS)?.suggest.orEmpty()) }
+    var found by remember { mutableStateOf<FoodFound?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var openOnly by rememberSaveable { mutableStateOf(false) }
+    var near by rememberSaveable { mutableStateOf(false) }
+    var deliver by rememberSaveable { mutableStateOf(false) }
     var recent by remember { mutableStateOf(prefs.getString("recent", "").orEmpty().split("\n").filter { it.isNotEmpty() }) }
-    val all = remember { Api.last<ShopsResponse>("/shops")?.shops.orEmpty() }
-    val term = q.trim()
-    val shops = remember(term) { if (term.isEmpty()) emptyList() else all.filter { it.name.contains(term, true) || it.cuisine.orEmpty().contains(term, true) } }
+    var all by remember { mutableStateOf(Api.last<ShopsResponse>("/shops")?.shops.orEmpty()) }
+    val isDemo = me?.user?.isDemo == true
+    val word = q.trim()
+    // พิมพ์ค้างไว้แล้วปิดแป้นพิมพ์ ก็ยังเห็นคำแนะนำ
+    val asking = typing || sent.isEmpty() || word != sent
 
-    fun keep() {
-        if (term.length < 2) return
-        recent = (listOf(term) + recent.filter { it != term }).take(6)
-        prefs.edit().putString("recent", recent.joinToString("\n")).apply()
+    fun save(list: List<String>) {
+        recent = list
+        prefs.edit().putString("recent", list.joinToString("\n")).apply()
+    }
+    fun go(raw: String) {
+        val w = raw.trim()
+        if (w.isEmpty()) return
+        q = w
+        if (sent != w) found = null
+        sent = w
+        keys.clearFocus()
+        if (w.length >= 2) save((listOf(w) + recent.filter { it != w }).take(6))
+    }
+    suspend fun search() {
+        error = null
+        if (sent.isEmpty()) return
+        try { found = FoodFound(sent, FoodFound.reply(sent), all, isDemo) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message }
     }
     LaunchedEffect(Unit) { if (q.isEmpty()) focus.requestFocus() }
-    // หน่วง 300ms ระหว่างพิมพ์
-    LaunchedEffect(term) {
-        error = null
-        if (term.isEmpty()) { hits = emptyList(); searched = ""; return@LaunchedEffect }
-        delay(300)
-        try {
-            hits = Api.get<SearchResponse>("/search?q=" + java.net.URLEncoder.encode(term, "UTF-8")).items.sortedByDescending { if (it.shopOpen && it.available) 1 else 0 }.take(30)
-            searched = term
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { hits = emptyList(); error = e.message }
+    LaunchedEffect(isDemo) {
+        val list = Api.last<ShopsResponse>("/shops")?.shops ?: runCatching { Api.fetch<ShopsResponse>("/shops", keep = true).shops }.getOrDefault(emptyList())
+        all = if (isDemo) runCatching { Api.get<ShopsResponse>("/demo/shops").shops }.getOrDefault(emptyList()).let { demo -> demo + list.filter { s -> demo.none { it.id == s.id } } } else list
     }
+    LaunchedEffect(Unit) {
+        for (wait in listOf(0L, 2000L, 5000L)) {
+            delay(wait)
+            runCatching { Api.fetch<SearchResponse>(FoodFound.GROUPS).suggest }.getOrNull()?.let { groups = it; return@LaunchedEffect }
+        }
+    }
+    // หน่วงระหว่างพิมพ์ · โหลดไม่ได้ก็แค่ไม่ขึ้น ยังกดค้นหาได้
+    LaunchedEffect(word) {
+        if (word.isEmpty()) { suggest = emptyList(); return@LaunchedEffect }
+        delay(150)
+        try { suggest = FoodFound.reply(word).suggest } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+    }
+    LaunchedEffect(sent, all) { search() }
+    val askLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.here() } else loc.onDenied() }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft).statusBarsPadding().imePadding()) {
         Row(Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -176,55 +212,101 @@ fun SearchScreen() {
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) {
                 Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = c.ink)
-                BareField(q, { q = it }, "ค้นหาร้านหรือเมนู", Modifier.weight(1f).focusRequester(focus).onFocusChanged { typing = it.hasFocus }, single = true, keyboard = KeyboardOptions(imeAction = ImeAction.Search), onDone = { keep(); keys.clearFocus() })
+                BareField(q, { q = it }, "ค้นหาร้านหรือเมนู", Modifier.weight(1f).focusRequester(focus).onFocusChanged { typing = it.hasFocus }, single = true, keyboard = KeyboardOptions(imeAction = ImeAction.Search), onDone = { go(q) })
                 if (q.isNotEmpty()) Icon(Icons.Filled.Cancel, "ล้างคำค้นหา", Modifier.size(22.dp).clip(CircleShape).clickable { q = ""; focus.requestFocus() }, tint = c.muted)
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                recent.ifEmpty { starters }.forEach { w ->
-                    Box(Modifier.pressable { q = w; keys.clearFocus() }.height(38.dp).clip(CircleShape).background(if (c.dark) c.fill else P.track).padding(horizontal = 14.dp), Alignment.Center) {
-                        Text(w, style = KType.subheadline.semibold(), color = c.ink)
+            when {
+                // ยังไม่พิมพ์: คำล่าสุดและหมวด
+                asking && word.isEmpty() -> {
+                    if (recent.isNotEmpty()) Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("ค้นล่าสุด", style = KType.headline, color = c.ink, modifier = Modifier.weight(1f).semantics { heading() })
+                            TextLink("ล้าง", { save(emptyList()) }, color = c.muted)
+                        }
+                        Words(recent) { go(it) }
+                    }
+                    if (groups.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("วันนี้กินอะไรดี?", style = KType.headline, color = c.ink, modifier = Modifier.semantics { heading() })
+                        Words(groups.map { it.text }) { go(it) }
+                    }
+                }
+                // ระหว่างพิมพ์: คำแนะนำ
+                asking -> RowGroup {
+                    suggest.filter { it.text != word }.forEach { s ->
+                        val shop = s.shopId.takeIf { s.kind == "shop" }
+                        SuggestRow(if (shop != null) Icons.Outlined.Storefront else Icons.Outlined.Search, completed(s.text, word), if (shop != null) "ร้าน" else "${s.shops} ร้าน") {
+                            if (shop != null) nav.navigate(Routes.shop(shop)) else go(s.text)
+                        }
+                        RowLine()
+                    }
+                    SuggestRow(Icons.Outlined.Search, androidx.compose.ui.text.AnnotatedString("ค้นหา “$word”"), "") { go(word) }
+                }
+                // กดค้นหาแล้ว: รายการร้าน
+                else -> {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                        Chip("เปิดอยู่ตอนนี้", openOnly) { openOnly = !openOnly }
+                        Chip("ใกล้สุด", near) { near = !near; if (near && here == null) { if (loc.hasPermission) scope.launch { loc.here() } else askLocation() } }
+                        Chip("ร้านส่ง", deliver) { deliver = !deliver }
+                    }
+                    if (near) locError?.let {
+                        Text(it, style = KType.footnote, color = c.muted)
+                        if (locDenied) SettingsLinkButton()
+                    }
+                    val f = found
+                    val e = error
+                    if (e != null) LoadError(e) { search() }
+                    else if (f == null) Loading()
+                    else {
+                        val rows = remember(f, all, openOnly, near, deliver, here) {
+                            all.filter { f.has(it.id) && (!openOnly || it.isOpen) && (!deliver || it.methods.delivery) }
+                                .sortedWith(compareByDescending<ShopSummary> { it.isOpen }.thenBy { if (near) loc.distance(it.lat, it.lng) ?: 1e9 else 0.0 }.thenBy { f.order(it.id) })
+                        }
+                        SearchNote(f, rows.size)
+                        rows.forEach { s ->
+                            FoundShopCard(s, loc.distanceText(s.lat, s.lng), f.hit(s.id), s.id in favIds, onFav = { if (me?.user != null) AppState.favorites.toggle(s.id) else nav.navigate(Routes.LOGIN) }) { nav.navigate(Routes.shop(s.id)) }
+                        }
                     }
                 }
             }
-            ErrorBanner(error)
-            when {
-                term.isEmpty() -> {}
-                shops.isNotEmpty() || hits.isNotEmpty() -> RowGroup {
-                    fun open(id: String) { keep(); nav.navigate(Routes.shop(id)) }
-                    shops.forEachIndexed { i, s ->
-                        if (i > 0) RowLine()
-                        SearchRow(s.imageUrl, s.name, listOfNotNull(s.cuisine, loc.distanceText(s.lat, s.lng)).joinToString(" "), if (s.isOpen) s.queueText else "ปิดอยู่", !s.isOpen) { open(s.id) }
-                    }
-                    hits.forEachIndexed { i, h ->
-                        if (i > 0 || shops.isNotEmpty()) RowLine()
-                        val far = all.firstOrNull { it.id == h.shopId }?.let { loc.distanceText(it.lat, it.lng) }
-                        SearchRow(h.imageUrl, h.name, listOfNotNull(h.shopName, far).joinToString(" "), if (!h.available) "หมด" else if (!h.shopOpen) "ปิดอยู่" else baht(h.price), !h.available || !h.shopOpen) { open(h.shopId) }
-                    }
-                }
-                searched == term && error == null -> Column(Modifier.fillMaxWidth().padding(vertical = 50.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                    Text("ไม่เจอเมนูนี้แถวนี้", style = KType.title3, color = c.ink)
-                    Text("ลองคำสั้นลง หรือดูร้านที่เปิดอยู่", style = KType.callout, color = c.muted)
-                }
-                error == null -> Loading()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Words(list: List<String>, onPick: (String) -> Unit) {
+    val c = K.colors
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        list.forEach { w ->
+            Box(Modifier.pressable { onPick(w) }.height(38.dp).clip(CircleShape).background(if (c.dark) c.fill else P.track).padding(horizontal = 14.dp), Alignment.Center) {
+                Text(w, style = KType.subheadline.semibold(), color = c.ink)
             }
         }
     }
 }
 
 @Composable
-private fun SearchRow(image: String?, name: String, sub: String, right: String, dim: Boolean, onClick: () -> Unit) {
+private fun SuggestRow(icon: ImageVector, text: androidx.compose.ui.text.AnnotatedString, right: String, onClick: () -> Unit) {
     val c = K.colors
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 10.dp).alpha(if (dim) 0.6f else 1f),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Thumb(image, 56.dp)
-        Column(Modifier.weight(1f)) {
-            Text(name, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotEmpty()) Text(sub, style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text(right, style = KType.callout.bold(), color = if (dim) c.muted else c.ink)
+        Icon(icon, null, Modifier.size(22.dp), tint = c.muted)
+        Text(text, style = KType.body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (right.isNotEmpty()) Text(right, style = KType.footnote, color = c.muted)
+    }
+}
+
+/** ส่วนที่พิมพ์แล้วตัวปกติ ส่วนที่เติมให้ตัวหนา */
+private fun completed(s: String, word: String) = androidx.compose.ui.text.buildAnnotatedString {
+    val bold = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)
+    val i = s.indexOf(word, ignoreCase = true)
+    if (i < 0) { pushStyle(bold); append(s); pop() } else {
+        pushStyle(bold); append(s.substring(0, i)); pop()
+        append(s.substring(i, i + word.length))
+        pushStyle(bold); append(s.substring(i + word.length)); pop()
     }
 }
