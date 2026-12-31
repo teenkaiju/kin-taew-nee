@@ -289,6 +289,8 @@ struct ReceiptView: View {
         }
         .refreshable { await load() }
         .background(Theme.bgSoft)
+        // ก่อน safeAreaInset: ข้อความลอยเหนือปุ่ม ไม่ทับปุ่ม
+        .toast($toast)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !screen.wide, error == nil, let v = model {
                 actions(v, height: 50, full: true)
@@ -296,7 +298,6 @@ struct ReceiptView: View {
                     .background { LinearGradient(stops: [.init(color: Theme.bgSoft.opacity(0), location: 0), .init(color: Theme.bgSoft, location: 0.3)], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .bottom) }
             }
         }
-        .toast($toast)
         .confirm("บันทึกรูปไม่สำเร็จ", isPresented: $denied) {
             Button("เปิดการตั้งค่า") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
             Button("ปิด", role: .cancel) {}
