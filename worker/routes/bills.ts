@@ -13,7 +13,7 @@ import { askBank, bankDecides } from "../services/slip-bank.ts";
 import { recheckLater } from "../services/slip-recheck.ts";
 import { seal } from "../lib/vault.ts";
 import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
-import { isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
+import { putSlip } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
 import { PLATFORM_TIERS } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";

@@ -687,7 +687,9 @@ struct PhoneClosed: View {
                     router.openChat(o.id)
                 } label: { Label("แชทกับ\(o.customer)", systemImage: "bubble.left") }
                     .buttonStyle(PhoneButtonStyle(look: .line, height: 48, size: 15, radius: 24))
-                if store.isOwner, o.paidAt != nil, o.status == "completed" {
+                if store.isOwner, let note = o.unpaidNote {
+                    Text(note).font(.b(15)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, minHeight: 44)
+                } else if store.isOwner, o.canReportUnpaid {
                     Button("แจ้งว่าไม่ได้รับเงิน", action: unpaid).font(.b(15, .semibold)).foregroundStyle(Theme.bad).frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
