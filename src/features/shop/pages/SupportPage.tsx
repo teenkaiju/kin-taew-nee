@@ -63,7 +63,6 @@ export function AdminRoom({ data, reload, live, onError }: { data: Data; reload:
       ratePath="/shop/support/cases"
       clearPath="/shop/support/chat"
       photoPath="/api/shop/support/photos"
-      photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
       grantCard={(g) => <GrantCard g={g} reload={reload} onError={onError} />}
       panel={(topic, done, fail, photo) => <AdminPanel topic={topic} onSent={done} onError={fail} onPhoto={photo} />}
     />

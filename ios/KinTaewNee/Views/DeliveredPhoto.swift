@@ -6,6 +6,7 @@ struct DeliveredPhoto: View {
     let photoId: String
     @State private var image: UIImage?
     @State private var viewing = false
+    private var path: String { "/orders/\(orderId)/messages/\(photoId)/photo" }
 
     var body: some View {
         Group {
@@ -27,11 +28,11 @@ struct DeliveredPhoto: View {
                 .buttonStyle(.plain)
                 .frame(maxWidth: 420)
                 .accessibilityLabel("ดูรูปตอนส่งถึงแบบเต็ม")
-                .fullScreenCover(isPresented: $viewing) { PhotoViewer(orderId: orderId, messageId: photoId) }
+                .fullScreenCover(isPresented: $viewing) { PhotoGallery(ChatPic(id: photoId, path: path, who: "รูปตอนส่งถึง", at: 0)) }
             } else {
                 Color.clear.frame(height: 0)
             }
         }
-        .task(id: photoId) { image = await ChatPhotoCache.load(orderId, photoId) }
+        .task(id: photoId) { image = await ChatPhotoStore.load(path, thumb: false) }
     }
 }

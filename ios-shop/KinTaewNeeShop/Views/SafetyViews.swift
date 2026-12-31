@@ -206,6 +206,8 @@ struct CustomerFlag: View {
     let owner: Bool
     /// ที่อยู่ API สำหรับลบแชทห้องนี้ (DELETE)
     let chat: String
+    /// ดูรูปทั้งหมดในห้อง (nil = ห้องที่ส่งรูปไม่ได้)
+    var photos: (() -> Void)?
     let deleted: () -> Void
     var done: () -> Void = {}
     @State private var reporting = false
@@ -215,6 +217,7 @@ struct CustomerFlag: View {
 
     var body: some View {
         Menu {
+            if let photos { Button("รูปในแชท", systemImage: "photo.on.rectangle", action: photos) }
             Button("แจ้งทีมงาน", systemImage: "exclamationmark.bubble") { reporting = true }
             Button("ลบแชท", systemImage: "trash", role: .destructive) { deleting = true }
             if owner { Button("บล็อกลูกค้า", systemImage: "hand.raised", role: .destructive) { blocking = true } }

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// แผงเมนู ＋ ในห้องแชทลูกค้า: รูปภาพ ถ่ายรูป ข้อความด่วน แจ้งเวลา เสนอเมนูแทน จุดรับของ (ไม่มีปุ่มคืนเงินหรือยกเลิกออเดอร์) · คู่กับ ShopChatMenu.tsx และ ChatPanel.kt
+/// แผงเมนู ＋ ในห้องแชทลูกค้า: เก็บเงินเพิ่ม เสนอเมนูแทน จุดรับของ แจ้งเวลา รูปภาพ ถ่ายรูป ข้อความด่วน (ไม่มีปุ่มคืนเงินหรือยกเลิกออเดอร์) · คู่กับ ShopChatMenu.tsx และ ChatPanel.kt
 struct ShopChatPanel: View {
     private enum Page { case quick, eta, swap, spot
         var title: String {
@@ -20,8 +20,10 @@ struct ShopChatPanel: View {
     let quick: [String]
     let place: ChatResponse.Place?
     let busy: Bool
-    let onPhoto: (UIImage) async -> Void
+    let onPhoto: () -> Void
     let onCamera: () -> Void
+    /// เก็บเงินเพิ่มด้วย QR · nil = ออเดอร์นี้เก็บเพิ่มไม่ได้
+    let onCharge: (() -> Void)?
     let onText: (String) -> Void
     /// จุดรับของ (ข้อความ, แนบแผนที่ร้าน)
     let onSpot: (String, Bool) -> Void
@@ -63,12 +65,13 @@ struct ShopChatPanel: View {
     private var tiles: some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
-                PickImageButton(onPick: onPhoto) { PanelTile(icon: "photo", title: "รูปภาพ") }
-                Button(action: onCamera) { PanelTile(icon: "camera", title: "ถ่ายรูป") }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                Button { page = .quick } label: { PanelTile(icon: "text.bubble", title: "ข้อความด่วน") }
-                Button { page = .eta } label: { PanelTile(icon: "clock", title: "แจ้งเวลา") }
+                if let onCharge { Button(action: onCharge) { PanelTile(icon: "qrcode", title: "เก็บเงินเพิ่ม") } }
                 if !rider { Button { page = .swap } label: { PanelTile(icon: "arrow.left.arrow.right", title: "เสนอเมนูแทน") }.disabled(!canSwap).opacity(canSwap ? 1 : 0.4) }
                 Button { page = .spot } label: { PanelTile(icon: "mappin.and.ellipse", title: "จุดรับของ") }
+                Button { page = .eta } label: { PanelTile(icon: "clock", title: "แจ้งเวลา") }
+                Button(action: onPhoto) { PanelTile(icon: "photo", title: "รูปภาพ") }
+                Button(action: onCamera) { PanelTile(icon: "camera", title: "ถ่ายรูป") }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                Button { page = .quick } label: { PanelTile(icon: "text.bubble", title: "ข้อความด่วน") }
             }
             .buttonStyle(RowButtonStyle())
             .disabled(busy)
