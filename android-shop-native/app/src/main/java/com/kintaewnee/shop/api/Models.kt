@@ -570,6 +570,8 @@ data class ChatMessage(val id: String, val body: String = "", val createdAt: Lon
         val from: String? = null, val to: String? = null, val price: Int? = null, val qty: Int? = null,
         // ลูกค้าแจ้งปัญหา (kind = problem)
         val title: String? = null, val replied: Boolean? = null,
+        /** ขนาดรูปในแชท (kind = image · รูปเก่าไม่มี) */
+        val w: Int? = null, val h: Int? = null,
     )
     @Serializable data class Line(val name: String, val qty: Int, val note: String? = null)
 }
@@ -624,6 +626,8 @@ data class ChatResponse(
         val calledAt: Long? = null, val state: String? = null,
         // แอดมินขอสิทธิ์ช่วยตั้งค่า (kind = grant) · status: requested granted declined cancelled revoked ended
         val grant: String? = null, val expiresAt: Long? = null, @SerialName("at") val answeredAt: Long? = null, val edits: List<Edit>? = null,
+        /** ขนาดรูป (kind = image · รูปเก่าไม่มี) */
+        val w: Int? = null, val h: Int? = null,
     ) {
         /** ผลของคำขอสิทธิ์ · null = ยังรอร้านตอบ (คู่กับ grantResult ใน SupportThread.tsx) */
         fun grantResult(now: Long): String? {

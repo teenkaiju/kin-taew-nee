@@ -22,7 +22,12 @@ import kotlin.math.roundToInt
 /** ย่อและบีบรูปก่อนส่งขึ้นเซิร์ฟเวอร์ (WebP ในเครื่อง · ขนาดเหมือนเว็บร้าน) · รูปร้าน/เมนูส่งรูปเล็กไปด้วย */
 object ImageEncoder {
     suspend fun slip(context: Context, uri: Uri): Encoded = encode(load(context, uri, 2400), 1080, 65, gray = true)
-    suspend fun chatPhoto(context: Context, uri: Uri): Encoded = encode(load(context, uri, 2560), 1280, 75)
+    /** รูปในแชท: รูปเต็ม 1280px และรูปเล็ก 320px (store/ChatPhotoStore.kt) */
+    suspend fun chatPhoto(context: Context, uri: Uri): ChatPhoto = chatPhoto(load(context, uri, 2560))
+    suspend fun chatPhoto(b: Bitmap): ChatPhoto {
+        val k = minOf(1f, 1280f / max(b.width, b.height))
+        return ChatPhoto(encode(b, 1280, 75), encode(b, 320, 70), max(1, (b.width * k).roundToInt()), max(1, (b.height * k).roundToInt()))
+    }
     suspend fun payQr(context: Context, uri: Uri): Encoded = encode(load(context, uri, 2000), 1000, 92)
     suspend fun shopPhoto(b: Bitmap): Pair<Encoded, Encoded> = encode(b, 1200, 82) to encode(b, 480, 75)
     suspend fun menuPhoto(b: Bitmap): Pair<Encoded, Encoded> = encode(b, 800, 82) to encode(b, 320, 75)

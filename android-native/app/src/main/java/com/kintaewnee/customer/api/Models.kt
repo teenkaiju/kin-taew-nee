@@ -398,6 +398,9 @@ data class ChatMessage(
         val qty: Int? = null,
         /** รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo */
         val photo: String? = null,
+        /** ขนาดรูป (รูปเก่าไม่มี) */
+        val w: Int? = null,
+        val h: Int? = null,
         /** แจ้งปัญหา (kind problem): เรื่อง และร้านตอบแล้วหรือยัง */
         val title: String? = null,
         val replied: Boolean? = null,

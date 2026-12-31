@@ -1,7 +1,6 @@
 package com.kintaewnee.shop.ui.screens
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,7 +38,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,17 +52,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -96,7 +90,6 @@ import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.Badge
 import com.kintaewnee.shop.ui.components.Card
-import com.kintaewnee.shop.ui.components.ChatThumb
 import com.kintaewnee.shop.ui.components.ErrorBanner
 import com.kintaewnee.shop.ui.components.Expand
 import com.kintaewnee.shop.ui.components.Field
@@ -131,7 +124,6 @@ import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.orderTone
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.components.rememberOpen
-import com.kintaewnee.shop.ui.components.rememberPhotoPicker
 import com.kintaewnee.shop.ui.components.routerBack
 import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.tap
@@ -146,12 +138,10 @@ import java.io.File
 import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 
 /** แท็บแชท: ลูกค้าทุกออเดอร์ คนที่ถามก่อนสั่ง และทีมงาน · ข้อความล่าสุดอยู่บน · รอเกิน 3 นาทีขึ้นป้ายแดง */
@@ -326,9 +316,13 @@ private class RoomState(val orderId: String, val scope: CoroutineScope) {
     }
 
     /** เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (store/Outbox.kt) */
-    fun enqueue(body: String, photo: Uri? = null) {
+    fun enqueue(body: String) = sendPhotos(emptyList(), body)
+
+    /** รูปไปก่อน แล้วตามด้วยข้อความ */
+    fun sendPhotos(uris: List<Uri>, body: String) {
         error = null
-        Outbox.send(path, body, photo = photo?.let { uri -> Outbox.Photo(uri) { ImageEncoder.chatPhoto(App.context, uri) } })
+        uris.forEach { uri -> Outbox.send(path, "รูปภาพ", photo = Outbox.Photo(uri) { ImageEncoder.chatPhoto(App.context, uri) }) }
+        Outbox.send(path, body)
         Feedback.tap()
     }
 
@@ -361,6 +355,8 @@ private sealed interface RowItem {
     data class Refund(val r: ChatResponse.Refund) : RowItem { override val key get() = "refund" }
     /** joined = ข้อความถัดไปเป็นของคนเดียวกันในนาทีเดียวกัน (ชิดกัน ไม่ต้องโชว์เวลาซ้ำ) · read = ขึ้นคำว่า ส่งแล้ว/อ่านแล้ว ใต้ตัวนี้ */
     data class Msg(val m: ChatMessage, val joined: Boolean = false, val read: Boolean? = null) : RowItem { override val key get() = m.id }
+    /** รูปติดกันของคนเดียวกันอยู่แถวเดียว */
+    data class Photos(val list: List<ChatMessage>, val joined: Boolean, val read: Boolean?) : RowItem { override val key get() = list[0].id }
 }
 
 private fun rows(d: ChatResponse): List<RowItem> {
@@ -382,12 +378,19 @@ private fun rows(d: ChatResponse): List<RowItem> {
     }
     val marks = receiptMarks(d.messages, { it.id }, { it.mine }) { (d.peerSeenAt ?: 0) > it.createdAt }
     val list = out.distinctBy { it.key }
-    return list.mapIndexed { i, r ->
+    val flat = list.mapIndexed { i, r ->
         if (r !is RowItem.Msg) return@mapIndexed r
         val next = (list.getOrNull(i + 1) as? RowItem.Msg)?.m
         val read = marks[r.m.id]
         val joined = read == null && next != null && r.m.kind != "extra_update" && next.kind != "extra_update" && sameGroup(r.m.mine, r.m.createdAt, next.mine, next.createdAt) && r.m.teamName == next.teamName
         r.copy(joined = joined, read = read)
+    }
+    val runs = PhotoRuns(flat) { r -> (r as? RowItem.Msg)?.m?.takeIf { it.kind == "image" }?.let { (if (it.mine) "me${it.teamName.orEmpty()}" else "") to it.createdAt } }
+    return flat.mapIndexedNotNull { i, r ->
+        if (i in runs.inside) return@mapIndexedNotNull null
+        val n = runs.starts[i] ?: return@mapIndexedNotNull r
+        val run = flat.subList(i, i + n).map { it as RowItem.Msg }
+        RowItem.Photos(run.map { it.m }, run.last().joined, run.last().read)
     }
 }
 
@@ -403,10 +406,14 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
     val online = Outbox.online
     var text by rememberDraft(room.path)
     val pending = room.pending
-    var viewing by remember { mutableStateOf<ChatMessage?>(null) }
     var slip by remember { mutableStateOf<String?>(null) }
     val order = App.store.chatOrders?.firstOrNull { it.id == orderId }
     val data = room.data
+    val customer = order?.customer ?: "ลูกค้า"
+    fun pic(m: ChatMessage) = ChatPic(m.id, "${room.path}/${m.id}/photo", if (m.mine) m.teamName ?: "คุณ" else customer, m.createdAt, m.meta?.w, m.meta?.h)
+    // ทุกรูปในห้อง: ปัดดูต่อกันได้
+    val pics = remember(data, customer) { data?.messages.orEmpty().filter { it.kind == "image" }.map(::pic) }
+    val photos = rememberChatPhotos(pics) { uris, body -> room.sendPhotos(uris, body) }
 
     LaunchedEffect(room, owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { room.watch() } }
     OnSent(room.path) { room.load() }
@@ -429,6 +436,7 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
     // ปิดเสียงห้องมีผลทั้งร้าน และลบแชทคือลบของร้าน: คนส่งทำเองไม่ได้
     val tools: @Composable () -> Unit = {
         if (order != null && App.store.role != Role.Delivery) ChatTools("/shop/orders/$orderId", order.customer, "/orders/$orderId/chat", first = buildList {
+            add(Item("รูปในแชท") { photos.all = true })
             val d = room.data
             if (d != null && d.open) add(Item(if (d.muted) "เปิดเสียงแจ้งเตือนแชทนี้" else "ปิดเสียงแจ้งเตือนแชทนี้") { room.act("chat/mute", mapOf("muted" to !d.muted)) })
         }) {
@@ -460,8 +468,18 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (room.peerTyping && data?.open == true) item("typing") { TypingBubble("ลูกค้า") }
-                for (i in pending.indices.reversed()) item(pending[i].id) { Box(Modifier.padding(bottom = 8.dp)) { PendingRow(pending[i], pending.getOrNull(i + 1)) { text = it } } }
-                items(rows.asReversed(), key = { it.key }) { r -> Box(Modifier.padding(bottom = if ((r as? RowItem.Msg)?.joined == true) 0.dp else 8.dp)) { RowView(r, data, room, { viewing = it }, { slip = it }, placed) } }
+                val queue = WaitingPhotos(pending)
+                // รูปที่กำลังส่งต่อท้ายแถวรูปล่าสุดของเรา
+                val tail = (rows.lastOrNull() as? RowItem.Photos)?.list?.last()?.takeIf { it.mine && it.teamName == null }
+                val join = tail != null && queue.photos.isNotEmpty() && queue.photos.first().at - tail.createdAt <= PHOTO_GAP
+                for (i in queue.rest.indices.reversed()) item(queue.rest[i].id) { Box(Modifier.padding(bottom = 8.dp)) { PendingRow(queue.rest[i], queue.rest.getOrNull(i + 1)) { text = it } } }
+                if (!join && queue.photos.isNotEmpty()) item("sending") { Box(Modifier.widthIn(max = PAGE_WIDTH).padding(bottom = 8.dp)) { SendingPhotos(queue) } }
+                items(rows.asReversed(), key = { it.key }) { r ->
+                    val joined = (r as? RowItem.Msg)?.joined ?: (r as? RowItem.Photos)?.joined ?: false
+                    Box(Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
+                        if (r is RowItem.Photos) PhotoLine(r, r.list.map(::pic), queue.takeIf { join && r === rows.last() }, photos::open) else RowView(r, data, room, { slip = it }, placed)
+                    }
+                }
                 if (phone && order != null && data?.order?.placedAt == null) item("order") { Box(Modifier.padding(bottom = 8.dp)) { OrderChip(order) { sheet = OrderSheet.Detail(order.id) } } }
                 if (data == null) item("load") { LoadingOrError(room.error) { room.load() } }
                 else if (rows.isEmpty() && pending.isEmpty()) item("empty") { Hint("ยังไม่มีข้อความ\nแชทนี้ลบเองหลังออเดอร์จบ 24 ชม.", Modifier.padding(bottom = 40.dp), TextAlign.Center) }
@@ -469,7 +487,7 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
             JumpButton(follow, Modifier.align(Alignment.BottomEnd))
             }
             // พนักงานส่ง: ข้อความด่วนเรียงลงมา แตะแล้วส่งเลย
-            if (data != null) Composer(room, data, quick ?: courierQuick.takeIf { phone && App.store.role == Role.Delivery }, text) { text = it }
+            if (data != null) Composer(room, data, quick ?: courierQuick.takeIf { phone && App.store.role == Role.Delivery }, text, photos) { text = it }
         }
         if (side != null) {
             PaneLine()
@@ -479,7 +497,6 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
         }
     }
     sheet?.let { s -> OrderSheets(s) { sheet = null } }
-    viewing?.let { m -> PhotoViewer("/orders/$orderId/messages/${m.id}/photo", "${if (m.mine) "คุณ" else "ลูกค้า"} · ${BKK.dayTime(m.createdAt)}") { viewing = null } }
     slip?.let { path -> Sheet({ slip = null }, "สลิปส่วนเพิ่ม") { ZoomImage(path) } }
 }
 
@@ -517,35 +534,46 @@ private fun RoomHeader(room: RoomState, order: ShopOrder?, online: Boolean, acti
 }
 
 @Composable
-private fun RowView(r: RowItem, d: ChatResponse?, room: RoomState, onPhoto: (ChatMessage) -> Unit, onSlip: (String) -> Unit, placed: @Composable (ChatResponse.Info) -> Unit) {
+private fun RowView(r: RowItem, d: ChatResponse?, room: RoomState, onSlip: (String) -> Unit, placed: @Composable (ChatResponse.Info) -> Unit) {
     when (r) {
         is RowItem.Day -> Center { DayPill(r.sec) }
         is RowItem.Event -> Center { T("${BKK.time(r.at)} · ${r.text}", KType.caption, K.colors.muted, align = TextAlign.Center) }
         is RowItem.Placed -> Side(false) { placed(r.o) }
         is RowItem.Refund -> Side(false) { RefundCard(r.r) }
+        is RowItem.Photos -> Unit
         is RowItem.Msg -> {
             val m = r.m
             if (m.kind == "extra_update") return Center { T(m.body, KType.caption, K.colors.muted, align = TextAlign.Center) }
             Side(m.mine) {
-                Bubble(m, d, room, onPhoto, onSlip)
-                if (!r.joined) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T(listOfNotNull(m.teamName, BKK.time(m.createdAt)).joinToString(" · "), KType.caption2, K.colors.muted)
-                    r.read?.let { Receipt(it) }
-                }
+                Bubble(m, d, room, onSlip)
+                if (!r.joined) Caption(m, r.read)
             }
         }
     }
+}
+
+/** queue = รูปที่กำลังส่งต่อท้ายแถวนี้ */
+@Composable
+private fun PhotoLine(r: RowItem.Photos, pics: List<ChatPic>, queue: WaitingPhotos?, onOpen: (ChatPic) -> Unit) = Side(r.list[0].mine) {
+    PhotoRow(pics + queue?.pics.orEmpty(), onOpen = onOpen)
+    if (queue != null) PhotoSendNote(queue.photos) else if (!r.joined) Caption(r.list.last(), r.read)
+}
+
+/** ใต้ข้อความ: ใครในทีมตอบ เวลา และอ่านแล้วหรือยัง */
+@Composable
+private fun Caption(m: ChatMessage, read: Boolean?) = Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    T(listOfNotNull(m.teamName, BKK.time(m.createdAt)).joinToString(" · "), KType.caption2, K.colors.muted)
+    if (read != null) Receipt(read)
 }
 
 @Composable
 private fun Center(content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth(), Alignment.Center) { content() }
 
 @Composable
-private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, onPhoto: (ChatMessage) -> Unit, onSlip: (String) -> Unit) {
+private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, onSlip: (String) -> Unit) {
     val context = LocalContext.current
     val meta = m.meta
     when (m.kind ?: "text") {
-        "image" -> ChatThumb("/orders/${room.orderId}/messages/${m.id}/photo", if (m.mine) "รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ" else "รูปจากลูกค้า แตะเพื่อดูเต็มจอ") { onPhoto(m) }
         "order" -> OrderSentCard(meta)
         "pickup" -> PickupCard(meta) { context.openUrl(it) }
         "arrived" -> ArrivedCard(meta)
@@ -561,7 +589,7 @@ private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, onPhoto: (
 }
 
 @Composable
-private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, text: String, onText: (String) -> Unit) = Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, text: String, photos: ChatPhotoLayer, onText: (String) -> Unit) = Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     room.error?.let { T(it, KType.footnote, K.colors.bad, Modifier.padding(horizontal = 16.dp)) }
     if (!d.open) {
         Hint(d.closesNote ?: "ส่งข้อความในแชทนี้ไม่ได้", Modifier.padding(horizontal = 16.dp), TextAlign.Center)
@@ -573,15 +601,14 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, tex
     var plus by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     // ส่งจากแผงเมนู แล้วพับแผง
-    fun send(body: String, photo: Uri? = null) {
+    fun send(body: String, shots: List<Uri> = emptyList()) {
         plus = false
-        room.enqueue(body, photo)
+        room.sendPhotos(shots, body)
     }
-    val pick = rememberPhotoPicker { send("รูปภาพ", it) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { send("รูปภาพ", it) } }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { send("", listOf(it)) } }
     BackHandler(plus) { plus = false }
     if (plus) ShopChatPanel(
-        room.orderId, d, d.quick ?: quickDefaults, room.busy, onPhoto = pick,
+        room.orderId, d, d.quick ?: quickDefaults, room.busy, onPhoto = { plus = false; photos.pick() },
         onCamera = {
             val uri = shareFile(context, "photo-${System.currentTimeMillis()}.jpg").second
             shot = uri
@@ -609,30 +636,6 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, tex
 fun shareFile(context: Context, name: String): Pair<File, Uri> {
     val file = File(File(context.cacheDir, "share").apply { mkdirs() }, name)
     return file to FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-}
-
-/** ดูรูปในแชทเต็มจอ + บันทึก/ส่งต่อ */
-@Composable
-internal fun PhotoViewer(path: String, title: String, note: String = "รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้", onClose: () -> Unit) {
-    val context = LocalContext.current
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Filled.Close, "ปิด", color = Color.White, onClick = onClose)
-                T(title, KType.subheadline.semibold(), Color.White, Modifier.weight(1f), TextAlign.Center, 1)
-                IconBtn(Icons.Filled.Share, "บันทึกหรือส่งต่อ", color = Color.White) {
-                    launchApp {
-                        val bytes = Api.raw(path)
-                        val (file, uri) = shareFile(context, "chat.jpg")
-                        withContext(Dispatchers.IO) { file.writeBytes(bytes) }
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
-                    }
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { ZoomImage(path) }
-            T(note, KType.caption, Color.White.copy(alpha = 0.7f), Modifier.fillMaxWidth().padding(16.dp), TextAlign.Center)
-        }
-    }
 }
 
 /** ข้อความด่วน (สูงสุด 8) + ตอบอัตโนมัติเมื่อร้านปิด — เจ้าของร้านเท่านั้น */
@@ -710,7 +713,6 @@ fun SupportPage() {
     var topic by rememberSaveable { mutableStateOf<String?>(null) }
     var plus by remember { mutableStateOf(false) }
     var form by remember { mutableStateOf<AdminForm?>(null) }
-    var viewing by remember { mutableStateOf<SupportMessage?>(null) }
     val typing = rememberLiveRoom("/shop/support/ws", text) { support.load() }
     val d = support.data
     LaunchedEffect(d) {
@@ -730,14 +732,18 @@ fun SupportPage() {
             done()
         } else Toast.show(support.error ?: "ส่งไม่สำเร็จ")
     }
-    fun photo(uri: Uri) {
+    /** รูปไปก่อน แล้วตามด้วยข้อความ */
+    fun sendPhotos(uris: List<Uri>, body: String) {
         plus = false
-        Outbox.send(path, "รูปภาพ", topic, Outbox.Photo(uri) { ImageEncoder.chatPhoto(App.context, uri) })
+        uris.forEach { uri -> Outbox.send(path, "รูปภาพ", topic, Outbox.Photo(uri) { ImageEncoder.chatPhoto(App.context, uri) }) }
+        Outbox.send(path, body, topic)
     }
+    val pics = remember(d) { d?.messages.orEmpty().filter { it.kind == "image" }.map { ChatPic(it.id, "/shop/support/photos/${it.id}", if (it.mine) "คุณ" else "แอดมิน", it.createdAt, it.meta?.w, it.meta?.h) } }
+    val photos = rememberChatPhotos(pics) { uris, body -> sendPhotos(uris, body) }
     OnSent(path) { support.load() }
 
     Column(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
-        TopBar("แอดมินกินแถวนี้", routerBack)
+        TopBar("แอดมินกินแถวนี้", routerBack) { if (pics.isNotEmpty()) IconBtn(Icons.Filled.PhotoLibrary, "รูปในแชท") { photos.all = true } }
         val list = rememberLazyListState()
         val follow = rememberFollowChat(list, d?.let { it.messages.lastOrNull { m -> !m.mine && m.sender != "system" }?.id.orEmpty() }, pending.size, reversed = true)
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -748,7 +754,9 @@ fun SupportPage() {
                 val help = d.help
                 if (asking && help != null) item("help") { HelpMenu(help) { topic = it } }
                 if (typing && !asking) item("typing") { TypingBubble("แอดมิน") }
-                for (i in pending.indices.reversed()) item(pending[i].id) { PendingRow(pending[i], pending.getOrNull(i + 1)) { text = it } }
+                val queue = WaitingPhotos(pending)
+                for (i in queue.rest.indices.reversed()) item(queue.rest[i].id) { PendingRow(queue.rest[i], queue.rest.getOrNull(i + 1)) { text = it } }
+                if (queue.photos.isNotEmpty()) item("sending") { Box(Modifier.widthIn(max = PAGE_WIDTH)) { SendingPhotos(queue) } }
                 val k = d.kase
                 if (k != null && !k.open && (k.canRate || k.stars != null)) item("rate${k.no}") {
                     RateCase(k, support.busy) { stars, note ->
@@ -758,7 +766,13 @@ fun SupportPage() {
                 val gone = k?.takeIf { !it.open && d.messages.isNotEmpty() }?.deletesAt
                 if (gone != null) item("closed") { ClosedChatRow(gone, support.busy) { support.go { Api.run("DELETE", "/shop/support/chat") } } }
                 val marks = receiptMarks(d.messages.filter { it.sender != "system" }, { it.id }, { it.mine }) { (d.peerSeenAt ?: 0) >= it.createdAt }
-                items(d.messages.asReversed(), key = { it.id }) { m -> SupportRow(m, marks[m.id], support.busy, { path -> support.go { Api.run("POST", path) } }) { viewing = m } }
+                val runs = PhotoRuns(d.messages) { m -> if (m.kind == "image") (if (m.mine) "me" else m.authorName.orEmpty()) to m.createdAt else null }
+                for (i in d.messages.indices.reversed()) {
+                    if (i in runs.inside) continue
+                    val run = runs.starts[i]?.let { d.messages.subList(i, i + it) }.orEmpty()
+                    val m = run.lastOrNull() ?: d.messages[i]
+                    item(d.messages[i].id) { SupportRow(m, marks[m.id], support.busy, { path -> support.go { Api.run("POST", path) } }, pics.filter { p -> run.any { it.id == p.id } }, photos::open) }
+                }
                 if (k != null && k.open) item("case") { Hint("เคส #${k.no} · ${k.title}", align = TextAlign.Center) }
                 if (d.messages.isEmpty() && pending.isEmpty() && !asking) item("empty") { Hint("ยังไม่มีข้อความ ทักทีมงานได้เลย") }
                 item("top") {
@@ -782,7 +796,7 @@ fun SupportPage() {
         }
         if (d != null && !asking) Column(Modifier.background(K.colors.surface)) {
             Line()
-            if (plus) AdminPanel(support.busy, { photo(it) }) { form = it }
+            if (plus) AdminPanel(support.busy, { plus = false; photos.pick() }, { sendPhotos(listOf(it), "") }) { form = it }
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
                 PlusButton(plus) { plus = !plus }
                 MessageField(text, { text = it.take(1000) }, "ข้อความถึงทีมงาน", Modifier.weight(1f))
@@ -795,7 +809,6 @@ fun SupportPage() {
         }
     }
     form?.let { f -> AdminFormSheet(f, { form = null }) { post(it) } }
-    viewing?.let { m -> PhotoViewer("/shop/support/photos/${m.id}", "${if (m.mine) "คุณ" else "แอดมิน"} · ${BKK.dayTime(m.createdAt)}", "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้") { viewing = null } }
 }
 
 @Composable
@@ -867,7 +880,7 @@ private fun GrantCard(g: SupportMessage.Meta, busy: Boolean, act: (String) -> Un
 }
 
 @Composable
-private fun SupportRow(m: SupportMessage, read: Boolean?, busy: Boolean, act: (String) -> Unit, onPhoto: () -> Unit) {
+private fun SupportRow(m: SupportMessage, read: Boolean?, busy: Boolean, act: (String) -> Unit, photos: List<ChatPic>, onOpen: (ChatPic) -> Unit) {
     val context = LocalContext.current
     val meta = m.meta
     if (m.kind == "grant" && meta != null) return Side(false) {
@@ -878,7 +891,7 @@ private fun SupportRow(m: SupportMessage, read: Boolean?, busy: Boolean, act: (S
     Side(m.mine) {
         if (!m.mine && m.authorName != null) T(m.authorName, KType.caption.semibold())
         when {
-            m.kind == "image" -> ChatThumb("/shop/support/photos/${m.id}", if (m.mine) "รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ" else "รูปจากแอดมิน แตะเพื่อดูเต็มจอ", onPhoto)
+            photos.isNotEmpty() -> PhotoRow(photos, onOpen = onOpen)
             m.kind == "unsent" -> T("ยกเลิกข้อความแล้ว", KType.subheadline, K.colors.muted)
             meta != null -> SupportCard(m.kind, meta)
             else -> TextBubble(m.body, m.mine) { context.copyText(m.body) }

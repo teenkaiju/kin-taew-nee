@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,14 +44,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil.ImageLoader
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.HelpTopic
@@ -83,8 +84,6 @@ fun TeamChatScreen(about: String? = null) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
-    val ctx = LocalContext.current
-    val photos = remember { ImageLoader.Builder(ctx).okHttpClient(Api.authedHttp).build() }
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
     val path = "/team-chat/messages"
@@ -102,7 +101,8 @@ fun TeamChatScreen(about: String? = null) {
     // ข้อความล่าสุดของทีมงานที่เห็นแล้ว (null = เพิ่งเปิดห้อง ยังไม่ดัง)
     var heard by remember { mutableStateOf<String?>(null) }
     var peerSeen by remember { mutableStateOf(0L) }
-    var viewing by remember { mutableStateOf<String?>(null) }
+    val pics = remember(messages) { messages.orEmpty().filter { it.kind == "image" }.map { ChatPic(it.id, "/team-chat/photos/${it.id}", if (it.mine) "คุณ" else "ทีมงาน", it.createdAt) } }
+    val photos = rememberChatPhotos(pics)
 
     suspend fun load() {
         try {
@@ -155,9 +155,9 @@ fun TeamChatScreen(about: String? = null) {
     // ออกจากห้องแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
-    viewing?.let { id -> PhotoViewer(Api.url("/team-chat/photos/$id"), photos, "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้") { viewing = null } }
     Column(Modifier.fillMaxSize().background(c.bgSoft).imePadding()) {
-        if (phone) PhoneBar(TEAM_NAME, backAction()) else TopBar(TEAM_NAME, onBack = backAction())
+        val album: @Composable RowScope.() -> Unit = { if (pics.isNotEmpty()) IconButton({ photos.all = true }) { Icon(Icons.Outlined.PhotoLibrary, "รูปในแชท", tint = c.ink) } }
+        if (phone) PhoneBar(TEAM_NAME, backAction(), actions = album) else TopBar(TEAM_NAME, onBack = backAction(), actions = album)
         if (userId == null) { LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อแชทกับทีมงาน"); return@Column }
         val list = messages
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
@@ -168,15 +168,18 @@ fun TeamChatScreen(about: String? = null) {
             }
             else LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val marks = receiptMarks(list.filter { it.kind != "system" }, { it.id }, { it.mine }) { peerSeen >= it.createdAt }
+                val runs = PhotoRuns(list) { m -> if (m.kind == "image") (if (m.mine) "me" else m.authorName.orEmpty()) to m.createdAt else null }
                 itemsIndexed(list, key = { _, m -> m.id }) { i, m ->
+                    if (i in runs.inside) return@itemsIndexed
                     val next = list.getOrNull(i + 1)?.takeIf { it.kind != "system" }
                     val joined = m.kind != "system" && marks[m.id] == null && next != null && sameGroup(m.mine, m.createdAt, next.mine, next.createdAt)
                     Column(Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
                         if (i == 0 || !sameDay(list[i - 1].createdAt, m.createdAt)) DayDivider(m.createdAt)
                         if (m.kind == "system") Text("${m.body} · ${timeText(m.createdAt)}", style = KType.caption, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                        else if (m.kind == "image") Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.clickable(onClickLabel = "ดูรูปเต็ม", role = Role.Button) { viewing = m.id }) { ChatThumb(Api.url("/team-chat/photos/${m.id}"), photos, "รูปจากทีมงาน") }
-                            Text(timeText(m.createdAt), style = KType.caption, color = c.muted)
+                        else if (i in runs.starts) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val run = list.subList(i, i + runs.starts.getValue(i))
+                            PhotoRow(pics.filter { p -> run.any { it.id == p.id } }, onOpen = photos::open)
+                            Text(timeText(run.last().createdAt), style = KType.caption, color = c.muted)
                         }
                         else SayBubble(if (m.kind == "unsent") "ยกเลิกข้อความแล้ว" else m.body, m.mine, if (joined) null else (if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), marks[m.id], faint = m.kind == "unsent")
                     }

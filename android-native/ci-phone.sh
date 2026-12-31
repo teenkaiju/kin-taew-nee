@@ -59,6 +59,7 @@ TABS=(หน้าแรก จับฉลาก ออเดอร์ แช�
 tab() { tap "${TABS[$1]}" last 3; }
 
 part1() {
+  node scripts/ci-chat-photos.mjs shop2 ci-p2 4 || bad "ใส่รูปในแชทไม่ได้"
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
   up; shot 03-home-list; for _ in 1 2; do adb shell input swipe 443 600 443 1600 300; sleep 1; done
@@ -73,6 +74,9 @@ part1() {
   # แป้นพิมพ์เปิดอยู่ = กดกลับครั้งแรกแค่ปิดแป้น
   back; dump; [ -n "$(at "พิมพ์ข้อความถึงทีมงาน" first)" ] && back
   sees "คุณ: ok" "แถวทีมงานในรายการแชท"
+  # รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง
+  tap "ก๋วยเตี๋ยวเรือลุงชัย"; sees "และอีก 1 รูป" "แถวรูปในแชท"; shot 17f-photos-row; tap "รูปจากก๋วยเตี๋ยวเรือลุงชัย"; sees "จาก 4" "ตัวดูรูป"; shot 17g-photo-open
+  adb shell input swipe 700 960 150 960 200; sleep 2; sees "จาก 4" "ตัวดูรูปหลังปัด"; shot 17h-photo-next; tap "ปิด"; tap "ตัวเลือกแชท"; tap "รูปในแชท"; sees "รูปในแชท" "หน้ารวมรูป"; shot 17i-photos-all; tap "ปิด"; back
   # ถามร้านก่อนสั่ง: อยู่ในรายการเดียวกัน ป้าย "ยังไม่สั่ง" · ลบฝั่งเราได้
   sees "ยังไม่สั่ง" "แถวถามก่อนสั่ง"; tap "ยังไม่สั่ง"; sees "ได้เลย เลือกความหวานตอนสั่งได้" "ห้องถามก่อนสั่ง"; shot 17d-ask; tap "ตัวเลือกแชท"; tap "ลบแชท"; sees "ร้านยังเห็นข้อความเดิม" "ถามก่อนลบแชท"; shot 17e-delete; tap "ยกเลิก" last; back
   tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end; adb shell input swipe 443 600 443 1500 200; sleep 1; tap "การแจ้งเตือน"; sees "แจ้งเรื่องอะไรบ้าง" "หน้าการแจ้งเตือน"; shot 21-notify; back

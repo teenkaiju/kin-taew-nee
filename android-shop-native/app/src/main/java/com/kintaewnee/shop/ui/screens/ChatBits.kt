@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import coil.compose.AsyncImage
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.ChatSocket
 import com.kintaewnee.shop.api.ShopAsk
@@ -256,10 +254,8 @@ internal fun TextBubble(body: String, mine: Boolean, onLong: (() -> Unit)? = nul
 /** ข้อความรอส่งของห้อง (ออเดอร์ ถามก่อนสั่ง แอดมิน) */
 @Composable
 internal fun PendingRow(p: Outbox.Item, next: Outbox.Item?, onEdit: (String) -> Unit) = Side(mine = true) {
-    val photo = Outbox.photo(p.id)
-    Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) {
-        if (photo != null) AsyncImage(photo.preview, "รูปที่กำลังส่ง", Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) else TextBubble(p.body, true)
-    }
+    if (Outbox.photo(p.id) != null) SendingPhoto(p)
+    else Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) { TextBubble(p.body, true) }
     PendingNote(p, next, onEdit)
 }
 

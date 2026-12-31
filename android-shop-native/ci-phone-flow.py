@@ -561,6 +561,27 @@ def unpaid():
     shot("06b-reported")
 
 
-for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, setup, pending, entry):
+def photos():
+    """รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง"""
+    subprocess.run(["node", "scripts/ci-chat-photos.mjs", "shop1", "ci-o4", "5"], check=True)
+    open_page("?chat=ci-o4")
+    see("และอีก 2 รูป")
+    shot("37g-photos-row")
+    press("รูปที่คุณส่ง", exact=True)
+    see("จาก 5")
+    shot("37h-photo-open")
+    W, H = screen()
+    adb("shell", "input", "swipe", str(int(W * 0.8)), str(H // 2), str(int(W * 0.2)), str(H // 2), "200")
+    time.sleep(2)
+    see("จาก 5")
+    shot("37i-photo-next")
+    press("ปิด", exact=True)
+    press("ตัวเลือกแชท")
+    press("รูปในแชท", exact=True)
+    see("วันนี้")
+    shot("37j-photos-all")
+
+
+for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, photos, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)

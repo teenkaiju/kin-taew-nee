@@ -75,7 +75,6 @@ import com.kintaewnee.shop.ui.components.Sheet
 import com.kintaewnee.shop.ui.components.Stars
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.TextBtn
-import com.kintaewnee.shop.ui.components.rememberPhotoPicker
 import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
@@ -212,14 +211,13 @@ internal fun PlusButton(on: Boolean, onClick: () -> Unit) {
 
 /** แผงเมนู ＋: 6 ปุ่ม 3×2 */
 @Composable
-internal fun AdminPanel(busy: Boolean, onPhoto: (Uri) -> Unit, onForm: (AdminForm) -> Unit) {
+internal fun AdminPanel(busy: Boolean, onPick: () -> Unit, onShot: (Uri) -> Unit, onForm: (AdminForm) -> Unit) {
     val context = LocalContext.current
     var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val pick = rememberPhotoPicker(onPhoto)
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let(onPhoto) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let(onShot) }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         Row(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-            PanelTile(Icons.Filled.Image, "รูปภาพ", busy, Modifier.weight(1f), pick)
+            PanelTile(Icons.Filled.Image, "รูปภาพ", busy, Modifier.weight(1f), onPick)
             PanelTile(Icons.Filled.PhotoCamera, "ถ่ายรูป", busy, Modifier.weight(1f)) {
                 val uri = shareFile(context, "photo-${System.currentTimeMillis()}.jpg").second
                 shot = uri

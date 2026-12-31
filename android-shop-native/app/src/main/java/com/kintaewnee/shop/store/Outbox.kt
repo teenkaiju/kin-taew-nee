@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.ApiError
-import com.kintaewnee.shop.api.Encoded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -55,7 +54,7 @@ object Outbox {
     private data class Draft(val text: String, val at: Long)
 
     /** รูปที่รอส่ง · preview = ของที่ Coil เปิดได้ (Uri หรือ Bitmap) */
-    class Photo(val preview: Any, val encode: suspend () -> Encoded)
+    class Photo(val preview: Any, val encode: suspend () -> ChatPhoto)
 
     private const val GIVE_UP = 600L
     private const val DRAFT_SEC = 86_400L
@@ -232,6 +231,9 @@ object Outbox {
     private suspend fun post(item: Item, attempt: Int): Api.Said {
         val photo = photos[item.id] ?: return Api.say(item.path, mapOf("body" to item.body, "topic" to item.topic), item.id, attempt)
         val at = if (item.path.startsWith("/orders/")) item.path + "/photo" else item.path.removeSuffix("/messages") + "/photo"
-        return Api.sayPhoto(at + item.topic?.let { "?topic=$it" }.orEmpty(), photo.encode(), item.id, attempt)
+        val image = photo.encode()
+        val said = Api.sayPhoto(at + item.topic?.let { "?topic=$it" }.orEmpty(), image, item.id, attempt)
+        ChatPhotoStore.keep(image.thumb, if (item.path.startsWith("/orders/")) "${item.path}/${said.id}/photo" else "${at}s/${said.id}")
+        return said
     }
 }
