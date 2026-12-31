@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { savedBody, savedFields } from "@shared/drop-note.ts";
 import type { LatLng } from "@shared/geo.ts";
 import { api } from "@/lib/api.ts";
-import { Link, navigate } from "@/app/router.tsx";
+import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapPicker, MapView } from "@/components/MapPicker.tsx";
