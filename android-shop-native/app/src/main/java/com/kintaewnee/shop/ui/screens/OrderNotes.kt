@@ -61,9 +61,9 @@ internal fun NoteEventRow(text: String, at: Long, onEdit: (() -> Unit)?) = Box(M
 private const val NOTE_MAX = 140
 private val SPACES = Regex("\\s+")
 
-/** onReply = อาหารเสร็จแล้วใส่ไม่ได้: ตอบกลับข้อความนั้นแทน */
+/** onReply = อาหารเสร็จแล้วใส่ไม่ได้: ตอบกลับข้อความนั้นแทน · onCharge = ไปหน้าส่ง QR พร้อมข้อความนี้ (null = ออเดอร์นี้เก็บเงินเพิ่มไม่ได้) */
 @Composable
-fun OrderNoteSheet(orderId: String, start: NoteStart, onSaved: suspend () -> Unit, onReply: (ChatQuote) -> Unit, onDismiss: () -> Unit) {
+fun OrderNoteSheet(orderId: String, start: NoteStart, onSaved: suspend () -> Unit, onReply: (ChatQuote) -> Unit, onCharge: ((String) -> Unit)?, onDismiss: () -> Unit) {
     val path = "/orders/$orderId/notes"
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<OrderNotes?>(null) }
@@ -89,7 +89,10 @@ fun OrderNoteSheet(orderId: String, start: NoteStart, onSaved: suspend () -> Uni
 
     // ตอบกลับหลังแผ่นนี้ปิดสนิท แป้นพิมพ์จึงขึ้นได้
     var answer by remember { mutableStateOf<ChatQuote?>(null) }
-    Sheet({ onDismiss(); answer?.let(onReply) }, locked = busy) { close ->
+    var charge by remember { mutableStateOf<String?>(null) }
+    // ข้อความขอเพิ่มของ: ให้เลือกว่าใส่ฟรีหรือเก็บเงินเพิ่ม
+    val asksMore = onCharge != null && start.said?.body?.contains("เพิ่ม") == true
+    Sheet({ onDismiss(); answer?.let(onReply); charge?.let { onCharge?.invoke(it) } }, locked = busy) { close ->
         fun save(method: String, to: String, json: Map<String, Any?>, told: String) {
             busy = true; error = null
             scope.launch {
@@ -139,9 +142,12 @@ fun OrderNoteSheet(orderId: String, start: NoteStart, onSaved: suspend () -> Uni
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Field("หมายเหตุถึงครัว", text, { text = it.take(NOTE_MAX) }, placeholder = "เช่น ไม่ใส่ผักชี")
-                    Hint("หมายเหตุไม่เปลี่ยนราคา")
+                    Hint(if (asksMore) "หมายเหตุไม่เปลี่ยนราคา ของที่คิดเงินเพิ่ม ให้ส่ง QR เก็บเงินเพิ่มแทน" else "หมายเหตุไม่เปลี่ยนราคา")
                 }
-                PrimaryButton(if (note == null) "ใส่ในออเดอร์" else "บันทึก", enabled = !busy && said.isNotEmpty()) {
+                if (asksMore) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton("ใส่ฟรี", Modifier.weight(1f), full = false, enabled = !busy && said.isNotEmpty(), height = 50.dp) { save("POST", path, mapOf("item_id" to item, "body" to said), "ใส่ในออเดอร์แล้ว") }
+                    PrimaryButton("เก็บเงินเพิ่ม", Modifier.weight(1f), full = false, enabled = !busy) { charge = said; close() }
+                } else PrimaryButton(if (note == null) "ใส่ในออเดอร์" else "บันทึก", enabled = !busy && said.isNotEmpty()) {
                     if (note != null) save("PATCH", "$path/${note.id}", mapOf("body" to said), "ใส่ในออเดอร์แล้ว")
                     else save("POST", path, mapOf("item_id" to item, "body" to said), "ใส่ในออเดอร์แล้ว")
                 }

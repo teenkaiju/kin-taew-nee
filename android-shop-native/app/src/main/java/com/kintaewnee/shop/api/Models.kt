@@ -619,7 +619,7 @@ data class ChatMessage(val id: String, val body: String = "", val createdAt: Lon
 }
 
 @Serializable
-data class OrderExtra(val id: String, val items: List<ChatMessage.Line> = emptyList(), val note: String? = null, val amount: Int, val status: String, val ended: Boolean? = null)
+data class OrderExtra(val id: String, val items: List<ChatMessage.Line> = emptyList(), val note: String? = null, val amount: Int, val status: String, val ended: Boolean? = null, val hasSlip: Flag = false, val slipUploadedAt: Long? = null, val updatedAt: Long? = null)
 
 /** key = เรื่องอะไร เช่น cancelled rejected (การ์ดคืนเงินขึ้นตรงนี้) · note = หมายเหตุที่ร้านใส่ในออเดอร์ */
 @Serializable data class ChatEvent(val at: Long, val text: String, val key: String? = null, val noteId: String? = null)
@@ -642,6 +642,8 @@ data class ChatResponse(
     val shop: Place? = null,
     /** คนส่งเปิดห้องนี้อยู่: ดูสลิปและยืนยันเงินไม่ได้ */
     val courier: Flag = false,
+    /** ร้านเก็บเงินเพิ่มในแชทได้ (จ่ายแล้ว ยังไม่จบ มีพร้อมเพย์) */
+    val canCharge: Flag = false,
 ) {
     @Serializable data class Place(val lat: Double? = null, val lng: Double? = null)
     @Serializable data class Info(

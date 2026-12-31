@@ -77,11 +77,12 @@ internal fun ChatCard(title: String, status: Pair<String, Color>? = null, conten
 
 /** จบเรื่องแล้ว: แถบเดียว */
 @Composable
-internal fun DoneCard(title: String, ok: Boolean = true) = Row(
+internal fun DoneCard(title: String, ok: Boolean = true, time: String? = null) = Row(
     Modifier.cardBack().semantics(mergeDescendants = true) {}.padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
 ) {
     Ic(if (ok) Icons.Filled.Check else Icons.Filled.Close, 16.dp, if (ok) K.colors.ok else K.colors.muted)
     T(title, KType.subheadline.semibold(), modifier = Modifier.weight(1f, fill = false))
+    if (time != null) T(time, KType.footnote, K.colors.muted)
 }
 
 /** ปุ่มในการ์ด: ปุ่มหลักสีส้ม ปุ่มรองพื้นเทา */
@@ -116,7 +117,7 @@ private fun CardLines(items: List<ChatMessage.Line>, whole: String? = null) = Co
 }
 
 @Composable
-private fun CardRow(label: String, value: String, spaced: Boolean = false) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween) {
+internal fun CardRow(label: String, value: String, spaced: Boolean = false) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween) {
     T(label, KType.subheadline, K.colors.muted, Modifier.alignByBaseline())
     T(value, if (spaced) KType.title3.copy(letterSpacing = 2.sp) else KType.title3, modifier = Modifier.alignByBaseline())
 }

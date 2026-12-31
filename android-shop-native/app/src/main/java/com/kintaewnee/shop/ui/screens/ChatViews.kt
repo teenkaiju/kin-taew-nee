@@ -419,6 +419,8 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
     var slip by remember { mutableStateOf<String?>(null) }
     // กำลังแก้หมายเหตุในออเดอร์
     var noting by remember { mutableStateOf<NoteStart?>(null) }
+    // กำลังใส่จำนวนเงินที่จะเก็บเพิ่ม (ค่า = หมายเหตุตั้งต้น)
+    var charging by remember { mutableStateOf<String?>(null) }
     val order = App.store.chatOrders?.firstOrNull { it.id == orderId }
     val data = room.data
     val customer = order?.customer ?: "ลูกค้า"
@@ -431,6 +433,7 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
     val talk = Talk(actions, { q -> if (!q.mine) customer else q.by?.takeIf { !it.me }?.name ?: "คุณ" }, { mid -> data?.messages?.firstOrNull { it.id == mid }?.quote })
     // ใส่ในออเดอร์: ข้อความของลูกค้าเท่านั้น · คนส่งไม่มี (เป็นงานของหน้าร้านและครัว)
     val canNote = App.store.role != Role.Delivery && data?.courier != true
+    val canCharge = canNote && data?.canCharge == true
     fun menu(m: ChatMessage): MessageMenu? {
         if (m.kind == "unsent" || m.kind == "extra_update") return null
         val text = (m.kind ?: "text") == "text"
@@ -519,7 +522,7 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
             JumpButton(follow, Modifier.align(Alignment.BottomEnd))
             }
             // พนักงานส่ง: ข้อความด่วนเรียงลงมา แตะแล้วส่งเลย
-            if (data != null) Composer(room, data, quick ?: courierQuick.takeIf { phone && App.store.role == Role.Delivery }, text, photos, talk, focus) { text = it }
+            if (data != null) Composer(room, data, quick ?: courierQuick.takeIf { phone && App.store.role == Role.Delivery }, text, photos, talk, focus, if (canCharge) ({ charging = "" }) else null) { text = it }
         }
         if (side != null) {
             PaneLine()
@@ -529,7 +532,8 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
         }
     }
     sheet?.let { s -> OrderSheets(s) { sheet = null } }
-    noting?.let { n -> OrderNoteSheet(orderId, n, { room.load() }, { actions.reply = it }) { noting = null } }
+    noting?.let { n -> OrderNoteSheet(orderId, n, { room.load() }, { actions.reply = it }, if (canCharge) ({ charging = it }) else null) { noting = null } }
+    charging?.let { said -> ChargeSheet(orderId, customer, data?.order?.code.orEmpty(), said, { room.load() }) { charging = null } }
     slip?.let { path -> Sheet({ slip = null }, "สลิปส่วนเพิ่ม") { ZoomImage(path) } }
 }
 
@@ -616,6 +620,11 @@ private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, talk: Talk
             if (ex == null) TextBubble(m.body, m.mine, talk, m.reply)
             else ExtraCard(ex, ex.status == "paid_review" && (d.courier || App.store.role == Role.Delivery), room.busy, { onSlip("/orders/${room.orderId}/extras/${ex.id}/slip") }) { what, body -> room.act("extras/${ex.id}/$what", body) }
         }
+        "charge" -> {
+            val ex = d?.extras?.firstOrNull { it.id == meta?.extraId }
+            if (ex == null) TextBubble(m.body, m.mine, talk, m.reply)
+            else ChargeCard(ex, d.courier || App.store.role == Role.Delivery, room.busy, { onSlip("/orders/${room.orderId}/extras/${ex.id}/slip") }) { what, body -> room.act("extras/${ex.id}/$what", body) }
+        }
         "swap" -> SwapCard(meta, d?.order?.status in swapOk)
         "problem" -> ProblemCard(m)
         "unsent" -> UnsentBubble(if (m.mine && m.teamName == null) null else talk.who(m.quote))
@@ -624,7 +633,7 @@ private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, talk: Talk
 }
 
 @Composable
-private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, text: String, photos: ChatPhotoLayer, talk: Talk, focus: FocusRequester, onText: (String) -> Unit) = Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, text: String, photos: ChatPhotoLayer, talk: Talk, focus: FocusRequester, onCharge: (() -> Unit)?, onText: (String) -> Unit) = Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     UndoInRoom(room.orderId)
     room.error?.let { T(it, KType.footnote, K.colors.bad, Modifier.padding(horizontal = 16.dp)) }
     if (!d.open) {
@@ -648,7 +657,7 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, tex
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { send("", listOf(it)) } }
     BackHandler(plus) { plus = false }
     if (plus) ShopChatPanel(
-        room.orderId, d, d.quick ?: quickDefaults, room.busy, onPhoto = { plus = false; photos.pick() },
+        room.orderId, d, d.quick ?: quickDefaults, room.busy, rider = d.courier || App.store.role == Role.Delivery, onCharge = onCharge?.let { open -> { plus = false; open() } }, onPhoto = { plus = false; photos.pick() },
         onCamera = {
             val uri = shareFile(context, "photo-${System.currentTimeMillis()}.jpg").second
             shot = uri

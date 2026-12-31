@@ -86,7 +86,7 @@ part1() {
   # ถามร้านก่อนสั่ง: อยู่ในรายการเดียวกัน ป้าย "ยังไม่สั่ง" · ลบฝั่งเราได้
   sees "ยังไม่สั่ง" "แถวถามก่อนสั่ง"; tap "ยังไม่สั่ง"; sees "ได้เลย เลือกความหวานตอนสั่งได้" "ห้องถามก่อนสั่ง"; shot 17d-ask; tap "ตัวเลือกแชท"; tap "ลบแชท"; sees "ร้านยังเห็นข้อความเดิม" "ถามก่อนลบแชท"; shot 17e-delete; tap "ยกเลิก" last; back
   tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end; adb shell input swipe 443 600 443 1500 200; sleep 1; tap "การแจ้งเตือน"; sees "แจ้งเรื่องอะไรบ้าง" "หน้าการแจ้งเตือน"; shot 21-notify; back
-  part_cards; part_reply; part_stickers
+  part_charge; part_cards; part_reply; part_stickers
 }
 part2() {
   login --ei ktn.tab 2; tap "รอจ่ายเงิน"; sees "QR ใช้ได้อีก" "หน้าจ่ายเงิน"; sleep 2; shot 30-pay; back
@@ -168,6 +168,14 @@ part_widgets() {
   adb shell input keyevent HOME; sleep 8; sees "รหัสรับ 4821" "วิดเจ็ตบนหน้าจอโฮม"; shot 39h-widget-home
 }
 # การ์ดออเดอร์ขึ้นเองและเปลี่ยนตามสถานะ · ออเดอร์จบแล้วยังแนบสลิปส่วนเพิ่มที่โอนไปแล้วได้
+# ร้านขอเก็บเงินเพิ่ม: QR อยู่ในการ์ด บันทึกได้ ไม่จ่ายต้องถามก่อน · ใบที่ร้านเช็กแล้วไม่พบเงิน ดู QR อีกครั้งและแนบสลิปใหม่ได้
+part_charge() {
+  login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees "ค่าส่งเพิ่ม" "การ์ดเก็บเงินเพิ่ม"; sees "QR พร้อมเพย์ของร้าน ยอด 35฿" "QR ในการ์ด"; shot 22p-charge; tap "บันทึก QR"; sees "บันทึก QR ลงคลังรูปแล้ว" "บันทึก QR จากการ์ด"
+  tap "ไม่จ่าย"; sees "ไม่จ่าย 35฿ ใช่ไหม" "ถามก่อนไม่จ่าย"; shot 22q-charge-ask; tap "ไม่จ่ายรายการนี้" first 4; sees "คุณไม่จ่าย 35฿" "การ์ดหลังไม่จ่าย"
+  sees "ยังไม่ผ่าน" "ใบที่ร้านไม่พบเงิน"; tap "ดู QR อีกครั้ง" first 4; sees "QR พร้อมเพย์ของร้าน ยอด 20฿" "ดู QR อีกครั้ง"; shot 22r-charge-again
+  sql "UPDATE order_extras SET status = 'paid', updated_at = unixepoch() WHERE id = 'ci-ch1'"
+  login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees "จ่ายเพิ่มแล้ว 20฿" "การ์ดหลังร้านยืนยันเงิน"; shot 22s-charge-paid
+}
 part_cards() {
   # ห้องเลื่อนไปท้ายสุดเอง การ์ดออเดอร์อยู่บนสุด
   sql "INSERT OR REPLACE INTO order_shop_notes (id, order_id, item_id, body, author_id, created_at) VALUES ('ci-kn1', 'ci-o2', 'ci-l3', 'น้ำจิ้มแยกถุง', 'demo-owner-1', unixepoch() - 1300), ('ci-kn2', 'ci-o2', NULL, 'ขอช้อนส้อม 2 ชุด', 'demo-owner-1', unixepoch() - 1290)"

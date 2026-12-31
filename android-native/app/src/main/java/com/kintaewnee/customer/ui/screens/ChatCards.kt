@@ -135,7 +135,7 @@ private fun CardLines(items: List<CardLine>, whole: String? = null) = Column(ver
 }
 
 @Composable
-private fun CardAmount(label: String, value: Int) = CardRow(label, baht(value))
+internal fun CardAmount(label: String, value: Int) = CardRow(label, baht(value))
 
 @Composable
 private fun CardCode(code: String) = CardRow("รหัสรับ", code, spaced = true)

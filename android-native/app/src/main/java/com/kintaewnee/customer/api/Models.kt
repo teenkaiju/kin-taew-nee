@@ -395,7 +395,7 @@ data class ChatMessage(
     val body: String = "",
     val createdAt: Long,
     val mine: Boolean = false,
-    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน) · problem (แจ้งปัญหา) */
+    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน) · problem (แจ้งปัญหา) · charge (ร้านขอเก็บเงินเพิ่ม) */
     val kind: String? = null,
     val meta: Meta? = null,
     val by: By? = null,
@@ -446,7 +446,7 @@ data class ChatMessage(
     }
 }
 
-/** คำขอเพิ่มเมนูในออเดอร์เดิม */
+/** คำขอเพิ่มเมนูในออเดอร์เดิม หรือร้านขอเก็บเงินเพิ่ม (items ว่าง) */
 @Serializable
 data class OrderExtra(
     val id: String,
@@ -461,6 +461,7 @@ data class OrderExtra(
     val ended: Boolean? = null,
     /** ออเดอร์จบแล้ว แต่ยังแนบสลิปของที่โอนไปแล้วได้ */
     val canSlip: Boolean? = null,
+    val updatedAt: Long? = null,
 ) {
     @Serializable data class Line(val itemId: String, val name: String, val qty: Int, val price: Int)
 }

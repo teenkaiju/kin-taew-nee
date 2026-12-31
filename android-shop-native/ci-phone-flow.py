@@ -664,6 +664,42 @@ def stickers():
     shot("37v-replied")
 
 
+def charges():
+    """เก็บเงินเพิ่มด้วย QR ในแชท: เช็กสลิปที่ลูกค้าแนบ ส่งคำขอใหม่จากแผง ＋ แล้วยกเลิก · ข้อความขอเพิ่มเลือกใส่ฟรีหรือเก็บเงินได้"""
+    open_page("?chat=ci-o4")
+    see("รอเช็กเงิน")
+    see("สลิปของลูกค้า")
+    shot("38a-charge-check")
+    press("ไม่พบเงินเข้า", exact=True)
+    see("ไม่พบเงิน 35฿ ใช่ไหม")
+    shot("38b-charge-missing")
+    press("กลับไปเช็ก", exact=True)
+    press("ได้รับเงินแล้ว", exact=True, wait=4)
+    see("จ่ายเพิ่มแล้ว 35฿")
+    open_page("?chat=ci-o2")
+    press("เปิดเมนู")
+    press("เก็บเงินเพิ่ม", exact=True)
+    see("จำนวนเงิน 0 บาท")
+    press("4", exact=True, wait=0.5)
+    press("5", exact=True, wait=0.5)
+    see("จำนวนเงิน 45 บาท")
+    shot("38c-charge-pad")
+    press("ส่ง QR 45฿ ในแชท", exact=True, wait=4)
+    see("รอลูกค้าจ่าย")
+    shot("38d-charge-sent")
+    press("ยกเลิก", exact=True, last=True, wait=4)
+    see("ร้านยกเลิกการเก็บเงินเพิ่ม")
+    sql("INSERT OR REPLACE INTO order_messages (id, order_id, sender, body, created_at, kind) VALUES ('ci-rm2', 'ci-o2', 'customer', 'ขอไข่ต้มเพิ่ม 1 ฟอง', unixepoch() + 5, 'text')")
+    open_page("?chat=ci-o2")
+    press("ขอไข่ต้มเพิ่ม 1 ฟอง", exact=True, last=True, hold=True)
+    press("ใส่ในออเดอร์", exact=True)
+    see("ใส่ฟรี")
+    shot("38e-free-or-charge")
+    press("เก็บเงินเพิ่ม", exact=True, last=True)
+    see("จำนวนเงิน 0 บาท")
+    see("ขอไข่ต้มเพิ่ม 1 ฟอง", why="ข้อความของลูกค้าต้องมาเป็นหมายเหตุ")
+
+
 def photos():
     """รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง"""
     subprocess.run(["node", "scripts/ci-chat-photos.mjs", "shop1", "ci-o4", "5"], check=True)
@@ -685,6 +721,6 @@ def photos():
     shot("37j-photos-all")
 
 
-for part in (orders, undo, owner, holidays, deals, staff, widget, many, unpaid, notes, replies, stickers, photos, setup, pending, entry):
+for part in (orders, undo, owner, holidays, deals, staff, widget, many, unpaid, notes, replies, stickers, charges, photos, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)

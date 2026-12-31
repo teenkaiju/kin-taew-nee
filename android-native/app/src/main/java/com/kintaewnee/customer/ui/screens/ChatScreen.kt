@@ -108,7 +108,6 @@ import com.kintaewnee.customer.api.ShopDetail
 import com.kintaewnee.customer.store.ImageEncoder
 import com.kintaewnee.customer.store.OrderWords
 import com.kintaewnee.customer.store.Outbox
-import com.kintaewnee.customer.store.QrImage
 import com.kintaewnee.customer.store.Safety
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
@@ -141,7 +140,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 
 /** ข้อความ + บรรทัดสถานะ เรียงตามเวลา */
 private sealed interface ChatItem {
@@ -163,8 +161,6 @@ private sealed interface ChatSheet {
 
 /** กันโหลดซ้อน (หน้าแชทเรียกจาก main thread อย่างเดียว) */
 private class LoadGate { var busy = false; var again = false }
-
-@Serializable private data class ExtraQr(val payload: String, val amount: Int, val promptpayName: String? = null)
 
 /** แชทกับร้านในออเดอร์ (เหมือน ChatView ใน iOS) · order = ฝังในหน้าออเดอร์จอกว้าง: หัวสั้น มีปุ่มโทร และรายการอาหารเหนือช่องพิมพ์ */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -490,6 +486,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                                     try { Api.postUnit("/orders/$id/swaps/${m.id}/answer", mapOf("accept" to yes)); load() } catch (e: Exception) { error = e.message; load() }
                                 }
                             },
+                            charge = { ex -> ChargeCard(id, ex, shopName.ifEmpty { "ร้าน" }) { load() } },
                         )
                     }
                 }
@@ -639,7 +636,7 @@ private fun Caption(m: ChatMessage, read: Boolean?) = Row(Modifier.padding(top =
 private fun MessageRow(
     m: ChatMessage, extras: List<OrderExtra>, info: ChatResponse.OrderInfo?, read: Boolean?, joined: Boolean, actions: ChatActions, who: (ChatQuote) -> String, menu: MessageMenu?,
     onPayExtra: (OrderExtra) -> Unit, onCancelExtra: (OrderExtra) -> Unit, onOpenOrder: (String) -> Unit,
-    onSwap: (Boolean) -> Unit,
+    onSwap: (Boolean) -> Unit, charge: @Composable (OrderExtra) -> Unit,
 ) {
     val c = K.colors
     if (m.kind == "extra_update") {
@@ -661,6 +658,7 @@ private fun MessageRow(
                         val ex = extras.firstOrNull { it.id == m.meta?.extraId }
                         if (ex != null) ExtraCard(ex, m.mine, { onPayExtra(ex) }) { onCancelExtra(ex) } else TextBubble(m, actions, who)
                     }
+                    "charge" -> extras.firstOrNull { it.id == m.meta?.extraId }?.let { charge(it) } ?: TextBubble(m, actions, who)
                     "unsent" -> UnsentBubble(if (m.mine) null else who(m.quote))
                     "sticker" -> Sticker.of(m.sticker)?.let { StickerSaid(it, m.mine, m.reply, actions, who) } ?: TextBubble(m, actions, who)
                     else -> TextBubble(m, actions, who)
@@ -838,9 +836,9 @@ private fun PayExtraSheet(orderId: String, extra: OrderExtra, onDone: () -> Unit
     val late = extra.canSlip == true
     LaunchedEffect(extra.id) {
         if (!late) try {
-            val r = Api.get<ExtraQr>("/orders/$orderId/extras/${extra.id}/qr")
-            name = r.promptpayName
-            qr = withContext(Dispatchers.Default) { QrImage.bitmap(r.payload) }
+            val (image, account) = loadExtraQr(orderId, extra.id)
+            name = account
+            qr = image
         } catch (e: Exception) { error = e.message }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -848,16 +846,8 @@ private fun PayExtraSheet(orderId: String, extra: OrderExtra, onDone: () -> Unit
         scope.launch {
             error = null
             try {
-                busy = "กำลังอ่านสลิป…"
-                val bmp = ImageEncoder.load(ctx, uri, 2400)
-                val code = ImageEncoder.readQr(bmp)
-                if (code.isEmpty()) {
-                    error = "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)"
-                } else {
-                    busy = "กำลังส่งสลิป…"
-                    Api.uploadSlip("/orders/$orderId/extras/${extra.id}/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), code)
-                    onDone()
-                }
+                sendExtraSlip(ctx, orderId, extra.id, uri) { busy = it }
+                onDone()
             } catch (e: Exception) { error = e.message }
             busy = null
         }
