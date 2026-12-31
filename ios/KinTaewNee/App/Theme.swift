@@ -7,8 +7,6 @@ enum Theme {
     static let brand = Color(hex: 0xC2410C)
     static let brandDark = Color(light: 0x9A3412, dark: 0xFDBA74)
     static let brandTint = Color(light: 0xFFEDE3, dark: 0x3A2218)
-    /// ส้มสำหรับตัวหนังสือและโลโก้เล็กบนพื้นการ์ด (โหมดมืดสว่างขึ้นให้อ่านออก)
-    static let brandText = Color(light: 0xC2410C, dark: 0xFB923C)
     /// ใบเสร็จ: หัวกระดาษ เส้นประ และสถานะจ่ายแล้ว (คู่กับ src/styles/receipt.css)
     static let receiptHead = Color(light: 0xFFF4ED, dark: 0x3A2218)
     static let receiptDash = Color(light: 0xF2C4AB, dark: 0x6B4430)
