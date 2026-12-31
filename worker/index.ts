@@ -48,6 +48,8 @@ import { readAppVersions } from "./services/app-version.ts";
 import { adminSupport, closeIdleCases, shopSupport } from "./routes/support.ts";
 import { adminTeamChat, teamChat } from "./routes/team-chat.ts";
 import { shopInbox } from "./routes/shop-inbox.ts";
+import { sweepSteps } from "./services/order-step.ts";
+import { shopSteps } from "./routes/shop-steps.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { shopPromotions } from "./routes/promos.ts";
 import { adminChatReports, safety, shopSafety } from "./routes/safety.ts";
@@ -268,6 +270,7 @@ app.route("/bills", bills);
 app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
 app.route("/shop", shopSupport);
+app.route("/shop", shopSteps);
 app.route("/shop", shopStaff);
 app.route("/shop", shopInbox);
 app.route("/shop", shopSafety);
@@ -325,6 +328,8 @@ export default {
     if (event.cron === QUEUE_CRON) {
       const t = Math.floor(Date.now() / 1000);
       ctx.waitUntil(remindStaleSlips(env, t).then((r) => console.log("stale-slips", JSON.stringify(r))));
+      // ร้านเลื่อนสถานะไว้แต่นาฬิกา 10 วินาทีหลุด: แจ้งลูกค้าตอนนี้
+      ctx.waitUntil(sweepSteps(env).then((n) => n && console.log("order-steps", n)));
       ctx.waitUntil(refreshAutoQueueMinutes(env, t).then((r) => console.log("queue-auto", JSON.stringify(r))));
       // ชั่วโมงละครั้ง (รอบแรกของชั่วโมง): โควตาฟรีใกล้เต็มไหม
       if (t % 3600 < 300) ctx.waitUntil(purgeClosedChats(env, t).then((n) => n && console.log("closed chats", n)));
