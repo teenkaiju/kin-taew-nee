@@ -11,6 +11,8 @@ CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c
 FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
 adb logcat -c
+# กล่อง "ไม่ตอบสนอง" ของระบบ (เช่น หน้าหลักของเครื่องจำลอง) บังแอปทั้งรอบ · แอปเราค้างเช็กจาก logcat ตอนท้าย
+adb shell settings put global hide_error_dialogs 1
 adb shell cmd uimode night no > /dev/null
 size() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 3; }
 # สลับแนวด้วยการสลับกว้าง/สูงของจอตอนแอปเปิดอยู่ (แอปได้รับ configuration change แบบเดียวกับหมุนจอ)
@@ -56,5 +58,6 @@ size 1920x864 336; open_page orders; shot 71-phone-landscape
 size reset reset
 adb logcat -d | grep -E "KTN-" | sed 's/^.*KTN-/KTN-/' | sort -u | head -20 > "$OUT/errors.txt"
 [ -s "$OUT/errors.txt" ] && { cat "$OUT/errors.txt"; echo "::error::แอปอ่านข้อมูลบางหน้าไม่ได้"; FAIL=1; }
+if adb logcat -d | grep -E "ANR in com.kintaewnee.shop" -A 12; then echo "::error::แอปค้าง (ANR)"; FAIL=1; fi
 if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi
 exit $FAIL
