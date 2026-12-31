@@ -77,13 +77,6 @@ const FEE_STATUS: Record<Fee["status"], [string, string]> = translated({
   overdue: ["เลยกำหนด · ร้านปิดชั่วคราว", "bad"],
   waived: ["ยกเว้น", ""],
 });
-const TOPUP_STATUS: Record<string, [string, string]> = translated({
-  awaiting_slip: ["รอแนบสลิป", "brand"],
-  pending: ["รอแอดมินตรวจ", "warn"],
-  approved: ["เติมแล้ว", "ok"],
-  rejected: ["ไม่ผ่าน", "bad"],
-  cancelled: ["ยกเลิก", ""],
-});
 
 /** ยอด Token กับโฆษณา ใช้ทั้งหน้า Token และหน้าโปรโมทร้าน */
 export function useTokens() {

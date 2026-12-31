@@ -21,7 +21,8 @@ launch() {
   sleep 7
 }
 login() { launch --es ktn.demo_email 1234 --es ktn.demo_password 1234 "$@"; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1; }
+# จอที่ขยับทุกวินาที (นับถอยหลัง) อ่านไม่ได้: คืนหน้าว่าง ไม่ใช้ของเก่า
+dump() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1 || echo "<h/>" > ui.xml; }
 at() { python3 - "$1" "${2:-first}" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 want, which = sys.argv[1], sys.argv[2]
@@ -41,12 +42,17 @@ tap() {
     [ -n "$p" ] && { adb shell input tap $p; sleep "${3:-2}"; return; }
     sleep 1
   done
-  bad "ไม่เจอ \"$1\" บนหน้าจอ"
+  bad "ไม่เจอ \"$1\" · บนจอ: $(texts)"
 }
 sees() { for _ in 1 2 3 4; do dump; [ -n "$(python3 - "$1" <<'PY'
 import sys; print("y" if sys.argv[1] in open("ui.xml", encoding="utf8").read() else "")
 PY
-)" ] && return; sleep 1; done; bad "ไม่เห็น \"$1\" ที่ $2"; }
+)" ] && return; sleep 1; done; bad "ไม่เห็น \"$1\" ที่ $2 · บนจอ: $(texts)"; }
+texts() { python3 - <<'PY'
+import xml.etree.ElementTree as ET
+print(" | ".join(t for n in ET.parse("ui.xml").iter("node") if (t := (n.get("text") or n.get("content-desc") or "").replace("\n", " ")))[:700])
+PY
+}
 up() { adb shell input swipe 443 1500 443 "${1:-600}" 250; sleep 1; }
 back() { adb shell input keyevent BACK; sleep 2; }
 TABS=(หน้าแรก จับฉลาก ออเดอร์ แชท บัญชี)
@@ -55,7 +61,7 @@ tab() { tap "${TABS[$1]}" last 3; }
 part1() {
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
-  up; shot 03-home-list; adb shell input swipe 443 600 443 1600 150; sleep 1
+  up; shot 03-home-list; for _ in 1 2; do adb shell input swipe 443 600 443 1600 300; sleep 1; done
   tap "ค้นหาร้านหรือเมนู"; sees "อีสาน" "หมวดในหน้าค้นหา"; shot 04-search; adb shell input text vulko; sleep 2; sees "ค้นหา “vulko”" "คำแนะนำระหว่างพิมพ์"; shot 05-search-typing
   tap "ล้างคำค้นหา"; tap "ก๋วยเตี๋ยว" first 3; sees "เจอ " "ผลค้นหาเป็นร้าน"; sees "ใกล้สุด" "ตัวกรองในผลค้นหา"; shot 05-search-found
   back
@@ -83,10 +89,12 @@ part2() {
   [ "$(live_on)" = 0 ] || bad "ออกจากระบบแล้วแจ้งเตือนสดยังอยู่"
 }
 part3() {
+  # หลังบ้านจำรายชื่อหอไว้ 5 นาที ต้องใส่ก่อนมีหน้าไหนถาม
+  places_ready
   login --es url /shops/demo-shop-4; tap "ถามร้าน"; sees "วันนี้เปิดถึงกี่โมง" "ห้องถามร้านที่ยังว่าง"; shot 39-ask-empty; back; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
   tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
-  tap "ร้านส่ง"; shot 46-cart-delivery; tap "เลือก"; sleep 5; shot 47-address
+  tap "ร้านส่ง"; shot 46-cart-delivery; tap "ใส่เบอร์"; sleep 5; shot 47-address
   part_places
   adb shell pm clear $PKG > /dev/null
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 > /dev/null; sleep 8; sees "เข้าด้วย Google" "หน้าแรกสุด"; shot 50-welcome
@@ -103,12 +111,15 @@ sql() { CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --
 shade() { adb shell cmd statusbar expand-notifications; sleep 2; }
 unshade() { adb shell cmd statusbar collapse; sleep 1; }
 live_on() { adb shell dumpsys notification --noredact | grep -c "NotificationRecord.*$PKG.*tag=live"; }
+# ข้อความในแจ้งเตือนของแอป (ใบที่นับถอยหลังทุกวินาทีอ่านจากหน้าจอไม่ได้)
+noted() { for _ in 1 2 3 4 5; do adb shell dumpsys notification --noredact > noted.txt; [ "$(grep "$PKG" -A 90 noted.txt | grep -c "$1")" -gt 0 ] && return; sleep 2; done; bad "ไม่มี \"$1\" ใน $2 · ที่มี: $(grep -oE "android.(title|text)=[^(]*\([^)]*" noted.txt | sort -u | head -12 | tr '\n' ' ')"; }
 # แจ้งเตือนสด: จ่ายเงินนับถอยหลัง กดกลับมาแนบสลิป QR หมดอายุเปลี่ยนขั้นเองตอนปิดแอป ปัดทิ้งแล้วไม่ขึ้นอีก
 part_live() {
   sql "UPDATE orders SET status = 'ready' WHERE id = 'ci-p2'; UPDATE orders SET qr_expires_at = unixepoch() + 100 WHERE id = 'ci-p1'"
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
-  login --ei ktn.tab 2; sleep 2; tap "รอจ่ายเงิน" first 3; shade; sees "โอน 100฿" "แจ้งเตือนสดตอนจ่ายเงิน"; sees "รหัสรับ 4821" "แจ้งเตือนสดตอนพร้อมรับ"; shot 39a-live
-  tap "แนบสลิป" first 4; adb shell dumpsys activity activities | grep -qi "photopicker" || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
+  login --ei ktn.tab 2; sleep 2; tap "รอจ่ายเงิน" first 3; shade; noted "โอน 100฿" "แจ้งเตือนสดตอนจ่ายเงิน"; noted "รหัสรับ 4821" "แจ้งเตือนสดตอนพร้อมรับ"; noted "แนบสลิป" "ปุ่มของแจ้งเตือนสดตอนจ่ายเงิน"; shot 39a-live; unshade
+  # ปุ่ม "แนบสลิป" ในแจ้งเตือนส่งลิงก์นี้มาที่แอป
+  adb shell "am start -n $PKG/.MainActivity --activity-single-top --es url '/orders/ci-p1?ask=slip'" > /dev/null; sleep 4; [ "$(adb shell dumpsys activity activities | grep -ci "photopicker")" -gt 0 ] || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
   adb shell input keyevent HOME; sleep 80; shade; sees "จ่ายแล้วแนบสลิปได้เลย" "แจ้งเตือนสดหลัง QR หมดอายุ"; shot 39c-live-expired; unshade
   sql "UPDATE orders SET qr_expires_at = unixepoch() + 3600 WHERE id = 'ci-p1'"
 }
@@ -117,16 +128,24 @@ part_widgets() {
   launch --ez ktn.widgets true; sees "สั่งเหมือนเดิม" "หน้ารวมวิดเจ็ต"; shot 39d-widgets; up 300; shot 39e-widgets-end
   adb shell cmd uimode night yes > /dev/null; launch --ez ktn.widgets true; shot 39f-widgets-dark
   adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
-  login; adb shell am start -n $PKG/.MainActivity --ez ktn.pin true > /dev/null; sleep 4; shot 39g-widget-pin; tap "Add" last 3
+  login; adb shell am start -n $PKG/.MainActivity --activity-single-top --ez ktn.pin true > /dev/null; sleep 5; shot 39g-widget-pin; adb logcat -d -s KTN | tail -2; adb shell dumpsys window | grep mCurrentFocus; tap "Add" last 3
   adb shell input keyevent HOME; sleep 8; sees "รหัสรับ 4821" "วิดเจ็ตบนหน้าจอโฮม"; shot 39h-widget-home
 }
 # "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
-part_places() {
-  CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "INSERT OR REPLACE INTO places (id, name, lat, lng, created_at) VALUES ('ci-pl1', 'หอทดสอบหลังมอ', 13.8196, 100.5145, 0), ('ci-pl2', 'ตึกทดสอบข้างหอ', 13.8198, 100.5146, 0)" > places.log 2>&1 || { tail -20 places.log; bad "ใส่สถานที่ทดสอบไม่ได้"; }
+places_ready() {
+  # ห่างจากที่อยู่ตัวอย่างที่บันทึกไว้เกิน 100 ม. ไม่งั้นขึ้นชื่อที่อยู่นั้นแทนชื่อหอ
+  CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "INSERT OR REPLACE INTO places (id, name, lat, lng, created_at) VALUES ('ci-pl1', 'หอทดสอบหลังมอ', 13.8230, 100.5160, 0), ('ci-pl3', 'ตึกทดสอบกลางมอ', 13.8196, 100.5145, 0), ('ci-pl2', 'ตึกทดสอบข้างหอ', 13.8198, 100.5146, 0)" > places.log 2>&1 || { tail -20 places.log; bad "ใส่สถานที่ทดสอบไม่ได้"; }
   for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p; done
-  adb emu geo fix 100.5145 13.8196 > /dev/null; sleep 1; adb emu geo fix 100.5145 13.8196 > /dev/null
-  login; adb emu geo fix 100.5145 13.8196 > /dev/null; sleep 4; sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
-  tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet; up; tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
+  adb shell cmd location set-location-enabled true; adb emu geo fix 100.5160 13.8230 > /dev/null
+}
+part_places() {
+  # GPS ของเครื่องจำลองใช้เวลากว่าจะได้ตำแหน่งครั้งแรก
+  login; for _ in $(seq 12); do adb emu geo fix 100.5160 13.8230 > /dev/null; sleep 4; dump; [ -n "$(at "หอทดสอบหลังมอ")" ] && break; done
+  sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
+  tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet
+  # เลื่อนจากหัวข้อ ไม่ใช่บนแผนที่ (ลากแผนที่ = ย้ายหมุดไปที่อื่น)
+  local t; dump; t=$(at "ที่นี่คือที่ไหน"); [ -n "$t" ] && adb shell input swipe $t ${t% *} 160 300; sleep 1
+  tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
   login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 2; shot 49-cart-saved
   tap "ใส่"; sleep 4; sees "ชื่อหอ ตึก หรือสถานที่" "หน้าปักหมุด"; shot 49a-address-saved; adb shell input swipe 443 500 300 420 300; sleep 5; sees "ใกล้หมุด" "ชื่อใกล้หมุดหลังลากแผนที่"; shot 49b-address-near
 }

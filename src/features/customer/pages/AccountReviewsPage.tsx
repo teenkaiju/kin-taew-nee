@@ -1,7 +1,7 @@
 /** รีวิวของฉัน: ออเดอร์ที่รอให้คะแนน (แตะดาวเปิดแผ่นเขียนรีวิว) + รีวิวที่เขียนแล้ว (แก้/ลบได้ภายใน 7 วันหลังรีวิว) */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { Link, navigate } from "@/app/router.tsx";
+import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { StarPicker, Stars } from "@/components/Stars.tsx";

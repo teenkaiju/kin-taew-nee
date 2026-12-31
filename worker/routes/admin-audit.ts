@@ -19,6 +19,7 @@ export const AUDIT_KINDS = [
   "admin_roles",
   "maintenance",
   "app_version",
+  "photo_restore",
   "broadcast",
   "review",
   "other",
