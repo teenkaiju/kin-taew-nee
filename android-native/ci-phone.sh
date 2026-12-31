@@ -119,7 +119,7 @@ part_live() {
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
   login --ei ktn.tab 2; sleep 2; tap "รอจ่ายเงิน" first 3; shade; noted "โอน 100฿" "แจ้งเตือนสดตอนจ่ายเงิน"; noted "รหัสรับ 4821" "แจ้งเตือนสดตอนพร้อมรับ"; noted "แนบสลิป" "ปุ่มของแจ้งเตือนสดตอนจ่ายเงิน"; shot 39a-live; unshade
   # ปุ่ม "แนบสลิป" ในแจ้งเตือนส่งลิงก์นี้มาที่แอป
-  adb shell "am start -n $PKG/.MainActivity --es url '/orders/ci-p1?ask=slip'" > /dev/null; sleep 4; [ "$(adb shell dumpsys activity activities | grep -ci "photopicker")" -gt 0 ] || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
+  adb shell "am start -n $PKG/.MainActivity --activity-single-top --es url '/orders/ci-p1?ask=slip'" > /dev/null; sleep 4; [ "$(adb shell dumpsys activity activities | grep -ci "photopicker")" -gt 0 ] || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
   adb shell input keyevent HOME; sleep 80; shade; sees "จ่ายแล้วแนบสลิปได้เลย" "แจ้งเตือนสดหลัง QR หมดอายุ"; shot 39c-live-expired; unshade
   sql "UPDATE orders SET qr_expires_at = unixepoch() + 3600 WHERE id = 'ci-p1'"
 }
