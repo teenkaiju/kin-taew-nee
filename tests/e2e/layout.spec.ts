@@ -85,7 +85,8 @@ for (const [name, role, ads] of HOME)
   });
 
 test("หน้าแรก รายการร้านมาช้ากว่าแถบออเดอร์กำลังทำ", async ({ open }) => {
-  const page = await open("customer", MOBILE);
+  // จอสูงกว่าโครงหน้าตอนรอร้าน: หน้ายาวเกินจอรวดเดียวตอนร้านมา ซึ่งเป็นจังหวะที่เคยได้ 0.14
+  const page = await open("customer", { ...MOBILE, viewport: { width: 390, height: 900 } });
   await page.addInitScript(() => localStorage.setItem("ktn.welcome", "1"));
   await page.route("**/api/shops", async (r) => {
     await new Promise((done) => setTimeout(done, 2500));
