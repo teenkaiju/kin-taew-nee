@@ -191,5 +191,5 @@
 1. ✅ 28 ธ.ค. 2569 สร้าง D1 ใหม่ 4 ฐาน `kin-taew-nee-notices` `-stats` `-chat` `-archive` · **ต้องอยู่ฮ่องกง (HKG) เหมือนฐานหลัก** ดูจาก `meta.served_by_colo` ได้ที่อื่นให้ลบฐานเปล่าแล้วสร้างใหม่
 2. ✅ PR ที่ 1: เพิ่ม binding ทั้ง 4 ใน `wrangler.jsonc` (`migrations_dir` = `migrations-side/<ฐาน>`) และเพิ่ม `wrangler d1 migrations apply` ของแต่ละฐานใน `deploy:ci` · ยังไม่ตั้ง `DB_SPLIT` · ตรวจว่าเว็บปกติ
 3. ✅ 28 ธ.ค. 2569 PR ที่ 2: ตั้ง `"DB_SPLIT": "notices,stats,archive"` · ดู log `db-move` จนไม่มีอะไรย้ายแล้ว เทียบจำนวนแถวกับก่อนย้าย
-4. ใช้ดี 2 ถึง 3 วันแล้วค่อยเพิ่ม `chat`
+4. ✅ 31 ธ.ค. 2569 เพิ่ม `chat` (เจ้าของสั่งย้ายตอนเช้าเพราะไม่มีคนใช้)
 - **ถอยกลับ**: เอาชื่อฐานออกจาก `DB_SPLIT` แล้ว deploy · cron ย้ายข้อมูลกลับเอง ห้ามลบ binding ก่อนย้ายกลับครบ

@@ -25,12 +25,12 @@ import { amountMatches } from "../../shared/slip-amount.ts";
 import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
 import { readSlipText } from "../../shared/slip-read.ts";
 import { slipDate, slipDateMatches } from "../../shared/slip.ts";
-import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
+import { claimSlipRef, findSlipOwner, refuseSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { endedExtra } from "../services/chat-live.ts";
 import { addToRefund, canAddToRefund, paidAfterCancel, refundOf } from "../services/refund-due.ts";
 import { chatGate } from "./engage.ts";
-import { getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
+import { deleteSlip, getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
 
 const chatCards = new Hono<AppEnv>();
 
@@ -321,10 +321,19 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
 
   const key = `slips/${order.id}/extra-${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
   await putSlip(c.env, key, slip.buf, slip.type);
+  // จองก่อน: แนบซ้อนกันหรือยกเลิกไปก่อน ต้องไม่มีข้อความในแชทและไม่แจ้งร้าน
+  const saved = await c.env.DB.prepare(
+    "UPDATE order_extras SET status = 'paid_review', slip_key = ?, slip_uploaded_at = ?, updated_at = ? WHERE id = ? AND status = 'accepted'"
+  )
+    .bind(key, t, t, ex.id)
+    .run();
+  if (!saved.meta.changes) {
+    const cur = await c.env.DB.prepare("SELECT slip_key FROM order_extras WHERE id = ?").bind(ex.id).first<{ slip_key: string | null }>();
+    if (cur?.slip_key !== key) await deleteSlip(c.env, key);
+    if (!cur?.slip_key) await refuseSlipRef(c.env, refKeys, owner);
+    return c.json({ error: "คำขอนี้แนบสลิปไม่ได้แล้ว" }, 409);
+  }
   await c.env.DB.batch([
-    c.env.DB.prepare(
-      "UPDATE order_extras SET status = 'paid_review', slip_key = ?, slip_uploaded_at = ?, updated_at = ? WHERE id = ? AND status = 'accepted'"
-    ).bind(key, t, t, ex.id),
     await chatInsert(c.env, order.id, "customer", "extra_update", `แนบสลิปส่วนเพิ่ม ${bahtText(ex.amount)}฿ แล้ว`, { extra_id: ex.id, status: "paid_review" }, t),
     c.env.DB.prepare("UPDATE orders SET chat_seen_customer = ? WHERE id = ?").bind(t, order.id),
   ]);
