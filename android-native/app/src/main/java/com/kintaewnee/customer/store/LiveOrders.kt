@@ -97,8 +97,8 @@ object LiveOrders {
             // ยกเลิกเองก่อนจ่าย: หายเลย ไม่ต้องบอกซ้ำ
             if (live.ended) return if (card.live.unpaid) drop(id) else end(card, live)
             val now = System.currentTimeMillis()
-            // หน้าจอไม่เปลี่ยน ไม่ต้องขึ้นซ้ำทุกรอบที่โหลด
-            if (live == card.live && !card.stale && now - card.posted < MIN) return
+            // หน้าจอไม่เปลี่ยน ไม่ต้องขึ้นซ้ำทุกรอบที่โหลด · ใบหายเพราะระบบปิดแอปทิ้ง (ไม่ใช่ปัดทิ้ง) ขึ้นใหม่ได้เลย
+            if (live == card.live && !card.stale && now - card.posted < MIN && showing(id)) return
             return post(card.copy(info = LiveInfo(d), live = live, at = now, stale = false))
         }
         if (live == null || live.ended || key in started) return
@@ -141,6 +141,8 @@ object LiveOrders {
             else -> cards = cards - id
         }
     }
+
+    private fun showing(id: String) = nm.activeNotifications.any { it.tag == TAG && it.id == id.hashCode() }
 
     private fun drop(id: String) {
         cards = cards - id
