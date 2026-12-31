@@ -21,7 +21,8 @@ launch() {
   sleep 7
 }
 login() { launch --es ktn.demo_email 1234 --es ktn.demo_password 1234 "$@"; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1; }
+# จอที่ขยับทุกวินาที (นับถอยหลัง) อ่านไม่ได้: คืนหน้าว่าง ไม่ใช้ของเก่า
+dump() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1 || echo "<h/>" > ui.xml; }
 at() { python3 - "$1" "${2:-first}" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 want, which = sys.argv[1], sys.argv[2]
@@ -41,7 +42,7 @@ tap() {
     [ -n "$p" ] && { adb shell input tap $p; sleep "${3:-2}"; return; }
     sleep 1
   done
-  bad "ไม่เจอ \"$1\" บนหน้าจอ"
+  bad "ไม่เจอ \"$1\" · บนจอ: $(texts)"
 }
 sees() { for _ in 1 2 3 4; do dump; [ -n "$(python3 - "$1" <<'PY'
 import sys; print("y" if sys.argv[1] in open("ui.xml", encoding="utf8").read() else "")
@@ -110,12 +111,15 @@ sql() { CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --
 shade() { adb shell cmd statusbar expand-notifications; sleep 2; }
 unshade() { adb shell cmd statusbar collapse; sleep 1; }
 live_on() { adb shell dumpsys notification --noredact | grep -c "NotificationRecord.*$PKG.*tag=live"; }
+# ข้อความในแจ้งเตือนของแอป (ใบที่นับถอยหลังทุกวินาทีอ่านจากหน้าจอไม่ได้)
+noted() { for _ in 1 2 3 4 5; do adb shell dumpsys notification --noredact > noted.txt; grep "$PKG" -A 90 noted.txt | grep -q "$1" && return; sleep 2; done; bad "ไม่มี \"$1\" ใน $2 · ที่มี: $(grep -oE "android.(title|text)=[^(]*\([^)]*" noted.txt | sort -u | head -12 | tr '\n' ' ')"; }
 # แจ้งเตือนสด: จ่ายเงินนับถอยหลัง กดกลับมาแนบสลิป QR หมดอายุเปลี่ยนขั้นเองตอนปิดแอป ปัดทิ้งแล้วไม่ขึ้นอีก
 part_live() {
   sql "UPDATE orders SET status = 'ready' WHERE id = 'ci-p2'; UPDATE orders SET qr_expires_at = unixepoch() + 100 WHERE id = 'ci-p1'"
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
-  login --ei ktn.tab 2; sleep 2; tap "รอจ่ายเงิน" first 3; shade; sees "โอน 100฿" "แจ้งเตือนสดตอนจ่ายเงิน"; sees "รหัสรับ 4821" "แจ้งเตือนสดตอนพร้อมรับ"; shot 39a-live
-  tap "แนบสลิป" first 4; adb shell dumpsys activity activities | grep -qi "photopicker" || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
+  login --ei ktn.tab 2; sleep 2; tap "รอจ่ายเงิน" first 3; shade; noted "โอน 100฿" "แจ้งเตือนสดตอนจ่ายเงิน"; noted "รหัสรับ 4821" "แจ้งเตือนสดตอนพร้อมรับ"; noted "แนบสลิป" "ปุ่มของแจ้งเตือนสดตอนจ่ายเงิน"; shot 39a-live; unshade
+  # ปุ่ม "แนบสลิป" ในแจ้งเตือนส่งลิงก์นี้มาที่แอป
+  adb shell "am start -n $PKG/.MainActivity --es url '/orders/ci-p1?ask=slip'" > /dev/null; sleep 4; adb shell dumpsys activity activities | grep -qi "photopicker" || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
   adb shell input keyevent HOME; sleep 80; shade; sees "จ่ายแล้วแนบสลิปได้เลย" "แจ้งเตือนสดหลัง QR หมดอายุ"; shot 39c-live-expired; unshade
   sql "UPDATE orders SET qr_expires_at = unixepoch() + 3600 WHERE id = 'ci-p1'"
 }
