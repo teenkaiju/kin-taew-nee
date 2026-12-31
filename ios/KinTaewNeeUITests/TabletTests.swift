@@ -120,7 +120,7 @@ final class TabletTests: XCTestCase {
         tapText("ร้านและเมนูโปรด")
         XCTAssertTrue(app.buttons["ร้าน (2)"].waitForExistence(timeout: 20), "หน้าร้านและเมนูโปรดโหลดไม่ขึ้น")
         both("07-favorites")
-        for (i, p) in ["ที่อยู่ที่บันทึกไว้", "ข้อมูลการกิน", "ประวัติการจ่าย", "ตั้งค่า"].enumerated() {
+        for (i, p) in ["ที่อยู่ที่บันทึกไว้", "ข้อมูลการกิน", "ใบเสร็จ", "ตั้งค่า"].enumerated() {
             guard pad else { break }
             tapText(p)
             both("08-account-\(i + 1)")
