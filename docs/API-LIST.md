@@ -226,6 +226,7 @@
 | DELETE | `/shop/asks/:id` | เจ้าของร้าน | `routes/ask.ts` | ✓ |
 | POST | `/shop/asks/:id/block` | เจ้าของร้าน | `routes/ask.ts` | ✓ |
 | POST | `/shop/asks/:id/messages` | เจ้าของร้าน · หน้าร้าน | `routes/ask.ts` | ✓ |
+| DELETE | `/shop/asks/:id/messages/:mid` | เจ้าของร้าน | `routes/ask.ts` | ✓ |
 | POST | `/shop/asks/:id/report` | เจ้าของร้าน · หน้าร้าน | `routes/ask.ts` | ✓ |
 | GET | `/shop/asks/:id/ws` | เจ้าของร้าน · หน้าร้าน | `routes/ask.ts` | ✓ |
 | GET | `/shop/badges` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
@@ -240,6 +241,7 @@
 | POST | `/shop/deliveries/:id/:step` | เจ้าของร้าน | `routes/staff.ts` | ✓ |
 | POST | `/shop/deliveries/:id/here` | เจ้าของร้าน · คนส่ง | `routes/staff.ts` | ✓ |
 | POST | `/shop/deliveries/:id/photo` | เจ้าของร้าน · คนส่ง | `routes/staff.ts` | ✓ |
+| POST | `/shop/deliveries/:id/undo` | เจ้าของร้าน · คนส่ง | `routes/staff.ts` | ✓ |
 | GET | `/shop/discount-codes` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/discount-codes` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | PATCH | `/shop/discount-codes/:id` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
@@ -262,14 +264,15 @@
 | PUT | `/shop/menu/order` | เจ้าของร้าน · ทีมงานช่วยร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/menu/reopen` | เจ้าของร้าน · ทีมงานช่วยร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/orders` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
-| POST | `/shop/orders/:id/advance` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
+| POST | `/shop/orders/:id/advance` | เจ้าของร้าน · หน้าร้าน | `routes/shop-steps.ts` | ✓ |
 | POST | `/shop/orders/:id/assign` | เจ้าของร้าน · หน้าร้าน | `routes/staff.ts` | ✓ |
 | POST | `/shop/orders/:id/block-customer` | เจ้าของร้าน | `routes/safety.ts` | ✓ |
-| POST | `/shop/orders/:id/confirm-payment` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
+| POST | `/shop/orders/:id/confirm-payment` | เจ้าของร้าน · หน้าร้าน | `routes/shop-steps.ts` | ✓ |
 | POST | `/shop/orders/:id/not-paid` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/orders/:id/recheck-slip` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/orders/:id/reject` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/orders/:id/report-customer` | เจ้าของร้าน · หน้าร้าน | `routes/safety.ts` | ✓ |
+| POST | `/shop/orders/:id/undo` | เจ้าของร้าน · หน้าร้าน | `routes/shop-steps.ts` | ✓ |
 | GET | `/shop/orders/done` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/payback` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/payout-history` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
@@ -350,6 +353,7 @@
 | POST | `/orders` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | POST | `/orders/:id/cancel` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
+| POST | `/orders/:id/charges` | ผู้ที่เข้าสู่ระบบ | `routes/chat-charge.ts` | ✓ |
 | DELETE | `/orders/:id/chat` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | POST | `/orders/:id/chat/mute` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | GET | `/orders/:id/chat/shareable` | ผู้ที่เข้าสู่ระบบ | `routes/chat-cards.ts` | ✓ |
@@ -367,9 +371,14 @@
 | POST | `/orders/:id/live` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | GET | `/orders/:id/messages` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | POST | `/orders/:id/messages` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
+| DELETE | `/orders/:id/messages/:mid` | ผู้ที่เข้าสู่ระบบ | `routes/chat-unsend.ts` | ✓ |
 | GET | `/orders/:id/messages/:mid/photo` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | POST | `/orders/:id/messages/photo` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | POST | `/orders/:id/new-qr` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
+| GET | `/orders/:id/notes` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
+| POST | `/orders/:id/notes` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
+| PATCH | `/orders/:id/notes/:nid` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
+| DELETE | `/orders/:id/notes/:nid` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
 | POST | `/orders/:id/paid-at-shop` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/payshop-qr` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/problem` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
@@ -417,6 +426,7 @@
 | GET | `/shops/:id/ask` | ผู้ที่เข้าสู่ระบบ | `routes/ask.ts` | ✓ |
 | POST | `/shops/:id/ask` | ผู้ที่เข้าสู่ระบบ | `routes/ask.ts` | ✓ |
 | DELETE | `/shops/:id/ask` | ผู้ที่เข้าสู่ระบบ | `routes/ask.ts` | ✓ |
+| DELETE | `/shops/:id/ask/messages/:mid` | ผู้ที่เข้าสู่ระบบ | `routes/ask.ts` | ✓ |
 | POST | `/shops/:id/ask/report` | ผู้ที่เข้าสู่ระบบ | `routes/ask.ts` | ✓ |
 | GET | `/shops/:id/ask/ws` | ผู้ที่เข้าสู่ระบบ | `routes/ask.ts` | ✓ |
 | POST | `/shops/:id/block` | ผู้ที่เข้าสู่ระบบ | `routes/safety.ts` | ✓ |

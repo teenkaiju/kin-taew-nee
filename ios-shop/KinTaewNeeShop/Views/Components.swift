@@ -545,22 +545,6 @@ struct AuthImage: View {
     }
 }
 
-/// รูปในกล่องแชท: เห็นเต็มรูปทั้งแนวตั้งและแนวนอน ไม่ตัดขอบ (ไม่เกิน 220×300)
-struct ChatThumb: View {
-    let path: String
-    @State private var size = CGSize(width: 200, height: 200)
-    var body: some View {
-        AuthImage(path: path, fit: true) { img in
-            guard img.size.width > 0, img.size.height > 0 else { return }
-            let k = min(220 / img.size.width, 300 / img.size.height)
-            size = CGSize(width: max(80, img.size.width * k), height: max(60, img.size.height * k))
-        }
-        .frame(width: size.width, height: size.height)
-        .background(Theme.fill)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-}
-
 /// ปุ่มเลือกรูปจากคลัง (ไม่ต้องขอสิทธิ์อ่านคลังรูป)
 struct PickImageButton<L: View>: View {
     let onPick: (UIImage) async -> Void

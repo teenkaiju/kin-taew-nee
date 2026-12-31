@@ -116,6 +116,8 @@ final class APIClient {
     }
 
     /// ส่งคำสั่งโดยไม่สนคำตอบ
+    func delete(_ path: String) async throws { try await run("DELETE", path) }
+
     func run(_ method: String, _ path: String, _ json: [String: Any?] = [:]) async throws {
         let _: EmptyResponse = try await call(method, path, json)
     }
@@ -166,11 +168,17 @@ final class APIClient {
         return try await chat(path, type: "application/json", body: body, key: key, attempt: attempt, timeout: 15)
     }
 
-    func sayPhoto(_ path: String, _ file: ImageEncoder.Encoded, key: String, attempt: Int) async throws -> Said {
+    func sayPhoto(_ path: String, _ photo: ImageEncoder.ChatPhoto, key: String, attempt: Int) async throws -> Said {
         let boundary = "ktn-\(UUID().uuidString)"
-        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.\(file.ext)\"\r\nContent-Type: \(file.mime)\r\n\r\n".utf8)
-        body.append(file.data)
-        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var body = Data()
+        func add(_ s: String) { body.append(Data(s.utf8)) }
+        for (k, v) in photo.fields { add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n") }
+        for (name, f) in [("file", photo.file), ("thumb", photo.thumb)] {
+            add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"; filename=\"\(name).\(f.ext)\"\r\nContent-Type: \(f.mime)\r\n\r\n")
+            body.append(f.data)
+            add("\r\n")
+        }
+        add("--\(boundary)--\r\n")
         return try await chat(path, type: "multipart/form-data; boundary=\(boundary)", body: body, key: key, attempt: attempt, timeout: 60)
     }
 
