@@ -113,7 +113,10 @@ part_places() {
   # GPS ของเครื่องจำลองใช้เวลากว่าจะได้ตำแหน่งครั้งแรก
   login; for _ in $(seq 12); do adb emu geo fix 100.5160 13.8230 > /dev/null; sleep 4; dump; [ -n "$(at "หอทดสอบหลังมอ")" ] && break; done
   sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
-  tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet; up; tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
+  tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet
+  # เลื่อนจากหัวข้อ ไม่ใช่บนแผนที่ (ลากแผนที่ = ย้ายหมุดไปที่อื่น)
+  local t; dump; t=$(at "ที่นี่คือที่ไหน"); [ -n "$t" ] && adb shell input swipe $t ${t% *} 160 300; sleep 1
+  tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
   login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 2; shot 49-cart-saved
   tap "ใส่"; sleep 4; sees "ชื่อหอ ตึก หรือสถานที่" "หน้าปักหมุด"; shot 49a-address-saved; adb shell input swipe 443 500 300 420 300; sleep 5; sees "ใกล้หมุด" "ชื่อใกล้หมุดหลังลากแผนที่"; shot 49b-address-near
 }
