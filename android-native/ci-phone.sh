@@ -128,7 +128,7 @@ part_widgets() {
   launch --ez ktn.widgets true; sees "สั่งเหมือนเดิม" "หน้ารวมวิดเจ็ต"; shot 39d-widgets; up 300; shot 39e-widgets-end
   adb shell cmd uimode night yes > /dev/null; launch --ez ktn.widgets true; shot 39f-widgets-dark
   adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
-  login; adb shell am start -n $PKG/.MainActivity --ez ktn.pin true > /dev/null; sleep 5; shot 39g-widget-pin; adb logcat -d -s KTN | tail -2; adb shell dumpsys window | grep mCurrentFocus; tap "Add" last 3
+  login; adb shell am start -n $PKG/.MainActivity --activity-single-top --ez ktn.pin true > /dev/null; sleep 5; shot 39g-widget-pin; adb logcat -d -s KTN | tail -2; adb shell dumpsys window | grep mCurrentFocus; tap "Add" last 3
   adb shell input keyevent HOME; sleep 8; sees "รหัสรับ 4821" "วิดเจ็ตบนหน้าจอโฮม"; shot 39h-widget-home
 }
 # "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
