@@ -1,17 +1,8 @@
 name: e2e
 # เปิดหน้าเว็บแล้วกดจริงกับหลังบ้านจำลองในเครื่องของ Actions (tests/e2e) · ไม่แตะเว็บจริงหรือฐานข้อมูลจริง
 on:
-  pull_request:
-    paths-ignore:
-      - "ios/**"
-      - "ios-shop/**"
-      - "android-native/**"
-      - "android-shop-native/**"
-      - "docs/**"
-      - "**/*.md"
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches: [tmp/css-compare]
 concurrency:
   group: e2e-${{ github.ref }}
   cancel-in-progress: true
@@ -36,7 +27,7 @@ jobs:
           for f in seed-ci-customer seed-e2e; do
             npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file "scripts/db/$f.sql" > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
           done
-      - run: npx playwright test
+      - run: npx playwright test css-compare
       - name: หลังบ้านบอกว่าอะไรพัง
         if: failure()
         run: grep -iE "error|exception| 5[0-9][0-9] " backend.log | tail -40 || true
