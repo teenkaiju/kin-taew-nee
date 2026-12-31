@@ -367,10 +367,18 @@ final class PhoneTests: XCTestCase {
             let t0 = Date()
             _ = line.waitForExistence(timeout: 10)
             for _ in 0 ..< 20 where app.buttons["ใส่ฟรี"].firstMatch.exists { usleep(100_000) }
-            let mode = [0, 0, 0, 0, 1, 2, 2, 0][round]
-            if mode == 1 { sleep(5) }
-            look(t0, "R\(round) \(round % 2 == 0 ? "OLD" : "NEW") mode\(mode) before")
-            if mode == 2 { line.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap() } else { line.tap() }
+            let mode = round % 2
+            look(t0, "R\(round) \(mode == 0 ? "SWIPE" : "JUMP")")
+            if mode == 0 {
+                shot("diag")
+                var n = 0
+                for _ in 0 ..< 6 where !line.isHittable { app.swipeUp(velocity: .slow); n += 1 }
+                look(t0, "swiped\(n)")
+            } else {
+                tap(app.buttons["ไปข้อความล่าสุด"].firstMatch, "ไปข้อความล่าสุด")
+                look(t0, "jumped")
+            }
+            line.tap()
             var ok = remove.waitForExistence(timeout: 6)
             out.append("tap1=\(ok)")
             if !ok {
