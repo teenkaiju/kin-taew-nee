@@ -323,14 +323,8 @@
 }
 
 /* เข้า / ออก (backwards = ไม่ค้าง transform หลังเล่นจบ) */
-.an-fade {
-  animation: an-fade var(--ktn-fast) linear backwards;
-}
 .an-up {
   animation: an-up 220ms var(--ktn-out) backwards;
-}
-.an-down {
-  animation: an-down 220ms var(--ktn-out) backwards;
 }
 .an-pop {
   animation: an-pop 220ms var(--ktn-pop) backwards;
@@ -358,13 +352,7 @@
   display: inline-flex;
   animation: an-wiggle 600ms var(--ktn-move);
 }
-.an-spin {
-  animation: an-spin 600ms var(--ktn-move);
-}
 /* วนเฉพาะตอนรอ */
-.an-ring {
-  animation: an-ring 2s var(--ktn-out) infinite;
-}
 .an-dots {
   display: inline-flex;
   gap: 3px;
@@ -593,23 +581,6 @@
   animation: an-fill 700ms var(--ktn-move) backwards;
 }
 
-/* ร้าน: ออเดอร์ที่ยังไม่กดรับ ขอบส้มกระพือ 2s */
-.order-card.waiting {
-  border-color: var(--brand);
-  animation: an-ring 2s var(--ktn-out) infinite;
-}
-.order-card.waiting.flash {
-  animation:
-    an-down 220ms var(--ktn-out) backwards,
-    flash 1.6s ease-out,
-    an-ring 2s var(--ktn-out) infinite;
-}
-.order-card.entered {
-  animation:
-    an-down 220ms var(--ktn-out) backwards,
-    flash 1.6s ease-out;
-}
-
 /* สวิตช์ (จังหวะเลื่อนอยู่ใน transitions.css) */
 .switch {
   display: inline-flex;
@@ -657,7 +628,6 @@
 @media (prefers-reduced-motion: reduce) {
   /* เลื่อน ขยาย ชีตขึ้น ทุกแบบ = จางเข้า 150ms */
   .an-up,
-  .an-down,
   .an-pop,
   .an-reveal,
   .page-push,
@@ -667,7 +637,6 @@
   .toast.top,
   .bubble.an-in,
   .paid-ok .circle,
-  .order-card.entered,
   .sheet,
   .sheet-backdrop,
   .step .line.an-grow {
@@ -685,7 +654,6 @@
   .an-bump,
   .an-shake,
   .an-wiggle,
-  .an-spin,
   .an-dots i,
   .skel,
   .step.now .node::after {
@@ -702,12 +670,6 @@
     animation: none;
   }
   /* ขอบส้มยังอยู่ให้รู้ว่าเป็นของใหม่ */
-  .an-ring,
-  .order-card.waiting,
-  .order-card.waiting.flash {
-    animation: none;
-    box-shadow: 0 0 0 3px rgb(194 65 12 / 0.45);
-  }
   .switch .thumb,
   .switch .track {
     transition: background-color 150ms;

@@ -32,8 +32,8 @@ import type { AppEnv, Env, Order } from "../types.ts";
 import { placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { orderQueue } from "../services/queue.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
-import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
+import { receiptOf, type ReceiptRefund } from "../services/receipt.ts";
 import { refundChatUntil } from "../services/refunds.ts";
 import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
 import { postSupport } from "./support.ts";
@@ -110,7 +110,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
           .then((r) => r.results),
         ["slip_review", "preparing"].includes(order.status) ? orderQueue(c.env, order, shop, now()) : null,
         TERMINAL.includes(order.status)
-          ? c.env.DB.prepare("SELECT amount, status FROM refunds WHERE order_id = ?").bind(order.id).first<{ amount: number; status: string }>()
+          ? c.env.DB.prepare("SELECT amount, status, created_at, updated_at FROM refunds WHERE order_id = ?").bind(order.id).first<ReceiptRefund>()
           : null,
       ])
     : [[], null, null];
@@ -193,7 +193,9 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
       arrived: !!order.arrived_at,
       // เหตุผลที่ร้านหรือลูกค้ายกเลิก
       reason: (order.status === "rejected" ? order.reject_reason : order.status === "cancelled" ? order.cancel_reason : null) ?? null,
-      refund,
+      refund: refund && { amount: refund.amount, status: refund.status },
+      // ลูกค้า: ออเดอร์จบแล้วและมีใบเสร็จ การ์ดมีลิงก์ "ดูใบเสร็จ"
+      receipt: role === "customer" && showCard && TERMINAL.includes(order.status) && !!receiptOf(order, extraRows, refund),
       // คนส่งไม่เห็นเรื่องเงิน
       ...(courier ? { refund: null } : {}),
     },

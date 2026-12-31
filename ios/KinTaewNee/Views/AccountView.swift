@@ -41,7 +41,7 @@ struct AccountView: View {
                     recentSection
                     mineSection
                     Section("การจ่ายเงิน") {
-                        PaneLink(id: "payments") { PaymentsView() } label: { row("ประวัติการจ่าย", icon: "creditcard") }
+                        PaneLink(id: "payments", full: true) { ReceiptsView() } label: { row("ใบเสร็จ", icon: "doc.text") }
                     }
                     SavedRefundAccountSection(saved: $savedRefund)
                     Section {

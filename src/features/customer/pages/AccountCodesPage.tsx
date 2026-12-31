@@ -63,6 +63,7 @@ function splitDescription(c: Code): { amount: string | null; cond: string } {
 }
 
 export default function AccountCodesPage() {
+  const { copied, mark } = useCopied();
   const { me } = useSession();
   const [codes, setCodes] = useState<Code[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -130,7 +131,6 @@ export default function AccountCodesPage() {
     }
   }
 
-  const { copied, mark } = useCopied();
   async function copy(code: string) {
     try {
       await navigator.clipboard.writeText(code);
