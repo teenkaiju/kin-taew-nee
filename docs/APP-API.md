@@ -290,6 +290,16 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 `{token, environment: "sandbox"|"production"}` เก็บ device token ไว้ (`DELETE /push/apns/:token` ตอนออกจากระบบ) · ยังไม่ส่งจริง ต้องมีบัญชี Apple Developer แบบเสียเงิน + คีย์ APNs ก่อน
 
+## ใบเสร็จของลูกค้า
+หลังบ้านคิดยอดให้ทั้งหมด (`shared/receipt.ts` `worker/services/receipt.ts`) แอปแสดงตามนั้น ช่องใหม่ทุกช่องต้องอ่านแบบ "ไม่มีก็ได้"
+- `GET /orders/:id` → `receipt` หรือ `null` (ร้านยังไม่ยืนยันเงิน หรือไม่เคยได้รับเงิน):
+  - `state`: `paid` · `free` (0฿) · `refunding` รอเงินคืน · `refunded` คืนแล้ว
+  - `paid` จ่ายจริงทั้งหมด · `order_paid` เฉพาะออเดอร์ · `extras[]{name,qty,price}` และ `extras_paid` ส่วนเพิ่มในแชทที่ร้านยืนยันเงินแล้ว
+  - `paid_at` · `refund_amount` `refunded_at` (น้อยกว่า `paid` = คืนบางส่วน) · `cancelled_by` `shop`/`customer`/`null` · `reason`
+  - `receipt_down: true` = คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว ให้บอกว่าลองใหม่ ไม่ใช่ "ไม่มีใบเสร็จ"
+- `GET /orders/history?month=YYYY-MM` → `orders[]` เพิ่ม `pay_at` (เวลาที่จ่าย ใช้จัดเดือนและวัน) `paid_total` (รวมส่วนเพิ่ม) `receipt_state` (`null` = ยังไม่มีใบเสร็จ) · `paid` `refunded` `spent` นับจากเงินที่จ่ายจริง · `partial: true` = ใบเก่ายังไม่ครบ
+- `GET /orders/:id/messages` → `order.receipt` (`true` เมื่อออเดอร์จบแล้วและมีใบเสร็จ เฉพาะลูกค้า)
+
 ## แจ้งเตือนสด — ช่อง `live` ใน `GET /orders/:id`
 
 `{phase, ahead, pin, left, waited}` หรือ `null` · `POST /orders/:id/live` และ `DELETE /live/:token` สำหรับ iPhone · รายละเอียดทั้งหมดใน [LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md)

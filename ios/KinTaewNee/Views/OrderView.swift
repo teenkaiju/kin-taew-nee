@@ -197,7 +197,7 @@ struct OrderView: View {
             HStack {
                 Text("รายการ").font(.kHeadline)
                 Spacer()
-                if o.hasReceipt {
+                if d.receipt != nil {
                     NavigationLink(value: Route.receipt(orderId)) { Label("ดูใบเสร็จ", systemImage: "doc.text") }
                         .font(.kSubheadline)
                 }
