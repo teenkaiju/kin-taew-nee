@@ -345,6 +345,67 @@ final class PhoneTests: XCTestCase {
         shot("37m-unsent")
     }
 
+    /// tmp: หาสาเหตุที่แตะบรรทัดหมายเหตุแล้วไม่เปิด
+    func testDiag() {
+        var out: [String] = []
+        let remove = app.buttons["ลบออก"].firstMatch
+        let line = button("ใส่ในออเดอร์แล้ว: สวัสดีค่ะ")
+        let toast = app.staticTexts["ใส่ในออเดอร์แล้ว"].firstMatch
+        func look(_ t0: Date, _ tag: String) {
+            out.append("\(tag) t=\(String(format: "%.1f", Date().timeIntervalSince(t0))) line=\(line.exists ? "\(line.frame)" : "-") hit=\(line.exists && line.isHittable) toast=\(toast.exists ? "\(toast.frame)" : "-") sticker=\(app.buttons["สติกเกอร์"].firstMatch.frame) chip=\(app.buttons["กำลังทำให้อยู่"].firstMatch.frame)")
+        }
+        for round in 0 ..< 6 {
+            open("?chat=ci-o2")
+            let said = app.staticTexts["สวัสดีค่ะ ขอน้ำจิ้มเพิ่มได้ไหมคะ"].firstMatch
+            _ = said.waitForExistence(timeout: 15)
+            for _ in 0 ..< 4 where !said.isHittable { app.swipeDown(velocity: .slow) }
+            said.press(forDuration: 1.2)
+            tap(app.buttons["ใส่ในออเดอร์"].firstMatch, "เมนู")
+            see("ใส่ฟรี")
+            tap(button("ทั้งออเดอร์"), "ทั้งออเดอร์")
+            app.buttons["ใส่ฟรี"].firstMatch.tap()
+            let t0 = Date()
+            _ = line.waitForExistence(timeout: 10)
+            for _ in 0 ..< 20 where app.buttons["ใส่ฟรี"].firstMatch.exists { usleep(100_000) }
+            let mode = round % 3
+            if mode == 1 { sleep(5) }
+            look(t0, "R\(round) mode\(mode) before")
+            if mode == 2 { line.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap() } else { line.tap() }
+            var ok = remove.waitForExistence(timeout: 6)
+            out.append("tap1=\(ok)")
+            if !ok {
+                look(t0, "after1")
+                shot("diag-\(round)-a")
+                line.tap()
+                ok = remove.waitForExistence(timeout: 6)
+                out.append("tap2=\(ok)")
+            }
+            if !ok {
+                look(t0, "after2")
+                line.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()
+                ok = remove.waitForExistence(timeout: 6)
+                out.append("coord3=\(ok)")
+            }
+            if !ok {
+                app.swipeUp(velocity: .slow)
+                look(t0, "swiped")
+                line.tap()
+                ok = remove.waitForExistence(timeout: 6)
+                out.append("tap4=\(ok)")
+            }
+            if !ok {
+                open("?chat=ci-o2")
+                _ = line.waitForExistence(timeout: 15)
+                look(t0, "reopened")
+                line.tap()
+                ok = remove.waitForExistence(timeout: 6)
+                out.append("tap5=\(ok)")
+            }
+            if ok { remove.tap(); sleep(2) }
+        }
+        XCTFail("DIAG " + out.joined(separator: " ; "))
+    }
+
     /// กดค้างที่ข้อความลูกค้า ใส่เป็นหมายเหตุในออเดอร์ แล้วแก้และลบ
     func test2ChatNotes() {
         open("?chat=ci-o2")

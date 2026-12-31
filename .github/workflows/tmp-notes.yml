@@ -1,0 +1,35 @@
+name: tmp notes
+on:
+  push:
+    branches: ["tmp/chat-e2e"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild -version
+          xcodebuild \
+            -project ios-shop/KinTaewNeeShop.xcodeproj \
+            -scheme KinTaewNeeShop \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ios-shop/build \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -150; tail -40 build.log; exit 1; }
+          grep -E "warning:" build.log | sort -u | head -50 || true
+          tail -3 build.log
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Start local backend with sample data
+        run: |
+          npm ci > npm.log 2>&1 || { tail -30 npm.log; exit 1; }
+          scripts/ci-shop-backend.sh
+      - name: diag
+        run: bash ios-shop/ci-diag.sh
