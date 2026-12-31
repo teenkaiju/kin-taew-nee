@@ -85,7 +85,12 @@ part2() {
   login --es url /orders/ci-p4; shot 36-refund
   login --es url /notifications; sees "อาหารพร้อมแล้ว" "แจ้งเตือน"; sees "สลิปผ่านแล้ว" "แจ้งเตือน"; sees "ร้านโอนคืนแล้ว" "แจ้งเตือน"; shot 37-notifications
   part_live
-  login --ei ktn.tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last 4; shot 38-logout
+  # ต้องมีแจ้งเตือนสดค้างอยู่ก่อน ไม่งั้นข้อหลังออกจากระบบไม่ได้พิสูจน์อะไร (เวลา QR เปลี่ยน = ขึ้นใบใหม่ทันที)
+  sql "UPDATE orders SET qr_expires_at = unixepoch() + 3000 WHERE id = 'ci-p1'"
+  login --ei ktn.tab 2; noted "โอน 100฿" "แจ้งเตือนสดก่อนออกจากระบบ"
+  # แตะแถวก่อน แล้วแตะปุ่มยืนยันในกล่องถาม
+  tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last; sees "ออกจากระบบ?" "กล่องถามก่อนออกจากระบบ"; shot 38-logout; tap "ออกจากระบบ" last 5
+  sees "เข้าระบบแล้วสั่งอาหาร" "บัญชีหลังออกจากระบบ"; shot 38a-logged-out
   [ "$(live_on)" = 0 ] || bad "ออกจากระบบแล้วแจ้งเตือนสดยังอยู่"
 }
 part3() {
