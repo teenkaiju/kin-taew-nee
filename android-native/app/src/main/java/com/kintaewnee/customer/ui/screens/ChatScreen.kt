@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -62,9 +61,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -166,6 +163,9 @@ private sealed interface ChatItem {
     val at: Long
     val key: String
     data class Msg(val m: ChatMessage) : ChatItem { override val at get() = m.createdAt; override val key get() = m.id }
+    /** การ์ดออเดอร์ที่ขึ้นเองตอนจ่าย และเรื่องคืนเงิน (อ่านจากออเดอร์ ไม่ใช่ข้อความ) */
+    data class Placed(override val at: Long) : ChatItem { override val key get() = "placed" }
+    data class Refund(override val at: Long, val r: ChatResponse.Refund) : ChatItem { override val key get() = "refund" }
     data class Event(val e: ChatEvent) : ChatItem { override val at get() = e.at; override val key get() = "e${e.at}${e.text}" }
 }
 
@@ -374,6 +374,9 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
     // ออกจากแชทแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
+    // ไปหน้าออเดอร์: มาจากหน้านั้นอยู่แล้วก็ย้อนกลับ
+    val openOrder: () -> Unit = { if (nav.previousBackStackEntry?.destination?.route == "order/{id}") nav.popBackStack() else nav.navigate(Routes.order(id)) }
+
     Column(Modifier.fillMaxSize().background(if (order == null) c.bgSoft else c.surface).imePadding()) {
         // หัว: ปุ่มกลับ ชื่อร้าน ออเดอร์ และเมนู ⋯
         Row(Modifier.fillMaxWidth().background(if (order == null) c.bgSoft else c.surface).then(if (order == null) Modifier.statusBarsPadding() else Modifier).height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -381,7 +384,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
             else if (nav.atRoot) Spacer(Modifier.width(48.dp)) else if (phone) BackRound(backAction(), bg = Color.Transparent) else IconButton(onClick = backAction()) { Icon(Icons.Filled.Close, "ปิด", tint = c.ink) }
             if (order == null) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(shopName.ifEmpty { "แชท" }, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!phone) info?.let { Text("ออเดอร์ #${it.code}", style = KType.caption, color = c.muted, maxLines = 1) }
+                info?.let { if (!phone || it.placedAt != null) Text("ออเดอร์ #${it.code} · ${Labels.status(it.status)}", style = KType.caption, color = c.muted, maxLines = 1) }
             }
             val tel = shopPhone
             if (phone && tel != null) IconButton(onClick = { dial(ctx, tel) }) { Icon(Icons.Outlined.Phone, "โทรหาร้าน", tint = c.ink) }
@@ -407,13 +410,11 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            info?.takeIf { order == null }?.let { o ->
+            info?.takeIf { order == null && it.placedAt == null }?.let { o ->
                 if (phone) gap("header") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Box(
-                            Modifier.heightIn(min = 40.dp).clickable(onClickLabel = "ดูออเดอร์") {
-                                if (nav.previousBackStackEntry?.destination?.route == "order/{id}") nav.popBackStack() else nav.navigate(Routes.order(id))
-                            }, contentAlignment = Alignment.Center,
+                            Modifier.heightIn(min = 40.dp).clickable(onClickLabel = "ดูออเดอร์", onClick = openOrder), contentAlignment = Alignment.Center,
                         ) {
                             Text("ออเดอร์ #${o.code} ${OrderWords.title(o.status, o.method)}", style = KType.footnote.semibold(), color = c.muted, modifier = Modifier.clip(CircleShape).background(P.track).padding(horizontal = 12.dp, vertical = 5.dp))
                         }
@@ -431,9 +432,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                             Text("${Labels.method(o.method)} · ${baht(o.newTotal)}", style = KType.caption, color = c.muted)
                         }
                         ChatStatusPill(o.status)
-                        TextButton(onClick = {
-                            if (nav.previousBackStackEntry?.destination?.route == "order/{id}") nav.popBackStack() else nav.navigate(Routes.order(id))
-                        }) { Text("ดูออเดอร์", style = KType.subheadline.semibold(), color = c.ink) }
+                        TextButton(onClick = openOrder) { Text("ดูออเดอร์", style = KType.subheadline.semibold(), color = c.ink) }
                     }
                 }
             }
@@ -443,13 +442,22 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                 Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 24.dp))
             }
             val marks = receiptMarks(messages, { it.id }, { it.mine }) { peerSeen > it.createdAt }
-            val list = (events.map { ChatItem.Event(it) } + messages.map { ChatItem.Msg(it) }).withIndex()
+            // เรื่องล่าสุดที่ต้องรู้เป็นแถบเดียว เรื่องก่อนหน้าเป็นบรรทัดบาง ๆ
+            val news = events.lastOrNull { chatNews(it.key) != null }
+            val ended = events.lastOrNull { it.key == "cancelled" || it.key == "rejected" }
+            val list = listOfNotNull(
+                info?.placedAt?.takeIf { order == null }?.let { listOf(ChatItem.Placed(it)) }, events.map { ChatItem.Event(it) },
+                info?.refund?.let { r -> ended?.let { listOf(ChatItem.Refund(it.at, r)) } }, messages.map { ChatItem.Msg(it) },
+            ).flatten().withIndex()
                 .sortedWith(compareBy({ it.value.at }, { it.index })).map { it.value }
             list.forEachIndexed { i, it ->
                 if (i == 0 || !sameDay(list[i - 1].at, it.at)) gap("d-${it.key}") { DayDivider(it.at) }
                 when (it) {
+                    is ChatItem.Placed -> gap(it.key) { info?.let { o -> PlacedCard(o, openOrder) } }
+                    is ChatItem.Refund -> gap(it.key) { RefundCard(it.r, openOrder) }
                     is ChatItem.Event -> gap(it.key) {
-                        Text("${timeText(it.e.at)} · ${it.e.text}", style = KType.caption, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        val title = chatNews(it.e.key).takeIf { _ -> it.e == news }
+                        if (title != null) DoneCard(title, time = timeText(it.e.at)) else Text("${timeText(it.e.at)} · ${it.e.text}", style = KType.caption, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     }
                     is ChatItem.Msg -> gap(it.key, isJoined(list, i, marks)) {
                         val m = it.m
@@ -622,35 +630,14 @@ private fun MessageRow(
             Box(Modifier.combinedClickable(onClick = { if (m.kind == "image") onView() }, onLongClick = { menu = true })) {
                 when (m.kind ?: "text") {
                     "image" -> ChatThumb(Api.url("/orders/$orderId/messages/${m.id}/photo"), loader, if (m.mine) "รูปที่คุณส่ง" else "รูปจาก${m.who}")
-                    "order" -> CardShell("ออเดอร์ #${m.meta?.code.orEmpty()}", Icons.Outlined.ShoppingBag) {
-                        m.meta?.items.orEmpty().take(4).forEach { Text("${it.name} ×${it.qty}", style = KType.subheadline, color = c.ink) }
-                        Row {
-                            Text(Labels.status(m.meta?.status.orEmpty()), style = KType.caption, color = c.muted, modifier = Modifier.weight(1f))
-                            Text(baht(m.meta?.total ?: 0), style = KType.subheadline.bold(), color = c.ink)
-                        }
-                        m.meta?.pickupCode?.let { Text("รหัสรับ $it", style = KType.caption.bold(), color = c.brand) }
-                        m.meta?.orderId?.let { oid -> TextButton(onClick = { onOpenOrder(oid) }) { Text("ดูออเดอร์", style = KType.subheadline.semibold(), color = c.ink) } }
-                    }
-                    "arrived" -> CardShell("ถึงร้านแล้ว", Icons.AutoMirrored.Outlined.DirectionsWalk) {
-                        val pc = m.meta?.pickupCode
-                        if (pc != null) {
-                            Text("รหัสรับ", style = KType.caption, color = c.muted)
-                            Text(pc, style = KType.title2, color = c.brand)
-                        } else Text("ออเดอร์ #${m.meta?.code.orEmpty()}", style = KType.subheadline, color = c.ink)
-                    }
-                    "pickup" -> CardShell("จุดรับของ", Icons.Outlined.LocationOn) {
-                        m.meta?.note?.takeIf { it.isNotEmpty() }?.let { Text(it, style = KType.subheadline, color = c.ink) }
-                        val lat = m.meta?.lat
-                        val lng = m.meta?.lng
-                        if (lat != null && lng != null) TextButton(onClick = {
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng(จุดรับของ)"))) }
-                        }) { Text("เปิดแผนที่", style = KType.subheadline.semibold(), color = c.ink) }
-                    }
+                    "order" -> OrderCard(m.meta, onOpenOrder)
+                    "arrived" -> DoneCard("บอกร้านแล้วว่าคุณมาถึง")
+                    "pickup" -> PickupCard(m.meta)
                     "problem" -> ProblemCard(m)
                     "swap" -> SwapCard(m.meta, info?.status.orEmpty(), onSwap)
                     "extra" -> {
                         val ex = extras.firstOrNull { it.id == m.meta?.extraId }
-                        if (ex != null) ExtraCard(ex, info?.code.orEmpty(), info?.newTotal, m.mine, onPayExtra, onCancelExtra) else TextBubble(m)
+                        if (ex != null) ExtraCard(ex, m.mine, { onPayExtra(ex) }) { onCancelExtra(ex) } else TextBubble(m)
                     }
                     else -> TextBubble(m)
                 }
@@ -686,107 +673,6 @@ private fun TextBubble(m: ChatMessage) {
         modifier = Modifier.clip(shape).background(if (!m.mine) c.surface else if (phone) c.brand else c.ink).then(if (m.mine || phone) Modifier else Modifier.border(1.dp, c.line, shape))
             .padding(horizontal = 14.dp, vertical = 10.dp),
     )
-}
-
-@Composable
-private fun CardShell(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable () -> Unit) {
-    val c = K.colors
-    Column(
-        Modifier.width(260.dp).clip(RoundedCornerShape(18.dp)).background(c.surface).border(1.dp, c.line, RoundedCornerShape(18.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, null, tint = c.ink, modifier = Modifier.size(18.dp))
-            Text(title, style = KType.subheadline.semibold(), color = c.ink)
-        }
-        content()
-    }
-}
-
-/** เรื่องที่แจ้งไว้ ถึงขั้นไหนแล้ว (คู่กับ ProblemCard ใน ChatPanel.tsx) */
-@Composable
-private fun ProblemCard(m: ChatMessage) {
-    val c = K.colors
-    val lines = m.body.split("\n", limit = 2)
-    val (label, color) = when (m.meta?.status ?: "open") {
-        "closed" -> "จบแล้ว" to c.ok
-        "escalated", "following" -> "แอดมินช่วยดูอยู่" to c.brand
-        else -> if (m.meta?.replied == true) "ร้านตอบแล้ว" to c.brand else "รอร้านตอบ" to c.muted
-    }
-    CardShell("แจ้งปัญหา", Icons.Outlined.ReportProblem) {
-        Text(m.meta?.title ?: lines[0].removePrefix("แจ้งปัญหา: "), style = KType.subheadline.semibold(), color = c.ink)
-        val note = m.meta?.note ?: lines.getOrNull(1).orEmpty()
-        if (note.isNotEmpty()) Text(note, style = KType.subheadline, color = c.ink)
-        Text(label, style = KType.caption.bold(), color = color)
-    }
-}
-
-/** ร้านเสนอเมนูราคาเท่ากันแทนของที่หมด ลูกค้าตอบเอง */
-@Composable
-private fun SwapCard(meta: ChatMessage.Meta?, orderStatus: String, answer: (Boolean) -> Unit) {
-    val c = K.colors
-    val state = meta?.status.orEmpty()
-    val open = state == "pending" && orderStatus in setOf("slip_review", "preparing")
-    var busy by remember(state) { mutableStateOf(false) }
-    CardShell("เสนอเมนูแทน", Icons.Outlined.SwapHoriz) {
-        Text("${meta?.from.orEmpty()} หมด เปลี่ยนเป็น ${meta?.to.orEmpty()} ×${meta?.qty ?: 1}", style = KType.subheadline, color = c.ink)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("ราคาเท่าเดิม ${baht((meta?.price ?: 0) * (meta?.qty ?: 1))}", style = KType.subheadline.semibold(), color = c.ink, modifier = Modifier.weight(1f))
-            when {
-                state == "accepted" -> Text("ตกลงแล้ว", style = KType.caption.bold(), color = c.ok)
-                state == "rejected" -> Text("ไม่เปลี่ยน", style = KType.caption.bold(), color = c.muted)
-                open -> Text("รอคุณตอบ", style = KType.caption.bold(), color = c.brand)
-                else -> Text("หมดเวลาตอบ", style = KType.caption.bold(), color = c.muted)
-            }
-        }
-        if (open) {
-            PrimaryButton("ตกลงเปลี่ยน", { busy = true; answer(true) }, orange = true, enabled = !busy)
-            TextButton(onClick = { busy = true; answer(false) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("ไม่เปลี่ยน", style = KType.subheadline.semibold(), color = c.ink) }
-        }
-        // ส่งไม่ผ่าน (เน็ตหลุด): ปุ่มกลับมากดได้เอง
-        LaunchedEffect(busy) {
-            if (busy) {
-                delay(6000)
-                busy = false
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExtraCard(ex: OrderExtra, code: String, newTotal: Int?, mine: Boolean, onPay: (OrderExtra) -> Unit, onCancel: (OrderExtra) -> Unit) {
-    val c = K.colors
-    CardShell("ขอเพิ่มเมนู · #$code · ${ex.statusText}", Icons.Outlined.AddCircleOutline) {
-        ex.items.forEach { l ->
-            Row {
-                Text("${l.name} ×${l.qty}", style = KType.subheadline, color = c.ink, modifier = Modifier.weight(1f))
-                Text(baht(l.price * l.qty), style = KType.subheadline, color = c.ink)
-            }
-        }
-        if (ex.note.isNotEmpty()) Text(ex.note, style = KType.caption, color = c.muted)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-        Row {
-            Text("ส่วนเพิ่ม", style = KType.caption, color = c.muted, modifier = Modifier.weight(1f))
-            Text(baht(ex.amount), style = KType.subheadline.bold(), color = c.ink)
-        }
-        if (newTotal != null && ex.status in setOf("accepted", "paid_review", "paid")) {
-            Row {
-                Text("ยอดใหม่ของออเดอร์", style = KType.caption, color = c.muted, modifier = Modifier.weight(1f))
-                Text(baht(newTotal), style = KType.subheadline.bold(), color = c.ink)
-            }
-        }
-        if (mine && ex.status == "accepted") PrimaryButton("สแกนจ่ายเพิ่ม ${baht(ex.amount)}", { onPay(ex) }, orange = true)
-        if (mine && (ex.status == "pending" || ex.status == "accepted")) {
-            TextButton(onClick = { onCancel(ex) }) { Text("ยกเลิกคำขอ", style = KType.subheadline, color = c.bad) }
-        }
-        if (ex.ended == true) Text("ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม", style = KType.caption, color = c.muted)
-        if (ex.status == "paid") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.CheckCircle, null, tint = c.ok, modifier = Modifier.size(16.dp))
-                Text(" ร้านได้รับเงินส่วนเพิ่มแล้ว", style = KType.caption, color = c.ok)
-            }
-        }
-    }
 }
 
 @Composable
@@ -966,8 +852,10 @@ private fun PayExtraSheet(orderId: String, extra: OrderExtra, onDone: () -> Unit
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
+    // ออเดอร์จบแล้ว: ไม่มี QR ให้จ่าย มีแต่แนบสลิปของที่โอนไปแล้ว
+    val late = extra.canSlip == true
     LaunchedEffect(extra.id) {
-        try {
+        if (!late) try {
             val r = Api.get<ExtraQr>("/orders/$orderId/extras/${extra.id}/qr")
             name = r.promptpayName
             qr = withContext(Dispatchers.Default) { QrImage.bitmap(r.payload) }
@@ -996,9 +884,11 @@ private fun PayExtraSheet(orderId: String, extra: OrderExtra, onDone: () -> Unit
         Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SheetTitle("จ่ายส่วนเพิ่ม")
+        SheetTitle(if (late) "แนบสลิปส่วนเพิ่ม" else "จ่ายส่วนเพิ่ม")
         Text("ยอดส่วนเพิ่ม", style = KType.subheadline, color = c.muted)
         Text(baht(extra.amount), style = KType.largeTitle, color = c.ink)
+        if (late) NoteBox("ออเดอร์จบแล้ว แนบสลิปเฉพาะที่โอนไปแล้ว ถ้ายังไม่ได้โอน ไม่ต้องจ่ายเพิ่ม", Tone.Info)
+        else {
         Box(Modifier.size(250.dp).clip(RoundedCornerShape(K.radius)).background(Color.White).padding(16.dp), contentAlignment = Alignment.Center) {
             val b = qr
             if (b != null) Image(b.asImageBitmap(), "QR พร้อมเพย์ของร้าน", Modifier.fillMaxSize()) else if (error == null) CircularProgressIndicator(color = c.brand)
@@ -1006,10 +896,11 @@ private fun PayExtraSheet(orderId: String, extra: OrderExtra, onDone: () -> Unit
         name?.let { Text("ชื่อบัญชี: $it", style = KType.subheadline, color = c.ink) }
         Text("พร้อมเพย์ของร้าน เงินเข้าร้านโดยตรง", style = KType.footnote, color = c.muted)
         Text("บันทึก QR แล้วสแกนจ่ายในแอปธนาคาร จากนั้นแนบสลิปที่นี่", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
+        }
         if (saved) Text("บันทึก QR ลงคลังรูปแล้ว", style = KType.footnote, color = c.ok)
         ErrorBanner(error)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("บันทึก QR", {
+            if (!late) PrimaryButton("บันทึก QR", {
                 val b = qr ?: return@PrimaryButton
                 scope.launch {
                     val ok = saveToGallery(ctx, b, "kintaewnee-qr-${extra.id}")

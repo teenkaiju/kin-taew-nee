@@ -62,7 +62,7 @@ part1() {
   login; tab 1; shot 10-spin; tap "เขย่าเลย"; shot 11-spin-result; tap "ตัวกรอง"; shot 12-spin-filter; back
   tab 2; sees "พร้อมรับ" "รายการออเดอร์"; shot 13-orders; tap "ที่ผ่านมา"; sees "ให้คะแนน" "ที่ผ่านมา"; shot 14-past
   tap "ให้คะแนน"; tap "5 ดาว"; tap "อร่อย" last; shot 15-review; tap "ส่งรีวิว"; sleep 1
-  tab 3; sees "ก๋วยเตี๋ยวเรือลุงชัย" "รายการแชท"; shot 16-chats; tap "ข้าวมันไก่ป้าแดง"; sees "รอคุณตอบ" "การ์ดเสนอเมนูแทน"; shot 17-room; tap "ตกลงเปลี่ยน" first 4; sees "ตกลงแล้ว" "การ์ดเสนอเมนูแทนหลังตอบ"; shot 17a-swap-done; back
+  tab 3; sees "ก๋วยเตี๋ยวเรือลุงชัย" "รายการแชท"; shot 16-chats; tap "ข้าวมันไก่ป้าแดง"; sees "ราคาเท่าเดิม" "การ์ดเสนอเมนูแทน"; shot 17-room; tap "ตกลงเปลี่ยน" first 4; sees "เปลี่ยนเป็น" "การ์ดเสนอเมนูแทนหลังตอบ"; shot 17a-swap-done; back
   tap "ทีมงานกินแถวนี้"; sees "เปลี่ยนเบอร์โทร" "ห้องทีมงาน"; shot 17b-team; tap "พิมพ์ข้อความถึงทีมงาน"; adb shell input text ok; sleep 1; tap "ส่งข้อความ" first 4; sees 'text="ok"' "ข้อความที่เพิ่งส่งถึงทีมงาน"; shot 17c-team-sent
   # แป้นพิมพ์เปิดอยู่ = กดกลับครั้งแรกแค่ปิดแป้น
   back; dump; [ -n "$(at "พิมพ์ข้อความถึงทีมงาน" first)" ] && back
@@ -70,6 +70,7 @@ part1() {
   # ถามร้านก่อนสั่ง: อยู่ในรายการเดียวกัน ป้าย "ยังไม่สั่ง" · ลบฝั่งเราได้
   sees "ยังไม่สั่ง" "แถวถามก่อนสั่ง"; tap "ยังไม่สั่ง"; sees "ได้เลย เลือกความหวานตอนสั่งได้" "ห้องถามก่อนสั่ง"; shot 17d-ask; tap "ตัวเลือกแชท"; tap "ลบแชท"; sees "ร้านยังเห็นข้อความเดิม" "ถามก่อนลบแชท"; shot 17e-delete; tap "ยกเลิก" last; back
   tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end; adb shell input swipe 443 600 443 1500 200; sleep 1; tap "การแจ้งเตือน"; sees "แจ้งเรื่องอะไรบ้าง" "หน้าการแจ้งเตือน"; shot 21-notify; back
+  part_cards
 }
 part2() {
   login --ei ktn.tab 2; tap "รอจ่ายเงิน"; sees "QR ใช้ได้อีก" "หน้าจ่ายเงิน"; sleep 2; shot 30-pay; back
@@ -119,6 +120,13 @@ part_widgets() {
   adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
   login; adb shell am start -n $PKG/.MainActivity --ez ktn.pin true > /dev/null; sleep 4; shot 39g-widget-pin; tap "Add" last 3
   adb shell input keyevent HOME; sleep 8; sees "รหัสรับ 4821" "วิดเจ็ตบนหน้าจอโฮม"; shot 39h-widget-home
+}
+# การ์ดออเดอร์ขึ้นเองและเปลี่ยนตามสถานะ · ออเดอร์จบแล้วยังแนบสลิปส่วนเพิ่มที่โอนไปแล้วได้
+part_cards() {
+  # ห้องเลื่อนไปท้ายสุดเอง การ์ดออเดอร์อยู่บนสุด
+  login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees "ขอเพิ่มเมนู" "การ์ดขอเพิ่มเมนู"; for _ in 1 2 3 4; do adb shell input swipe 443 600 443 1500 200; done; sleep 1; sees "ออเดอร์ #A102" "การ์ดออเดอร์ที่ขึ้นเอง"; shot 22-card-order
+  CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "UPDATE order_extras SET status = 'accepted' WHERE id = 'ci-x1'; UPDATE orders SET status = 'completed', updated_at = unixepoch() WHERE id = 'ci-o2'" > cards.log 2>&1 || { tail -20 cards.log; bad "เตรียมคำขอเพิ่มเมนูไม่ได้"; }
+  login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees "โอนไปแล้ว แนบสลิป" "การ์ดแนบสลิปหลังออเดอร์จบ"; shot 22a-card-late; tap "โอนไปแล้ว แนบสลิป"; sees "แนบสลิปเฉพาะที่โอนไปแล้ว" "แผ่นแนบสลิปส่วนเพิ่ม"; shot 22b-late-sheet
 }
 # "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
 part_places() {

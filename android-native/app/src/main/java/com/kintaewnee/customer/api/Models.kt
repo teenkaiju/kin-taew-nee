@@ -417,18 +417,10 @@ data class OrderExtra(
     val createdAt: Long = 0,
     /** ปิดเพราะออเดอร์จบก่อนตกลงกัน */
     val ended: Boolean? = null,
+    /** ออเดอร์จบแล้ว แต่ยังแนบสลิปของที่โอนไปแล้วได้ */
+    val canSlip: Boolean? = null,
 ) {
     @Serializable data class Line(val itemId: String, val name: String, val qty: Int, val price: Int)
-
-    val statusText: String
-        get() = if (ended == true) "ปิดแล้ว" else when (status) {
-            "pending" -> "รอร้านตอบ"
-            "accepted" -> "ร้านรับแล้ว"
-            "rejected" -> "ร้านไม่รับ"
-            "paid_review" -> "แนบสลิปแล้ว รอร้านเช็ก"
-            "paid" -> "จ่ายแล้ว"
-            else -> "ยกเลิกแล้ว"
-        }
 }
 
 @Serializable
@@ -459,7 +451,15 @@ data class ChatResponse(
         val total: Int,
         val newTotal: Int = 0,
         val pickupCode: String? = null,
+        /** การ์ดออเดอร์ที่ขึ้นเองตอนจ่าย: เวลาที่จ่าย (null = API เก่า ไม่มีการ์ด) · รายการ · คิวที่เหลือ · เหตุผลที่ยกเลิก · เรื่องคืนเงิน */
+        val placedAt: Long? = null,
+        val items: List<Line>? = null,
+        val ahead: Int? = null,
+        val reason: String? = null,
+        val refund: Refund? = null,
     )
+    @Serializable data class Line(val name: String, val qty: Int, val note: String? = null)
+    @Serializable data class Refund(val amount: Int, val status: String)
 }
 
 /** ออเดอร์ของฉันที่ร้านนี้ (เลือกส่งเข้าแชท) */
@@ -498,7 +498,7 @@ data class ChatRow(
 }
 
 /** บรรทัดสถานะออเดอร์ในแชท เช่น "ร้านรับออเดอร์แล้ว เริ่มทำอาหาร" */
-@Serializable data class ChatEvent(val at: Long, val text: String)
+@Serializable data class ChatEvent(val at: Long, val text: String, /** accepted ready out served arrived delivered completed cancelled rejected */ val key: String? = null)
 
 /** GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท) */
 @Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ทีมงานตอบแล้วยังไม่อ่าน */ val team: Int = 0, /** ห้องถามก่อนสั่งที่ยังไม่อ่าน */ val asks: Int = 0, val latestAsk: Latest? = null, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
