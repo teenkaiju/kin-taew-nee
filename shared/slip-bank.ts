@@ -130,7 +130,7 @@ export function restPaid<T extends BankedCheck & { rest?: SlipRest }>(check: T, 
 
 /** ชื่อผลตรวจสำหรับสถิติ: ไม่ตรงแยกตามสาเหตุ */
 export const bankResult = (b: BankCheck) => (b.state !== "bad" ? b.state : b.amount_ok === false ? "amount" : b.payee === "mismatch" ? "payee" : "time");
-type BankedCheck = {
+export type BankedCheck = {
   verdict: "pass" | "warn";
   reasons: SlipReason[];
   slip_date: string | null;
