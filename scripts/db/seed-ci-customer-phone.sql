@@ -1,6 +1,7 @@
 -- ข้อมูลเพิ่มสำหรับทดสอบหน้ามือถือของแอปลูกค้าใน GitHub Actions (ฐานข้อมูลในเครื่องของ Actions เท่านั้น ห้ามรันกับของจริง)
 -- ใช้หลัง seed-ci-customer.sql · ลูกค้า ci-c2 มีออเดอร์ครบทุกหน้า: รอจ่าย พร้อมรับ เพิ่งจบ (ยังไม่ให้คะแนน) และคืนเงินแล้ว
 -- มือถือใช้ออเดอร์ชุดของตัวเอง เอาสองใบของหน้าแท็บเล็ตออก (รหัสรับซ้ำกัน)
+DELETE FROM order_shop_notes WHERE order_id IN ('ci-u1', 'ci-u2');
 DELETE FROM order_messages WHERE order_id IN ('ci-u1', 'ci-u2');
 DELETE FROM order_items WHERE order_id IN ('ci-u1', 'ci-u2');
 DELETE FROM orders WHERE id IN ('ci-u1', 'ci-u2');
