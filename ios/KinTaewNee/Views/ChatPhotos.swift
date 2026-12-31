@@ -319,7 +319,7 @@ struct PhotoGallery: View {
             .simultaneousGesture(pullDown)
             footer
         }
-        .background(Color.black.opacity(max(0.35, 1 - pull / 400)).ignoresSafeArea())
+        .background(Color.black.opacity(max(0.35, 1.0 - Double(pull) / 400.0)).ignoresSafeArea())
         .presentationBackground(.clear)
         .environment(\.colorScheme, .dark)
         .onChange(of: at) { _, _ in
