@@ -61,6 +61,8 @@ PY
 hold() { local p; dump; p=$(at "$1" "${2:-first}"); [ -n "$p" ] || { bad "ไม่เจอ \"$1\" ให้กดค้าง · บนจอ: $(texts)"; return; }; adb shell input swipe $p $p 900; sleep 1; }
 up() { adb shell input swipe 443 1500 443 "${1:-600}" 250; sleep 1; }
 back() { adb shell input keyevent BACK; sleep 2; }
+# ให้แอปเก็บกวาดหน่วยความจำเดี๋ยวนี้: ตัววาดแผนที่เล็กที่เลิกใช้ต้องถูกคืนก่อนเปิดแผนที่จริง ไม่งั้นเครื่องจำลองดับ
+tidy() { adb shell "run-as $PKG kill -10 \$(pidof $PKG)" || echo "tidy ไม่ได้"; sleep 2; adb shell "run-as $PKG kill -10 \$(pidof $PKG)"; sleep 3; }
 TABS=(หน้าแรก จับฉลาก ออเดอร์ แชท บัญชี)
 tab() { tap "${TABS[$1]}" last 3; }
 
@@ -110,7 +112,7 @@ part3() {
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
   tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
   # ภาพแผนที่เล็กต้องวาดเสร็จก่อนเปิดแผนที่จริง: สองตัวพร้อมกันทำเครื่องจำลองของ Actions ดับ
-  tap "ร้านส่ง"; shot 46-cart-delivery; sleep 8; tap "ใส่เบอร์"; sleep 5; shot 47-address
+  tap "ร้านส่ง"; shot 46-cart-delivery; sleep 8; tidy; tap "ใส่เบอร์"; sleep 5; shot 47-address
   part_places
   adb shell pm clear $PKG > /dev/null
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 > /dev/null; sleep 8; sees "เข้าด้วย Google" "หน้าแรกสุด"; shot 50-welcome
@@ -160,13 +162,25 @@ PY
   login --es url /o/ci-p2/receipt; sees "เพิ่มในแชท" "ใบเสร็จโหมดมืดตัวใหญ่"; shot 38h-receipt-dark
   adb shell settings put system font_scale 1.0; adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
 }
+widgets_on() { adb shell dumpsys appwidget | sed -n '/^Widgets:/,/^Hosts:/p' | grep -c "$PKG"; }
+pin_widget() {
+  adb shell am start -n $PKG/.MainActivity --activity-single-top --ez ktn.pin true > /dev/null; sleep 5; shot 39g-widget-pin
+  adb logcat -d -s KTN | tail -2; adb shell dumpsys window | grep mCurrentFocus; tap "Add" last 3
+  adb shell input keyevent HOME; sleep 8
+}
 # วิดเจ็ต: ทุกแบบในหน้าเดียวทั้งสองโหมด แล้ววางของจริงบนหน้าจอโฮม
 part_widgets() {
   launch --ez ktn.widgets true; sees "สั่งเหมือนเดิม" "หน้ารวมวิดเจ็ต"; shot 39d-widgets; up 300; shot 39e-widgets-end
   adb shell cmd uimode night yes > /dev/null; launch --ez ktn.widgets true; shot 39f-widgets-dark
   adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
-  login; adb shell am start -n $PKG/.MainActivity --activity-single-top --ez ktn.pin true > /dev/null; sleep 5; shot 39g-widget-pin; adb logcat -d -s KTN | tail -2; adb shell dumpsys window | grep mCurrentFocus; tap "Add" last 3
-  adb shell input keyevent HOME; sleep 8; sees "รหัสรับ 4821" "วิดเจ็ตบนหน้าจอโฮม"; shot 39h-widget-home
+  login; pin_widget
+  # หน้าหลักของเครื่องจำลองวางวิดเจ็ตช้าได้ และอาจวางไว้หน้าถัดไป: ยังไม่ถูกวางให้กดเพิ่มใหม่ วางแล้วให้รอหรือเลื่อนไปดู
+  for _ in 1 2 3; do
+    dump; grep -q "รหัสรับ 4821" ui.xml && break
+    echo "WIDGET ยังไม่เห็นบนหน้าจอโฮม · วางแล้ว $(widgets_on)"
+    if [ "$(widgets_on)" -gt 0 ]; then sleep 6; dump; grep -q "รหัสรับ 4821" ui.xml && break; adb shell input swipe 800 900 80 900 200; sleep 3; else pin_widget; fi
+  done
+  sees "รหัสรับ 4821" "วิดเจ็ตบนหน้าจอโฮม"; shot 39h-widget-home
 }
 # การ์ดออเดอร์ขึ้นเองและเปลี่ยนตามสถานะ · ออเดอร์จบแล้วยังแนบสลิปส่วนเพิ่มที่โอนไปแล้วได้
 # ร้านขอเก็บเงินเพิ่ม: QR อยู่ในการ์ด บันทึกได้ ไม่จ่ายต้องถามก่อน · ใบที่ร้านเช็กแล้วไม่พบเงิน ดู QR อีกครั้งและแนบสลิปใหม่ได้
@@ -216,7 +230,7 @@ part_places() {
   # เลื่อนจากหัวข้อ ไม่ใช่บนแผนที่ (ลากแผนที่ = ย้ายหมุดไปที่อื่น)
   local t; dump; t=$(at "ที่นี่คือที่ไหน"); [ -n "$t" ] && adb shell input swipe $t ${t% *} 160 300; sleep 1
   tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
-  login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 10; shot 49-cart-saved
+  login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 10; shot 49-cart-saved; tidy
   tap "ใส่"; sleep 4; sees "ชื่อหอ ตึก หรือสถานที่" "หน้าปักหมุด"; shot 49a-address-saved; adb shell input swipe 443 500 300 420 300; sleep 5; sees "ใกล้หมุด" "ชื่อใกล้หมุดหลังลากแผนที่"; shot 49b-address-near
 }
 if [ "$PART" = all ]; then part1; part2; part3; else "part$PART"; fi
