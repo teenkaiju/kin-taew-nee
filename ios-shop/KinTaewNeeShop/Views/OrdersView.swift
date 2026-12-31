@@ -153,12 +153,13 @@ struct OrderCard: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(i.name).font(.kHeadline)
                             if let t = i.optionsText, !t.isEmpty { Text(t).font(.kSubheadline).foregroundStyle(Theme.muted) }
-                            if let n = i.note, !n.isEmpty { Text("↳ \(n)").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brandDark) }
+                            if let n = i.noted { Text("↳ \(n)").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brandDark) }
                         }
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
+            if let d = o.shopNotes.line { note("จากแชท", d) }
             if let d = o.dietNote, !d.isEmpty { note("ข้อมูลการกิน", d) }
             if let d = o.deliveryNote, !d.isEmpty { note("โน้ตจากลูกค้า", d) }
             if o.method == "delivery" { deliveryRow }

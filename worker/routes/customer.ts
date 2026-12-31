@@ -51,6 +51,8 @@ import { bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { publicCodes } from "../services/discounts.ts";
 import { onPlatformOrderCompleted } from "../services/invite.ts";
 import { livePromos, publicPromos } from "../services/promos.ts";
+import { inTotal } from "../services/chat-live.ts";
+import { notesOfOrder, shopNotes, withItemNotes } from "../services/order-notes.ts";
 import { demoOrderError } from "../services/demo.ts";
 import { CUSTOMER_TERMS_VERSION } from "../../shared/terms.ts";
 import { withBusy } from "../../shared/busy.ts";
@@ -554,7 +556,7 @@ customer.get("/orders/:id", requireUser, async (c) => {
       .first<{ n: number }>()
       .then((r) => r?.n ?? 0);
   // หน้านี้ถูกดึงซ้ำทุกไม่กี่วินาทีระหว่างรออาหาร: ถามทุกอย่างพร้อมกัน ไม่รอทีละคำสั่ง
-  const [refund, { queue, live }, items, rounds, chat_unread, extras, promptpay] = await Promise.all([
+  const [refund, { queue, live }, items, notes, rounds, chat_unread, extras, promptpay] = await Promise.all([
     c.env.DB.prepare("SELECT * FROM refunds WHERE order_id = ?")
       .bind(order.id)
       .first<Refund>()
@@ -562,6 +564,7 @@ customer.get("/orders/:id", requireUser, async (c) => {
     // แจ้งเตือนสด (Dynamic Island หน้าจอล็อก Android) · null = ไม่ต้องมี
     orderQueue(c.env, order, shop, t).then(async (queue) => ({ queue, live: await liveOf(c.env, order, shop, t, queue) })),
     loadOrderItems(c.env, order.id),
+    shopNotes(c.env, order),
     // กินที่ร้านเป็นรอบ: ทุกรอบของโต๊ะนี้ (แต่ละรอบจ่ายแยก)
     found.role === "customer" && order.table_session
       ? c.env.DB.prepare("SELECT id, code, status, total, created_at FROM orders WHERE customer_id = ? AND table_session = ? ORDER BY created_at LIMIT 20")
@@ -569,17 +572,19 @@ customer.get("/orders/:id", requireUser, async (c) => {
           .all()
           .then((r) => r.results)
       : [],
-    count("SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ?", order.id, order.chat_seen_customer ?? 0).catch(
-      () => 0
-    ),
+    count(
+      "SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ? AND kind <> 'unsent'",
+      order.id,
+      order.chat_seen_customer ?? 0
+    ).catch(() => 0),
     // ขอเพิ่มเมนูในแชท (ออเดอร์เก่าอยู่ในคลัง)
     extrasOf(c.env, [order]),
     unseal(c.env, shop.promptpay_id),
   ]);
   const extraRows = extras.by.get(order.id) ?? [];
   // ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total) · ออเดอร์จบแล้ว: ที่ยังไม่จ่ายปิดไปแล้ว ไม่นับเป็นยอด
-  const counted = ["paid_review", "paid", ...(["completed", "cancelled", "rejected"].includes(order.status) ? [] : ["accepted"])];
-  const extras_total = extraRows.reduce((n, e) => n + (counted.includes(e.status) ? e.amount : 0), 0);
+  const ended = ["completed", "cancelled", "rejected"].includes(order.status);
+  const extras_total = extraRows.reduce((n, e) => n + (inTotal(e) && !(ended && e.status === "accepted") ? e.amount : 0), 0);
   // รูปตอนส่งถึงอยู่ในแชท: แชทปิดแล้วเปิดรูปไม่ได้ จึงไม่ส่งรหัสรูป
   if (order.delivered_photo && (await chatGate(c.env, order)).closed) order.delivered_photo = null;
   return c.json({
@@ -590,7 +595,9 @@ customer.get("/orders/:id", requireUser, async (c) => {
     // ใบเสร็จ: เงินที่จ่ายจริงและส่วนเพิ่มที่จ่ายแล้ว · null = ยังไม่มีใบเสร็จ · receipt_down = คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว
     receipt: extras.down ? null : receiptOf(order, extraRows, refund),
     ...(extras.down ? { receipt_down: true } : {}),
-    items,
+    items: withItemNotes(items as ((typeof items)[number] & { id: string })[], notes),
+    // ร้านใส่หมายเหตุทั้งออเดอร์จากแชท (#213)
+    shop_notes: notesOfOrder(notes),
     rounds,
     shop: { id: shop.id, name: shop.name, phone: shop.phone, promptpay_name: shop.promptpay_name, lat: shop.lat ?? null, lng: shop.lng ?? null },
     chat_unread,
