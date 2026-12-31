@@ -40,5 +40,5 @@ object WidgetGallery {
     }
 
     /** ชวนวางวิดเจ็ตบนหน้าจอโฮม (ใช้ทดสอบเท่านั้น) */
-    fun pin(ctx: Context) { AppWidgetManager.getInstance(ctx).requestPinAppWidget(ComponentName(ctx, OrderWidget::class.java), null, null) }
+    fun pin(ctx: Context) { android.util.Log.i("KTN", "pin " + AppWidgetManager.getInstance(ctx).requestPinAppWidget(ComponentName(ctx, OrderWidget::class.java), null, null)) }
 }
