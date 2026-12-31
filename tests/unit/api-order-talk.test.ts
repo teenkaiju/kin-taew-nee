@@ -81,6 +81,59 @@ test("ร้านแจ้งว่าเงินไม่เข้า: เป
   assert.equal(a.notes("admin").length, 1);
 });
 
+for (const outcome of ["ok", "fake", "unclear"])
+  test(`แอดมินปิดเรื่องเงินไม่เข้าแล้ว (${outcome}): ร้านแจ้งซ้ำไม่ได้ ลูกค้าไม่ติดธงใหม่ และผลเดิมไม่ถูกทับ`, async () => {
+    const a = await makeApp();
+    const o = a.order({ status: "completed", paid_at: a.t - 100 });
+    const path = `/shop/orders/${o}/not-paid`;
+    const report = async () => (await a.expect(200, "owner", "GET", "/shop/orders")).orders.find((x: { id: string }) => x.id === o).not_paid_report;
+    assert.equal(await report(), null);
+    await a.expect(200, "owner", "POST", path);
+    assert.equal(await report(), "open");
+    const id = a.one("SELECT id FROM disputes").id;
+    await a.expect(200, "admin", "POST", `/admin/disputes/${id}/resolve`, { outcome });
+    assert.equal(await report(), "closed");
+    // ลูกค้าสั่งปกติจนธงหายแล้ว
+    a.run("UPDATE users SET verify_mode = 0, clean_orders_since_flag = 4 WHERE id = ?", a.id.customer);
+    const all = () => [
+      a.all("SELECT * FROM disputes"),
+      a.one("SELECT verify_mode, clean_orders_since_flag FROM users WHERE id = ?", a.id.customer),
+      a.one("SELECT false_reports FROM shops WHERE id = 's1'"),
+      a.notes("admin").length,
+    ];
+    const before = all();
+    const { error } = await a.expect(409, "owner", "POST", path, { note: "แจ้งอีกครั้ง" });
+    assert.match(error, /ทีมงานตรวจ.*ปิดแล้ว/);
+    assert.deepEqual(all(), before);
+  });
+
+test("ออเดอร์ที่ทีมงานตรวจแล้วว่าเงินเข้า: ยกเลิกแบบไม่พบเงินเข้าไม่ได้ แต่ยกเลิกแบบคืนเงินได้", async () => {
+  const a = await makeApp();
+  const order = async (outcome: string) => {
+    const o = a.order({ status: "preparing", paid_at: a.t - 100, slip_check: JSON.stringify({ auto_passed: true }) });
+    await a.expect(200, "owner", "POST", `/shop/orders/${o}/not-paid`);
+    const id = a.one("SELECT id FROM disputes WHERE order_id = ?", o).id;
+    await a.expect(200, "admin", "POST", `/admin/disputes/${id}/resolve`, { outcome });
+    a.run("UPDATE users SET verify_mode = 0 WHERE id = ?", a.id.customer);
+    return o;
+  };
+  const state = (o: string) => [
+    a.one("SELECT status FROM orders WHERE id = ?", o).status,
+    a.one("SELECT COUNT(*) AS n FROM refunds WHERE order_id = ?", o).n,
+    a.one("SELECT verify_mode AS v FROM users WHERE id = ?", a.id.customer).v,
+  ];
+  const o = await order("ok");
+  const { error } = await a.expect(409, "owner", "POST", `/shop/orders/${o}/reject`, { not_paid: true });
+  assert.match(error, /เงินเข้า.*คืนเงิน/);
+  assert.deepEqual(state(o), ["preparing", 0, 0]);
+  await a.expect(200, "owner", "POST", `/shop/orders/${o}/reject`, { reason: "ของหมด" });
+  assert.deepEqual(state(o), ["rejected", 1, 0]);
+  // หลักฐานไม่ชัด: ร้านยังยกเลิกโดยไม่คืนเงินได้ แต่ลูกค้าไม่ติดธงซ้ำจากเรื่องที่ปิดแล้ว
+  const o2 = await order("unclear");
+  await a.expect(200, "owner", "POST", `/shop/orders/${o2}/reject`, { not_paid: true });
+  assert.deepEqual(state(o2), ["rejected", 0, 0]);
+});
+
 test("ร้านที่เคยแจ้งผิด 3 ครั้ง: เปิดเรื่องได้ แต่ลูกค้าไม่ติดธงจนกว่าแอดมินตัดสิน", async () => {
   const a = await makeApp();
   a.run("UPDATE shops SET false_reports = 3 WHERE id = 's1'");
