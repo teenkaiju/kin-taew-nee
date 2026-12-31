@@ -1,6 +1,7 @@
 import { loadOrderItems } from "../services/orders.ts";
 import { names, pick } from "../services/pick.ts";
 import { openChat, openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
+import { readReplyTo, withReplies } from "../services/chat-reply.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Env } from "../types.ts";
 import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -45,32 +46,49 @@ type Msg = {
   created_at: number;
 };
 
-/** after = ทีมงานลบแชทไว้ถึงเมื่อไร (เฉพาะฝั่งแอดมิน) */
-async function messages(env: Env, shopId: string, after = 0) {
+type Shape = (m: { sender: string; kind: string; author_name: string | null }) => { author_name: string | null; mine: boolean };
+/** ร้านเห็นแค่ "แอดมิน" (หลายคนช่วยกันตอบ) ชื่อจริงอยู่เฉพาะฝั่งแอดมิน */
+const forShop: Shape = (m) => ({ author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "shop" });
+const forTeam: Shape = (m) => ({
+  author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null,
+  mine: m.sender === "team" || m.kind === "grant",
+});
+
+/** after = ทีมงานลบแชทไว้ถึงเมื่อไร (เฉพาะฝั่งแอดมิน) · shape = ฝั่งไหนเปิดอ่าน */
+async function messages(env: Env, shopId: string, shape: Shape, after = 0) {
+  const cols = "id, sender, author_id, body, kind, meta, created_at";
+  const view = async (rows: Omit<Msg, "author_name">[]) => {
+    const who = await names(
+      env,
+      "users",
+      rows.map((m) => m.author_id)
+    );
+    return Promise.all(
+      (await openChatRows(env, rows, "body")).map(async (m) => ({
+        ...m,
+        meta: (await openMeta(env, m.meta)) as Record<string, any> | null,
+        ...shape({ ...m, author_name: who.get(m.author_id ?? "") ?? null }),
+      }))
+    );
+  };
   const { results } = await env.DB.prepare(
-    `SELECT m.id, m.sender, m.author_id, m.body, m.kind, m.meta, m.created_at FROM support_messages m
-     WHERE m.shop_id = ? AND m.created_at > ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ${CHAT_SHOW}`
+    `SELECT ${cols} FROM support_messages WHERE shop_id = ? AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT ${CHAT_SHOW}`
   )
     .bind(shopId, after)
     .all<Omit<Msg, "author_name">>();
-  const who = await names(
-    env,
-    "users",
-    results.map((m) => m.author_id)
-  );
-  const rows = await openChatRows(
-    env,
-    results.map((m) => ({ ...m, author_name: who.get(m.author_id ?? "") ?? null }) as Msg),
-    "body"
-  );
-  const list = await Promise.all(rows.reverse().map(async (m) => ({ ...m, meta: (await openMeta(env, m.meta)) as Record<string, any> | null })));
+  const older = (ids: string[]) =>
+    env.DB.prepare(`SELECT ${cols} FROM support_messages WHERE shop_id = ? AND created_at > ? AND id IN (SELECT value FROM json_each(?))`)
+      .bind(shopId, after, JSON.stringify(ids))
+      .all<Omit<Msg, "author_name">>()
+      .then((r) => view(r.results));
+  const list = await withReplies(await view(results.reverse()), (m) => ({ author_name: m.author_name }), older);
   const asks = await grantCards(
     env,
     list.flatMap((m) => (m.kind === "grant" && m.meta?.grant ? [String(m.meta.grant)] : []))
   );
   return setupSteps(await liveOrderCards(env, list, "order"), asks).map((m) => {
     // ชื่อไฟล์รูปไม่ต้องออกไปนอกเซิร์ฟเวอร์ (ดูรูปผ่านทางของมันเอง)
-    if (m.kind === "image") return { ...m, meta: null };
+    if (m.kind === "image") return { ...m, meta: m.meta?.w ? { w: m.meta.w, h: m.meta.h } : null };
     if (m.kind === "grant") return { ...m, meta: asks.get(String(m.meta?.grant)) ?? null };
     return m;
   });
@@ -180,10 +198,11 @@ export async function postSupport(env: Env, shopId: string, sender: Msg["sender"
          seen_team = CASE WHEN ?5 = 'team' THEN ?2 ELSE seen_team END`
     ).bind(shopId, t, sender === "shop" ? t : 0, sender === "team" ? t : 0, sender),
   ]);
+  const replied = (opt.meta as { reply_to?: string } | undefined)?.reply_to;
   const told = teamRoomChanged(
     env,
     supportRoom(shopId),
-    (opt.kind ?? "text") === "text" && sender !== "system" ? { id, body, created_at: t, from: sender } : undefined
+    (opt.kind ?? "text") === "text" && sender !== "system" ? { id, body, created_at: t, from: sender, ...(replied ? { reply_to: replied } : {}) } : undefined
   );
   if (opt.later) opt.later(told);
   else await told;
@@ -233,15 +252,14 @@ shopSupport.get("/support", async (c) => {
     .bind(s.id)
     .first<{ seen_team: number; cleared_shop: number }>();
   const [msgs, grant, log, state] = await Promise.all([
-    messages(c.env, s.id, th?.cleared_shop),
+    messages(c.env, s.id, forShop, th?.cleared_shop),
     currentGrant(c.env, s.id),
     edits(c.env, s.id),
     caseState(c.env, "shop", s.id),
   ]);
   await markSeen(c, s.id, "shop");
   return c.json({
-    // ร้านเห็นแค่ "แอดมิน" (หลายคนช่วยกันตอบ) ชื่อจริงอยู่เฉพาะฝั่งแอดมิน
-    messages: msgs.map((m) => ({ ...m, author_id: null, author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "shop" })),
+    messages: msgs.map((m) => ({ ...m, author_id: null })),
     peer_seen_at: th?.seen_team ?? 0,
     grant: grantView(grant),
     edits: log.map((e) => ({ ...e, admin_name: "แอดมิน" })),
@@ -336,12 +354,14 @@ shopSupport.post("/support/messages", async (c) => {
   const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const card = await readCard(c, s.id, input);
   if ("error" in card) return c.json({ error: card.error }, 400);
+  const reply = await readReplyTo(c.env, { table: "support_messages", col: "shop_id", id: s.id }, card.kind === "text" ? input.reply_to : null);
+  if ("error" in reply) return c.json(reply, 400);
   const waiting = await teamWaiting(c.env, s.id);
   const sent = await postSupport(c.env, s.id, "shop", c.var.user!.id, card.body, {
     id: c.var.sendId,
     later: (p) => c.executionCtx.waitUntil(p),
     kind: card.kind,
-    meta: card.meta,
+    meta: reply.id ? { reply_to: reply.id } : card.meta,
     topic: input.kind === "problem" ? card.topic : (input.topic ?? card.topic),
   });
   // ขอให้โทรกลับต้องถึงแอดมินทุกครั้ง แม้มีข้อความค้างอ่านอยู่
@@ -492,7 +512,7 @@ adminSupport.get("/support/:shopId", async (c) => {
   ]);
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
   const [msgs, grant, log, last] = await Promise.all([
-    messages(c.env, shopId, th?.cleared_team),
+    messages(c.env, shopId, forTeam, th?.cleared_team),
     currentGrant(c.env, shopId),
     edits(c.env, shopId),
     lastCase(c.env, "shop", shopId),
@@ -500,11 +520,7 @@ adminSupport.get("/support/:shopId", async (c) => {
   await markSeen(c, shopId, "team");
   return c.json({
     shop,
-    messages: msgs.map((m) => ({
-      ...m,
-      author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null,
-      mine: m.sender === "team" || m.kind === "grant",
-    })),
+    messages: msgs,
     peer_seen_at: th?.seen_shop ?? 0,
     grant: grantView(grant),
     edits: log,
@@ -515,11 +531,18 @@ adminSupport.get("/support/:shopId", async (c) => {
 
 adminSupport.post("/support/:shopId/messages", async (c) => {
   const shopId = c.req.param("shopId");
-  const body = cleanBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
+  const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const body = cleanBody(input.body);
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
   const shop = await c.env.DB.prepare("SELECT id, name, owner_id FROM shops WHERE id = ?").bind(shopId).first<{ id: string; name: string; owner_id: string }>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  const sent = await postSupport(c.env, shopId, "team", c.var.user!.id, body, { id: c.var.sendId, later: (p) => c.executionCtx.waitUntil(p) });
+  const reply = await readReplyTo(c.env, { table: "support_messages", col: "shop_id", id: shopId }, input.reply_to);
+  if ("error" in reply) return c.json(reply, 400);
+  const sent = await postSupport(c.env, shopId, "team", c.var.user!.id, body, {
+    id: c.var.sendId,
+    meta: reply.id ? { reply_to: reply.id } : undefined,
+    later: (p) => c.executionCtx.waitUntil(p),
+  });
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ตอบร้าน" });
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {

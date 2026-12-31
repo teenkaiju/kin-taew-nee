@@ -116,9 +116,11 @@ export async function encryptLegacy(env: Env, limit = 200) {
     ["order_messages", "id", "body"],
     ["order_messages", "id", "meta"],
     ["ask_messages", "id", "body"],
+    ["ask_messages", "id", "meta"],
     ["support_messages", "id", "body"],
     ["support_messages", "id", "meta"],
     ["team_messages", "id", "body"],
+    ["team_messages", "id", "meta"],
     ["chat_reports", "id", "excerpt"],
     // แฮชรหัสผ่านที่ตั้งก่อนเพิ่มชั้นกุญแจ
     ["users", "id", "password_hash"],

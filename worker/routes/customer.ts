@@ -764,9 +764,11 @@ customer.get("/orders/:id", requireUser, async (c) => {
           .all()
           .then((r) => r.results)
       : [],
-    count("SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ?", order.id, order.chat_seen_customer ?? 0).catch(
-      () => 0
-    ),
+    count(
+      "SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ? AND kind <> 'unsent'",
+      order.id,
+      order.chat_seen_customer ?? 0
+    ).catch(() => 0),
     // ขอเพิ่มเมนูในแชท: ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total)
     order.archived_at
       ? archivedDetail(c.env, order.id).then((d) =>

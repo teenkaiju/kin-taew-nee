@@ -52,9 +52,9 @@ async function readChats(env: Env, rooms: RoomSeen[], peer: "customer" | "shop")
      SELECT r.id,
        (SELECT json_object('body', m.body, 'sender', m.sender, 'at', m.created_at) FROM order_messages m
          WHERE m.order_id = r.id AND m.created_at > r.cleared AND (r.hide = 0 OR m.sender <> 'shop') ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last,
-       (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = r.id AND m.sender = ?2 AND m.created_at > r.seen AND r.hide = 0) AS unread,
+       (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = r.id AND m.sender = ?2 AND m.created_at > r.seen AND r.hide = 0 AND m.kind <> 'unsent') AS unread,
        (SELECT json_object('body', m.body, 'sender', m.sender, 'at', m.created_at) FROM order_messages m
-         WHERE m.order_id = r.id AND m.sender = ?2 AND m.created_at > r.seen AND r.hide = 0 ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS unread_last
+         WHERE m.order_id = r.id AND m.sender = ?2 AND m.created_at > r.seen AND r.hide = 0 AND m.kind <> 'unsent' ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS unread_last
      FROM r`
   )
     .bind(JSON.stringify(rooms.map((r) => [r.id, r.seen ?? 0, r.cleared ?? 0, r.hideShop ? 1 : 0])), peer)
