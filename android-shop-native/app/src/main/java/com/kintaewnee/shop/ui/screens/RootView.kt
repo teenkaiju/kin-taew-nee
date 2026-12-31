@@ -298,6 +298,7 @@ private fun RouteView(r: Route) {
         Route.Codes -> DealsPage(codes = true)
         Route.Payback -> PaybackPage()
         Route.Tokens -> TokensPage()
+        Route.Ads -> AdsPage()
         Route.Staff -> StaffPage()
         Route.Holidays -> ClosuresPage()
         Route.Tables -> TableQrPage()

@@ -23,7 +23,7 @@ open_page() { # ชื่อไฟล์ หน้า วินาทีที�
 open_page 00-login orders 12
 LOGIN="--es ktn.demo_email shop1 --es ktn.demo_password 1234"
 i=1
-for page in orders chat "?chat=ci-o2" menu more notifications refunds problems reviews promos discounts report payback tokens staff settings holidays tables support; do
+for page in orders chat "?chat=ci-o2" menu more notifications refunds problems reviews promos discounts report payback tokens staff settings holidays tables support ads; do
   open_page "$(printf %02d $i)-$(echo "$page" | tr -dc a-z0-9)" "$page" 8 "$LOGIN"
   i=$((i + 1))
 done

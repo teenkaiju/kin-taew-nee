@@ -35,7 +35,7 @@ adb shell am force-stop $PKG
 adb shell "am start -W -n $PKG/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api" > /dev/null; sleep 8
 shot 00-login-p; turn 1; shot 00-login-l
 i=1
-for page in orders chat "?chat=ci-o2" menu more notifications refunds problems reviews promos discounts report payback tokens staff settings holidays tables support; do
+for page in orders chat "?chat=ci-o2" menu more notifications refunds problems reviews promos discounts report payback tokens staff settings holidays tables support ads; do
   both "$(printf %02d $i)-$(echo "$page" | tr -dc a-z0-9)" "$page"
   i=$((i + 1))
 done

@@ -19,6 +19,7 @@ sealed interface Route {
     data object Report : Route
     data object Payback : Route
     data object Tokens : Route
+    data object Ads : Route
     data object Staff : Route
     data object Settings : Route
     data object Holidays : Route
@@ -135,6 +136,7 @@ class Router {
             "report" -> show(Tab.More, Route.Report)
             "payback" -> show(Tab.More, Route.Payback)
             "tokens" -> show(Tab.More, Route.Tokens)
+            "ads" -> show(Tab.More, Route.Tokens, Route.Ads)
             "staff" -> show(Tab.More, Route.Staff)
             "settings" -> show(Tab.More, Route.Settings)
             "holidays" -> show(Tab.More, Route.Holidays)
