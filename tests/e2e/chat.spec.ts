@@ -28,6 +28,10 @@ test("แชท: ข้อความและรูปถึงอีกฝั
     const photos = to.locator('img[src*="/messages/"], img[src*="photo"]');
     const before = await photos.count();
     await from.locator('form input[type="file"]').first().setInputFiles(photoFile());
+    // ดูก่อนส่ง แล้วกดส่ง
+    const pick = from.getByRole("dialog", { name: "ส่ง 1 รูป" });
+    await pick.getByRole("button", { name: "ส่ง", exact: true }).click();
+    await expect(pick).toBeHidden();
     await expect(photos).toHaveCount(before + 1);
   }
 });
