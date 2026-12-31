@@ -394,6 +394,20 @@ val List<ShopOrder>.moneyAsk: String?
         val paid = filter { it.moneyAsk != null }
         return if (paid.size <= 1) paid.firstOrNull()?.moneyAsk else "เงินเข้าครบ ${paid.size} ใบ รวม ${baht(paid.sumOf { it.total })} แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ"
     }
+/** ตรวจสลิปลูกค้ากับธนาคาร (GET POST /shop/slip-bank) */
+@Serializable data class SlipBankUse(val available: Flag = false, val on: Flag = false, val used: Int = 0, val cap: Int = 0)
+/** ประวัติการเปลี่ยนบัญชีรับเงิน (GET /shop/payout-history) */
+@Serializable data class PayoutHistoryResponse(val changes: List<Change> = emptyList()) {
+    @Serializable
+    data class Change(val id: String, val kind: String = "", val oldName: String? = null, val newName: String? = null, val oldTail: String? = null, val newTail: String? = null, val device: String? = null, val createdAt: Long = 0) {
+        val line: String
+            get() {
+                if (kind == "payshop_qr") return "เปลี่ยนรูป QR ถุงเงิน"
+                fun side(name: String?, tail: String?) = listOfNotNull(name?.ifEmpty { null }, tail?.ifEmpty { null }?.let { "ลงท้าย $it" }).joinToString(" ").ifEmpty { "—" }
+                return "${side(oldName, oldTail)} → ${side(newName, newTail)}"
+            }
+    }
+}
 @Serializable data class SlipRecheckResponse(val found: Flag = false)
 
 fun km(meters: Double): String = String.format(java.util.Locale.US, "%.1f", meters / 1000)

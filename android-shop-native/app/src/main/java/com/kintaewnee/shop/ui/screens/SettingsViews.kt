@@ -1,11 +1,13 @@
 package com.kintaewnee.shop.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,11 +15,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
@@ -25,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
@@ -33,25 +38,32 @@ import com.kintaewnee.shop.api.Closure
 import com.kintaewnee.shop.api.Hours
 import com.kintaewnee.shop.api.ImageSaved
 import com.kintaewnee.shop.api.MyShop
+import com.kintaewnee.shop.api.PayoutHistoryResponse
+import com.kintaewnee.shop.api.SlipBankUse
+import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.ImageEncoder
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Route
+import com.kintaewnee.shop.ui.ShopSection
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.bahtInput
 import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.AuthImage
 import com.kintaewnee.shop.ui.components.Card
+import com.kintaewnee.shop.ui.components.Chip
 import com.kintaewnee.shop.ui.components.Coord
 import com.kintaewnee.shop.ui.components.ErrorBanner
 import com.kintaewnee.shop.ui.components.Field
+import com.kintaewnee.shop.ui.components.Flow
 import com.kintaewnee.shop.ui.components.Hint
 import com.kintaewnee.shop.ui.components.IconBtn
 import com.kintaewnee.shop.ui.components.KV
 import com.kintaewnee.shop.ui.components.Line
+import com.kintaewnee.shop.ui.components.Loader
 import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.NoteBox
 import com.kintaewnee.shop.ui.components.Page
@@ -66,21 +78,24 @@ import com.kintaewnee.shop.ui.components.SwitchRow
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.TextBtn
 import com.kintaewnee.shop.ui.components.rememberCropPicker
+import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.components.rememberPhotoPicker
 import com.kintaewnee.shop.ui.dayNames
 import com.kintaewnee.shop.ui.satang
 import com.kintaewnee.shop.ui.short
+import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
+import com.kintaewnee.shop.ui.theme.medium
 import com.kintaewnee.shop.ui.theme.semibold
 import com.kintaewnee.shop.userMessage
 import kotlinx.serialization.json.JsonNull
 
-/** ตั้งค่าร้าน: ข้อมูล รับเงิน วิธีรับ รูป เวลาเปิด-ปิด ตำแหน่ง คิว ค่าส่ง */
+/** ตั้งค่าร้านแยก 4 ส่วน · only = เปิดส่วนเดียว (มือถือ) · ไม่ส่ง = มีแถบเลือกส่วน */
 @Composable
-fun SettingsPage(title: String = "ตั้งค่าร้าน") {
+fun SettingsPage(only: ShopSection? = null) {
     val shop = App.store.shop
-    if (shop == null) LoadingOrError(null) { App.store.load() } else SettingsForm(shop, title)
+    if (shop == null) LoadingOrError(null) { App.store.load() } else SettingsForm(shop, only)
 }
 
 private class TierDraft(km: String = "", fee: String = "") {
@@ -155,8 +170,10 @@ private class SettingsDraft(s: MyShop) {
 }
 
 @Composable
-private fun SettingsForm(shop: MyShop, title: String) {
+private fun SettingsForm(shop: MyShop, only: ShopSection?) {
     val d = remember(shop.id) { SettingsDraft(shop) }
+    var section by rememberSaveable(only) { mutableStateOf(only ?: ShopSection.Info) }
+    val payouts = rememberLoader<PayoutHistoryResponse>("/shop/payout-history")
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val pickPhoto = rememberCropPicker(16f / 9f, "รูปหน้าร้าน") { bmp ->
@@ -168,13 +185,13 @@ private fun SettingsForm(shop: MyShop, title: String) {
 
     var askPay by remember { mutableStateOf<Ask?>(null) }
     AskDialog(askPay) { askPay = null }
-    Page(title, footer = {
+    Page(only?.title ?: "ตั้งค่าร้าน", form = true, footer = {
         Column(Modifier.background(K.colors.surface)) {
             Line()
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 ErrorBanner(error)
                 PrimaryButton(if (busy) "กำลังบันทึก…" else "บันทึก", enabled = !busy) {
-                    if (d.delivery && d.pin == null) error = "เปิดร้านส่งต้องตั้งตำแหน่งร้านก่อน"
+                    if (d.delivery && d.pin == null) error = "เปิดร้านส่งต้องตั้งตำแหน่งร้านในข้อมูลร้านก่อน"
                     else if (d.delivery && d.steps.isEmpty()) error = "เปิดร้านส่งต้องมีค่าส่งอย่างน้อย 1 ขั้น"
                     else {
                         val save = {
@@ -182,6 +199,7 @@ private fun SettingsForm(shop: MyShop, title: String) {
                             error = null
                             launchApp(onError = { Feedback.error(); error = userMessage(it); busy = false }) {
                                 App.store.patch(d.body())
+                                if (d.editPay) payouts.load()
                                 d.editPay = false
                                 Feedback.success()
                                 Toast.show("บันทึกแล้ว")
@@ -201,55 +219,67 @@ private fun SettingsForm(shop: MyShop, title: String) {
             }
         }
     }) {
-        Section("ข้อมูลร้าน") {
-            Field("ชื่อร้าน", d.name, { d.name = it })
-            GroupPicker(d.groups) { d.groups = it }
-            Field("ขายอะไร", d.about, { d.about = it })
-            Field("เบอร์โทรร้าน", d.phone, { d.phone = it }, keyboard = KeyboardType.Phone, hint = "ลูกค้าเห็นเมื่อเลือกร้านส่ง")
-            Field("เวลาทำโดยประมาณ (นาที)", d.prep, { d.prep = it }, keyboard = KeyboardType.Number, hint = "ตัวจับเวลาในออเดอร์เป็นสีแดงเมื่อเกินนี้")
-        }
-        Section("รับเงินพร้อมเพย์") {
-            if (d.editPay) {
-                Field("พร้อมเพย์รับเงิน", d.ppId, { d.ppId = it }, keyboard = KeyboardType.Number)
-                Field("ชื่อบัญชีพร้อมเพย์", d.ppName, { d.ppName = it }, hint = "กดบันทึกด้านล่างเพื่อใช้เลขใหม่")
-            } else {
-                val digits = shop.promptpayId.orEmpty().filter { it.isDigit() }
-                KV("พร้อมเพย์", if (digits.isEmpty()) "ยังไม่ได้ตั้ง" else "xxx-xxx-${digits.takeLast(4)}")
-                KV("ชื่อบัญชี", shop.promptpayName.orEmpty().ifEmpty { "—" })
-                SecondaryButton("เปลี่ยนพร้อมเพย์") { d.editPay = true }
+        if (only == null) Flow { ShopSection.entries.forEach { x -> Chip(x.title, section == x) { section = x } } }
+        when (section) {
+            ShopSection.Info -> {
+                Section("ข้อมูลร้าน") {
+                    Field("ชื่อร้าน", d.name, { d.name = it })
+                    GroupPicker(d.groups) { d.groups = it }
+                    Field("ขายอะไร", d.about, { d.about = it })
+                    Field("เบอร์โทรร้าน", d.phone, { d.phone = it }, keyboard = KeyboardType.Phone, hint = "ลูกค้าเห็นเมื่อเลือกร้านส่ง")
+                }
+                Section("รูปหน้าร้าน") {
+                    RemoteImage(shop.imageUrl, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), Icons.Filled.Storefront)
+                    SecondaryButton(if (shop.imageUrl == null) "เพิ่มรูปหน้าร้าน" else "เปลี่ยนรูปหน้าร้าน", onClick = pickPhoto)
+                    Hint("ปรับกรอบ 16:9 ได้หลังเลือกรูป · ลูกค้าเห็นในหน้าแรกและหน้าเมนู")
+                }
+                Section("ตำแหน่งร้าน", "ใช้คิดระยะส่งและปุ่มนำทางของลูกค้า" + if (d.delivery) " · วงบนแผนที่ = ระยะที่ส่งถึง" else "") {
+                    PinMap(d.pin, { d.pin = it }, if (d.delivery) d.steps.map { it.first } else emptyList())
+                }
             }
-            Hint("เข้ารหัสไว้ แอดมินและพนักงานไม่เห็น")
+            ShopSection.Hours -> {
+                HoursEditor(d.hours) { d.hours = it }
+                Section("คิวและนัดเวลารับ") {
+                    Field("เวลาทำโดยประมาณ (นาที)", d.prep, { d.prep = it }, keyboard = KeyboardType.Number, hint = "ตัวจับเวลาในออเดอร์เป็นสีแดงเมื่อเกินนี้")
+                    SwitchRow(
+                        "คำนวณนาทีต่อออเดอร์อัตโนมัติ", d.queueAuto,
+                        shop.queueMinutesAuto?.let { "จากเวลาที่ร้านทำจริง 7 วันล่าสุด: ${short(it)} นาทีต่อออเดอร์" }
+                            ?: "ยังมีข้อมูลไม่พอ (ต้องมีออเดอร์ที่พร้อมต่อเนื่องอย่างน้อย 20 ครั้งใน 7 วัน) ระหว่างนี้ใช้ค่าที่ตั้งเอง",
+                    ) { d.queueAuto = it }
+                    Field(
+                        "นาทีต่อออเดอร์ (ใช้ประมาณเวลารอคิว)", d.queueMinutes, { d.queueMinutes = it }, keyboard = KeyboardType.Decimal,
+                        hint = if (d.queueAuto) "ใช้เมื่อปิดอัตโนมัติ หรือข้อมูลยังไม่พอ" else "ลูกค้าเห็นเวลารอ = เวลาทำ + จำนวนคิวก่อนหน้า × นาทีต่อออเดอร์",
+                    )
+                    Field("รับนัดได้กี่ออเดอร์ต่อช่วง 15 นาที (0 = ไม่เปิดให้นัด)", d.slots, { d.slots = it }, keyboard = KeyboardType.Number, hint = "ใช้กับรับที่ร้านเท่านั้น · ลูกค้านัดได้เฉพาะวันนี้ในเวลาเปิดร้าน")
+                }
+            }
+            ShopSection.Methods -> {
+                Section("วิธีรับ") {
+                    SwitchRow("รับที่ร้าน", d.pickup, "ลูกค้าบอกรหัสรับ") { d.pickup = it }
+                    SwitchRow("ร้านส่งเอง", d.delivery, d.steps.lastOrNull()?.let { "ส่งไกลสุด ${short(it.first)} กม. · ตั้งค่าส่งด้านล่าง" } ?: "ตั้งพื้นที่และค่าส่งด้านล่าง") { d.delivery = it }
+                    SwitchRow("กินที่ร้าน", d.dinein, "พิมพ์ QR ติดโต๊ะได้") { d.dinein = it }
+                    if (d.dinein && shop.acceptDinein && shop.approved) SecondaryButton("พิมพ์ QR โต๊ะ") { App.router.push(Route.Tables) }
+                }
+                Fees(d)
+            }
+            ShopSection.Pay -> {
+                Section("รับเงินพร้อมเพย์") {
+                    if (d.editPay) {
+                        Field("พร้อมเพย์รับเงิน", d.ppId, { d.ppId = it }, keyboard = KeyboardType.Number)
+                        Field("ชื่อบัญชีพร้อมเพย์", d.ppName, { d.ppName = it }, hint = "กดบันทึกด้านล่างเพื่อใช้เลขใหม่")
+                    } else {
+                        val digits = shop.promptpayId.orEmpty().filter { it.isDigit() }
+                        KV("พร้อมเพย์", if (digits.isEmpty()) "ยังไม่ได้ตั้ง" else "xxx-xxx-${digits.takeLast(4)}")
+                        KV("ชื่อบัญชี", shop.promptpayName.orEmpty().ifEmpty { "—" })
+                        SecondaryButton("เปลี่ยนพร้อมเพย์") { d.editPay = true }
+                        PayoutHistory(payouts)
+                    }
+                    Hint("เข้ารหัสไว้ แอดมินและพนักงานไม่เห็น")
+                }
+                SlipBankCard()
+                PayShopCard(shop)
+            }
         }
-        PayShopCard(shop)
-        Section("วิธีรับ") {
-            SwitchRow("รับที่ร้าน", d.pickup, "ลูกค้าบอกรหัสรับ") { d.pickup = it }
-            SwitchRow("ร้านส่งเอง", d.delivery, d.steps.lastOrNull()?.let { "ส่งไกลสุด ${short(it.first)} กม. · ตั้งค่าส่งด้านล่าง" } ?: "ตั้งพื้นที่และค่าส่งด้านล่าง") { d.delivery = it }
-            SwitchRow("กินที่ร้าน", d.dinein, "พิมพ์ QR ติดโต๊ะได้") { d.dinein = it }
-            if (d.dinein && shop.acceptDinein && shop.approved) SecondaryButton("พิมพ์ QR โต๊ะ") { App.router.push(Route.Tables) }
-        }
-        Section("รูปหน้าร้าน") {
-            RemoteImage(shop.imageUrl, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), Icons.Filled.Storefront)
-            SecondaryButton(if (shop.imageUrl == null) "เพิ่มรูปหน้าร้าน" else "เปลี่ยนรูปหน้าร้าน", onClick = pickPhoto)
-            Hint("ปรับกรอบ 16:9 ได้หลังเลือกรูป · ลูกค้าเห็นในหน้าแรกและหน้าเมนู")
-        }
-        HoursEditor(d.hours) { d.hours = it }
-        Section("ตำแหน่งร้าน", "ใช้คิดระยะส่งและปุ่มนำทางของลูกค้า" + if (d.delivery) " · วงบนแผนที่ = ระยะที่ส่งถึง" else "") {
-            PinMap(d.pin, { d.pin = it }, if (d.delivery) d.steps.map { it.first } else emptyList())
-        }
-        Section("คิวและนัดเวลารับ") {
-            SwitchRow(
-                "คำนวณนาทีต่อออเดอร์อัตโนมัติ", d.queueAuto,
-                shop.queueMinutesAuto?.let { "จากเวลาที่ร้านทำจริง 7 วันล่าสุด: ${short(it)} นาทีต่อออเดอร์" }
-                    ?: "ยังมีข้อมูลไม่พอ (ต้องมีออเดอร์ที่พร้อมต่อเนื่องอย่างน้อย 20 ครั้งใน 7 วัน) ระหว่างนี้ใช้ค่าที่ตั้งเอง",
-            ) { d.queueAuto = it }
-            Field(
-                "นาทีต่อออเดอร์ (ใช้ประมาณเวลารอคิว)", d.queueMinutes, { d.queueMinutes = it }, keyboard = KeyboardType.Decimal,
-                hint = if (d.queueAuto) "ใช้เมื่อปิดอัตโนมัติ หรือข้อมูลยังไม่พอ" else "ลูกค้าเห็นเวลารอ = เวลาทำ + จำนวนคิวก่อนหน้า × นาทีต่อออเดอร์",
-            )
-            Field("รับนัดได้กี่ออเดอร์ต่อช่วง 15 นาที (0 = ไม่เปิดให้นัด)", d.slots, { d.slots = it }, keyboard = KeyboardType.Number, hint = "ใช้กับรับที่ร้านเท่านั้น · ลูกค้านัดได้เฉพาะวันนี้ในเวลาเปิดร้าน")
-        }
-        Fees(d)
-        Hint("กดบันทึกเพื่อใช้ค่าใหม่ทั้งหมดในหน้านี้")
     }
 }
 
@@ -301,6 +331,54 @@ private fun Fees(d: SettingsDraft) {
     }
 }
 
+/** ประวัติการเปลี่ยนบัญชีรับเงิน: พับไว้ เปิดดูได้ */
+@Composable
+private fun PayoutHistory(payouts: Loader<PayoutHistoryResponse>) {
+    val rows = payouts.data?.changes.orEmpty()
+    if (rows.isEmpty()) return
+    var open by rememberSaveable { mutableStateOf(false) }
+    Line()
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(scale = 0.99f) { open = !open }, Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        T("ประวัติการเปลี่ยน (${rows.size})", KType.subheadline.medium())
+        Hint(if (open) "ซ่อน" else "เปิดดู")
+    }
+    if (open) {
+        rows.forEach { r ->
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                T(r.line, KType.subheadline)
+                Hint(BKK.dayTime(r.createdAt) + (r.device?.ifEmpty { null }?.let { " · $it" } ?: ""))
+            }
+        }
+        Hint("ถ้ามีรายการที่คุณไม่ได้ทำ เปลี่ยนกลับแล้วทักทีมงานทันที")
+    }
+}
+
+/** ตรวจสลิปลูกค้ากับธนาคาร: บันทึกทันทีที่กด · เปิดใช้ไม่ได้ = ไม่แสดงการ์ด */
+@Composable
+private fun SlipBankCard() {
+    var use by remember { mutableStateOf<SlipBankUse?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { quiet { use = Api.get("/shop/slip-bank") } }
+    val u = use ?: return
+    if (!u.available && !u.on) return
+    Section("ตรวจสลิปกับธนาคาร") {
+        SwitchRow("ตรวจสลิปลูกค้ากับธนาคาร", u.on, "รู้ยอดจริง บัญชีที่เงินเข้า และเวลาโอน จับรูปแต่งยอดได้", !busy) { on ->
+            busy = true
+            launchApp(onError = { Toast.show(it); busy = false }) {
+                use = Api.post("/shop/slip-bank", mapOf("on" to on))
+                busy = false
+            }
+        }
+        if (u.on) Hint(
+            if (!u.available) "ตอนนี้ตรวจกับธนาคารไม่ได้ ใช้ระบบตรวจของเราแทน"
+            else if (u.used >= u.cap) "เดือนนี้ตรวจครบ ${u.cap} ใบแล้ว ใช้ระบบตรวจของเราแทนจนถึงสิ้นเดือน"
+            else "เดือนนี้ตรวจแล้ว ${u.used} จาก ${u.cap} ใบ",
+        )
+        Hint("ตอนนี้ร้านไม่ต้องจ่ายค่าตรวจ · ชื่อบัญชีพร้อมเพย์ต้องเป็นชื่อ-นามสกุลตรงกับธนาคาร")
+        NoteBox("ส่งเฉพาะข้อความใน QR ของสลิปให้ SlipXPay ไม่ส่งรูป · ร้านยังกดรับออเดอร์เองทุกครั้ง")
+    }
+}
+
 /** จ่ายตรงกับร้าน (เป๋าตัง/สิทธิรัฐ): บันทึกทันทีที่กด · ร้านส่งปิดไว้ก่อนเสมอ */
 @Composable
 private fun PayShopCard(shop: MyShop) {
@@ -310,7 +388,9 @@ private fun PayShopCard(shop: MyShop) {
         busy = true
         launchApp(onError = { Toast.show(it); busy = false }) { App.store.patch(mapOf(k to on)); busy = false }
     }
-    val pick = rememberPhotoPicker { uri ->
+    var ask by remember { mutableStateOf<Ask?>(null) }
+    AskDialog(ask) { ask = null }
+    val send: (Uri) -> Unit = { uri ->
         busy = true
         launchApp(onError = { Toast.show(it); busy = false }) {
             Api.upload("/shop/payshop-qr", ImageEncoder.payQr(App.context, uri))
@@ -319,6 +399,11 @@ private fun PayShopCard(shop: MyShop) {
             Toast.show("บันทึกรูป QR แล้ว")
             busy = false
         }
+    }
+    // มีรูปเดิมอยู่แล้ว = เปลี่ยนที่รับเงิน ต้องยืนยันก่อน
+    val pick = rememberPhotoPicker { uri ->
+        if (shop.payshopHasQr) ask = Ask("เปลี่ยนบัญชีรับเงินของร้าน?", "ลูกค้าที่จ่ายผ่านเป๋าตังจะเห็นรูป QR ใหม่ทันที ระบบเก็บประวัติและแจ้งเตือนทุกเครื่องของคุณ", "ยืนยันเปลี่ยนรูป QR", danger = false, cancel = "กลับไปตรวจ") { send(uri) }
+        else send(uri)
     }
     Section("จ่ายตรงกับร้าน (เป๋าตัง/สิทธิรัฐ)") {
         SwitchRow("เปิดให้ลูกค้าจ่ายผ่านเป๋าตัง", shop.payshopEnabled, "ลูกค้าใช้สิทธิรัฐ เช่น 60/40 จ่ายเข้าถุงเงินของร้าน", !busy) { set("payshop_enabled", it) }

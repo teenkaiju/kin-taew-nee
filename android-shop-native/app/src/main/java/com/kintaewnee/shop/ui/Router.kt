@@ -33,13 +33,16 @@ sealed interface Route {
     /** จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ */
     data class Refund(val id: String) : Route
     data object Account : Route
-    /** มือถือ: ตรวจสลิป ขายหน้าร้าน แก้เมนู (null = เพิ่มใหม่) ข้อมูลร้านเต็ม งานส่งทีละงาน */
+    /** มือถือ: ตรวจสลิป ขายหน้าร้าน แก้เมนู (null = เพิ่มใหม่) ตั้งค่าร้านทีละส่วน งานส่งทีละงาน */
     data class Slip(val id: String) : Route
     data object Walkin : Route
     data class Dish(val id: String?) : Route
-    data object ShopForm : Route
+    data class ShopForm(val section: ShopSection) : Route
     data class Job(val id: String) : Route
 }
+
+/** ส่วนของหน้าตั้งค่าร้าน */
+enum class ShopSection(val title: String) { Info("ข้อมูลร้าน"), Hours("เวลาและคิว"), Methods("วิธีรับและค่าส่ง"), Pay("รับเงิน") }
 
 enum class Tab { Home, Chat, Menu, Alerts, More }
 

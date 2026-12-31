@@ -250,6 +250,13 @@ def owner():
     see("เพื่อย้ายหมุด")
     time.sleep(3)
     shot("21-shop-map")
+    # ตั้งค่าร้านแยกส่วน: แต่ละแถวเปิดเฉพาะส่วนของตัวเอง
+    for name, row, text, other in [("21b-hours", "เวลาและคิว", "คิวและนัดเวลารับ", "ค่าส่งตามระยะ"), ("21c-methods", "วิธีรับและค่าส่ง", "ค่าส่งตามระยะ", "รับเงินพร้อมเพย์"), ("21d-pay", "รับเงิน", "เปลี่ยนพร้อมเพย์", "ค่าส่งตามระยะ")]:
+        open_page("settings")
+        press(row, scroll=True, exact=True)
+        shot(name)
+        down(text)
+        see(other, there=False, why=f"หน้า{row}ต้องมีเฉพาะเรื่องของตัวเอง")
 
 
 def staff():

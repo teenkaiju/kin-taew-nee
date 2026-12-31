@@ -289,7 +289,7 @@ private fun RouteView(r: Route) {
         is Route.Slip -> PhoneSlip(r.id)
         Route.Walkin -> PhoneWalkin()
         is Route.Dish -> PhoneDish(r.id)
-        Route.ShopForm -> SettingsPage("ข้อมูลร้าน")
+        is Route.ShopForm -> SettingsPage(r.section)
         is Route.Job -> PhoneJob(r.id)
         Route.Notifications -> NotificationsPage()
         Route.Refunds -> RefundsPage()
