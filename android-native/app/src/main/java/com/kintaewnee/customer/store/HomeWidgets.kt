@@ -118,7 +118,9 @@ object HomeWidgets {
                 val text = it.body?.string().orEmpty()
                 if (it.code == 200) {
                     val snap = Api.json.decodeFromString<WidgetSnap>(text)
-                    if (prefs.getString("token", null) == token) prefs.edit().putString("last", text).apply()
+                    // ออกจากระบบระหว่างรอ = ห้ามวาดของบัญชีเดิม
+                    if (prefs.getString("token", null) != token) return null
+                    prefs.edit().putString("last", text).apply()
                     return snap
                 }
             }
