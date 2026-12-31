@@ -1,0 +1,364 @@
+{
+  "DELETE /account": {
+    "ok": "bool"
+  },
+  "DELETE /account/addresses/:id": {
+    "ok": "bool"
+  },
+  "DELETE /account/codes/:id": {
+    "ok": "bool"
+  },
+  "DELETE /account/favorite-menus/:id": {
+    "ok": "bool"
+  },
+  "DELETE /account/refund-account": {
+    "ok": "bool"
+  },
+  "DELETE /push/apns/:token": {
+    "ok": "bool"
+  },
+  "DELETE /push/fcm/:token": {
+    "ok": "bool"
+  },
+  "GET /account/addresses": {
+    "addresses": "array",
+    "addresses[]": "object",
+    "addresses[].created_at": "int",
+    "addresses[].id": "string",
+    "addresses[].is_default": "bool",
+    "addresses[].label": "string",
+    "addresses[].lat": "number",
+    "addresses[].lng": "number",
+    "addresses[].note": "string",
+    "addresses[].place": "string",
+    "max": "int"
+  },
+  "GET /account/codes": {
+    "codes": "array",
+    "codes[]": "object",
+    "codes[].code": "string",
+    "codes[].description": "string",
+    "codes[].discount": "object",
+    "codes[].discount.kind": "string",
+    "codes[].discount.max_discount": "null",
+    "codes[].discount.min_order": "int",
+    "codes[].discount.value": "int",
+    "codes[].expires_at": "null",
+    "codes[].id": "string",
+    "codes[].shop_id": "string",
+    "codes[].shop_name": "string",
+    "codes[].source": "string",
+    "codes[].state": "string"
+  },
+  "GET /account/delete-check": {
+    "block": "object|null",
+    "block.code": "string",
+    "block.error": "string",
+    "ok": "bool",
+    "shop": "object|null",
+    "shop.name": "string",
+    "shop.payback": "int",
+    "shop.role": "string",
+    "shop.staff": "int",
+    "shop.tokens": "int"
+  },
+  "GET /account/diet": {
+    "diet": "object",
+    "diet.allergies": "array",
+    "diet.allergies[]": "string",
+    "diet.diets": "array",
+    "diet.diets[]": "string",
+    "diet.note": "string",
+    "diet.spice": "string"
+  },
+  "GET /account/favorites": {
+    "menus": "array",
+    "menus[]": "object",
+    "menus[].available": "bool",
+    "menus[].id": "string",
+    "menus[].image_url": "string",
+    "menus[].name": "string",
+    "menus[].price": "int",
+    "menus[].shop_id": "string",
+    "menus[].shop_name": "string",
+    "shops": "array",
+    "shops[]": "object",
+    "shops[].id": "string",
+    "shops[].image_url": "string",
+    "shops[].name": "string",
+    "shops[].rating": "number|null"
+  },
+  "GET /account/invite": {
+    "code": "string|missing",
+    "enabled": "bool",
+    "friend_amount": "int|missing",
+    "invited": "array|missing",
+    "invited[]": "object",
+    "invited[].at": "int",
+    "invited[].name": "string",
+    "invited[].state": "string",
+    "invited_count": "int|missing",
+    "min_order": "int|missing",
+    "reward_amount": "int|missing",
+    "reward_days": "int|missing"
+  },
+  "GET /account/notify-prefs": {
+    "prefs": "object",
+    "prefs.chat": "bool",
+    "prefs.daily_spin": "bool",
+    "prefs.fav_open": "bool",
+    "prefs.order": "bool",
+    "prefs.promo": "bool",
+    "prefs.review": "bool"
+  },
+  "GET /account/problems": {
+    "problems": "array",
+    "problems[]": "object",
+    "problems[].admin_note": "string|null",
+    "problems[].body": "string",
+    "problems[].category": "string",
+    "problems[].category_text": "string",
+    "problems[].closed_at": "int|null",
+    "problems[].closed_by": "string|null",
+    "problems[].code": "string",
+    "problems[].created_at": "int",
+    "problems[].customer_id": "string",
+    "problems[].escalated_at": "int|null",
+    "problems[].id": "string",
+    "problems[].order_id": "string",
+    "problems[].reminded": "int",
+    "problems[].shop_flagged": "int",
+    "problems[].shop_id": "string",
+    "problems[].shop_name": "string",
+    "problems[].shop_replied_at": "int|null",
+    "problems[].status": "string"
+  },
+  "GET /account/refund-account": {
+    "saved": "object",
+    "saved.account_hint": "string",
+    "saved.account_name": "string",
+    "saved.bank": "string|null",
+    "saved.channel": "string",
+    "saved.updated_at": "int"
+  },
+  "GET /account/reviews": {
+    "pending": "array",
+    "pending[]": "object",
+    "pending[].code": "string",
+    "pending[].completed_at": "int",
+    "pending[].items": "string",
+    "pending[].order_id": "string",
+    "pending[].shop_id": "string",
+    "pending[].shop_name": "string",
+    "shown_as": "string",
+    "written": "array",
+    "written[]": "object",
+    "written[].body": "string",
+    "written[].created_at": "int",
+    "written[].editable": "bool",
+    "written[].edited_at": "int",
+    "written[].items": "string",
+    "written[].order_id": "string",
+    "written[].rating": "int",
+    "written[].replied_at": "int",
+    "written[].reply": "string",
+    "written[].shop_id": "string",
+    "written[].shop_name": "string",
+    "written[].tags": "array",
+    "written[].tags[]": "string",
+    "written[].team_reply": "string"
+  },
+  "GET /account/summary": {
+    "avg": "int",
+    "month": "string",
+    "orders": "int",
+    "prev_spent": "int",
+    "spent": "int",
+    "top_menu": "object",
+    "top_menu.name": "string",
+    "top_menu.qty": "int",
+    "top_shops": "array",
+    "top_shops[]": "object",
+    "top_shops[].id": "string",
+    "top_shops[].name": "string",
+    "top_shops[].orders": "int",
+    "top_shops[].spent": "int",
+    "usual_hour": "int",
+    "weekly": "array",
+    "weekly[]": "int"
+  },
+  "GET /auth/config": {
+    "app": "object",
+    "app.apple": "bool",
+    "app.email": "bool",
+    "app.google": "bool",
+    "app.google_web_client_id": "null",
+    "app.line": "bool",
+    "demo": "bool",
+    "dev": "bool",
+    "dev_code": "bool",
+    "email": "bool",
+    "google": "bool",
+    "line": "bool"
+  },
+  "GET /blocks": {
+    "shop_ids": "array",
+    "shop_ids[]": "string",
+    "shops": "array",
+    "shops[]": "object",
+    "shops[].id": "string",
+    "shops[].image_url": "string",
+    "shops[].name": "string"
+  },
+  "GET /me": {
+    "admin_reauth": "bool|missing",
+    "demo_admin": "bool|missing",
+    "needs": "object|missing",
+    "needs.profile": "bool",
+    "needs.shop_terms": "bool",
+    "needs.terms": "null",
+    "removed_from": "object|null|missing",
+    "removed_from.at": "int",
+    "removed_from.name": "string",
+    "shop": "object|null",
+    "shop.id": "string",
+    "shop.is_open": "int",
+    "shop.name": "string",
+    "shop.status": "string",
+    "staff": "object|null",
+    "staff.id": "string",
+    "staff.name": "string",
+    "staff.role": "string",
+    "unread": "int|missing",
+    "user": "object|null",
+    "user.avatar_url": "null",
+    "user.email": "string",
+    "user.home_note": "string",
+    "user.id": "string",
+    "user.is_demo": "bool",
+    "user.name": "string",
+    "user.nickname": "string",
+    "user.promo_opt_in": "bool",
+    "user.role": "string",
+    "user.via": "string",
+    "verify": "null|missing"
+  },
+  "GET /notifications": {
+    "days": "int",
+    "notifications": "array",
+    "notifications[]": "object",
+    "notifications[].body": "string",
+    "notifications[].created_at": "int",
+    "notifications[].id": "string",
+    "notifications[].kind": "string",
+    "notifications[].read": "bool",
+    "notifications[].title": "string",
+    "notifications[].url": "string"
+  },
+  "GET /widget": {
+    "again": "null|missing",
+    "at": "int",
+    "cooking": "int|missing",
+    "favs": "array|missing",
+    "jobs": "array|missing",
+    "jobs[]": "object",
+    "jobs[].code": "string",
+    "jobs[].id": "string",
+    "jobs[].m": "null",
+    "jobs[].out": "bool",
+    "jobs[].place": "string",
+    "kind": "string|missing",
+    "more": "int|missing",
+    "order": "object|missing",
+    "order.code": "string",
+    "order.id": "string",
+    "order.live": "object",
+    "order.live.ahead": "null",
+    "order.live.left": "null",
+    "order.live.phase": "string",
+    "order.live.pin": "null",
+    "order.live.renew": "bool",
+    "order.live.total": "null",
+    "order.live.until": "null",
+    "order.live.waited": "null",
+    "order.method": "string",
+    "order.shop": "string",
+    "out": "int|missing",
+    "ready": "int|missing",
+    "shop": "string|missing",
+    "state": "string|missing",
+    "total": "int|missing",
+    "wait": "int|missing"
+  },
+  "PATCH /account/addresses/:id": {
+    "ok": "bool"
+  },
+  "POST /account/addresses": {
+    "id": "string"
+  },
+  "POST /account/codes": {
+    "ok": "bool"
+  },
+  "POST /account/profile": {
+    "ok": "bool"
+  },
+  "POST /account/terms": {
+    "ok": "bool"
+  },
+  "POST /auth/app/logout": {
+    "ok": "bool"
+  },
+  "POST /auth/app/refresh": {
+    "access_token": "string",
+    "expires_in": "int",
+    "grant_id": "string",
+    "ok": "bool",
+    "refresh_expires_in": "int",
+    "refresh_token": "string",
+    "token": "string",
+    "token_type": "string"
+  },
+  "POST /auth/dev": {
+    "access_token": "string",
+    "expires_in": "int",
+    "grant_id": "string",
+    "ok": "bool",
+    "refresh_expires_in": "int",
+    "refresh_token": "string",
+    "token": "string",
+    "token_type": "string"
+  },
+  "POST /notifications/read": {
+    "ok": "bool"
+  },
+  "POST /push/apns": {
+    "ok": "bool"
+  },
+  "POST /push/fcm": {
+    "ok": "bool"
+  },
+  "POST /widget/token": {
+    "token": "string"
+  },
+  "PUT /account/diet": {
+    "diet": "object",
+    "diet.allergies": "array",
+    "diet.allergies[]": "string",
+    "diet.diets": "array",
+    "diet.diets[]": "string",
+    "diet.note": "string",
+    "diet.spice": "string"
+  },
+  "PUT /account/favorite-menus/:id": {
+    "ok": "bool"
+  },
+  "PUT /account/notify-prefs": {
+    "prefs": "object",
+    "prefs.chat": "bool",
+    "prefs.daily_spin": "bool",
+    "prefs.fav_open": "bool",
+    "prefs.order": "bool",
+    "prefs.promo": "bool",
+    "prefs.review": "bool"
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "GET /shop/discount-codes": {
+    "codes": "array",
+    "codes[]": "object",
+    "codes[].active": "int",
+    "codes[].admin_suspend_reason": "string|null",
+    "codes[].admin_suspended_at": "int|null",
+    "codes[].audience": "string",
+    "codes[].code": "string",
+    "codes[].created_at": "int",
+    "codes[].description": "string",
+    "codes[].ends_at": "int|null",
+    "codes[].expired": "bool",
+    "codes[].id": "string",
+    "codes[].kind": "string",
+    "codes[].max_discount": "int|null",
+    "codes[].min_order": "int",
+    "codes[].per_user_limit": "int|null",
+    "codes[].shop_id": "string",
+    "codes[].show_public": "int",
+    "codes[].starts_at": "int",
+    "codes[].total_limit": "int|null",
+    "codes[].updated_at": "int",
+    "codes[].used": "int",
+    "codes[].value": "int",
+    "month": "object",
+    "month.discount_total": "int",
+    "month.uses": "int"
+  },
+  "GET /shop/discount-codes/:id/stats": {
+    "days": "array",
+    "days[]": "object",
+    "days[].d": "string",
+    "days[].uses": "int",
+    "orders": "array",
+    "orders[]": "object",
+    "orders[].code": "string",
+    "orders[].discount": "int",
+    "orders[].paid_at": "int",
+    "orders[].total": "int",
+    "total": "object",
+    "total.discount": "int",
+    "total.sales": "int",
+    "total.uses": "int"
+  },
+  "GET /shop/ingredient-names": {
+    "groups": "array",
+    "groups[]": "object",
+    "groups[].names": "array",
+    "groups[].names[]": "object",
+    "groups[].names[].also": "array",
+    "groups[].names[].also[]": "string",
+    "groups[].names[].name": "string",
+    "groups[].title": "string",
+    "suggest": "array",
+    "suggest[]": "string"
+  },
+  "GET /shop/menu": {
+    "categories": "array",
+    "categories[]": "object",
+    "categories[].id": "string",
+    "categories[].name": "string",
+    "categories[].sort": "int",
+    "category_ideas": "array",
+    "category_ideas[]": "string",
+    "cuisines": "array",
+    "cuisines[]": "string",
+    "ingredients": "array",
+    "ingredients[]": "object",
+    "ingredients[].available": "int",
+    "ingredients[].id": "string",
+    "ingredients[].name": "string",
+    "items": "array",
+    "items[]": "object",
+    "items[].available": "int",
+    "items[].category_id": "string",
+    "items[].deleted_at": "null",
+    "items[].description": "string",
+    "items[].id": "string",
+    "items[].image_key": "string|null",
+    "items[].image_url": "string|null",
+    "items[].ingredients": "array",
+    "items[].ingredients[]": "string",
+    "items[].name": "string",
+    "items[].options": "array",
+    "items[].options[]": "object",
+    "items[].options[].choices": "array",
+    "items[].options[].choices[]": "object",
+    "items[].options[].choices[].id": "string",
+    "items[].options[].choices[].name": "string",
+    "items[].options[].choices[].price": "int",
+    "items[].options[].choices[].sold_out": "bool",
+    "items[].options[].id": "string",
+    "items[].options[].max": "int",
+    "items[].options[].min": "int",
+    "items[].options[].name": "string",
+    "items[].price": "int",
+    "items[].sellable": "int",
+    "items[].shop_id": "string",
+    "items[].sort": "int",
+    "items[].stock_out": "array"
+  },
+  "GET /shop/promotions": {
+    "max": "int",
+    "month": "object",
+    "month.orders": "int",
+    "month.saving": "int",
+    "promotions": "array",
+    "promotions[]": "object",
+    "promotions[].active": "int",
+    "promotions[].config": "object",
+    "promotions[].config.item_ids": "array",
+    "promotions[].config.item_ids[]": "string",
+    "promotions[].config.max": "null",
+    "promotions[].config.mode": "string",
+    "promotions[].config.value": "int",
+    "promotions[].created_at": "int",
+    "promotions[].ends_at": "null",
+    "promotions[].id": "string",
+    "promotions[].kind": "string",
+    "promotions[].name": "string",
+    "promotions[].schedule": "object",
+    "promotions[].schedule.days": "array",
+    "promotions[].schedule.days[]": "int",
+    "promotions[].schedule.from": "int",
+    "promotions[].schedule.to": "int",
+    "promotions[].starts_at": "int",
+    "promotions[].updated_at": "int"
+  },
+  "PATCH /shop/discount-codes/:id": {
+    "ok": "bool"
+  },
+  "PATCH /shop/ingredients/:id": {
+    "ok": "bool"
+  },
+  "PATCH /shop/menu/bulk": {
+    "changed": "int",
+    "ok": "bool"
+  },
+  "PATCH /shop/menu/categories/:id": {
+    "ok": "bool"
+  },
+  "PATCH /shop/menu/items/:id": {
+    "ok": "bool"
+  },
+  "PATCH /shop/promotions/:id": {
+    "ok": "bool"
+  },
+  "POST /shop/discount-codes": {
+    "id": "string"
+  },
+  "POST /shop/ingredients": {
+    "added": "int",
+    "id": "string",
+    "ids": "array",
+    "ids[]": "string"
+  },
+  "POST /shop/menu/categories": {
+    "id": "string"
+  },
+  "POST /shop/menu/items": {
+    "id": "string"
+  },
+  "POST /shop/menu/items/:id/image": {
+    "image_url": "string"
+  },
+  "POST /shop/menu/reopen": {
+    "ok": "bool"
+  },
+  "POST /shop/promotions": {
+    "id": "string"
+  },
+  "POST /shop/promotions/:id/delete": {
+    "ok": "bool"
+  },
+  "PUT /shop/menu/order": {
+    "ok": "bool"
+  }
+}
