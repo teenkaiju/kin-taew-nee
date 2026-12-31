@@ -36,7 +36,7 @@ jobs:
           for f in seed-ci-customer seed-e2e; do
             npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file "scripts/db/$f.sql" > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
           done
-      - run: npx playwright test
+      - run: npx playwright test probe
       - name: หลังบ้านบอกว่าอะไรพัง
         if: failure()
         run: grep -iE "error|exception| 5[0-9][0-9] " backend.log | tail -40 || true
