@@ -1,0 +1,409 @@
+{
+  "DELETE /orders/:id/chat": {
+    "ok": "bool"
+  },
+  "DELETE /shop/asks/:id": {
+    "ok": "bool"
+  },
+  "DELETE /shop/support/chat": {
+    "ok": "bool"
+  },
+  "DELETE /shops/:id/ask": {
+    "ok": "bool"
+  },
+  "DELETE /team-chat/chat": {
+    "ok": "bool"
+  },
+  "GET /chats": {
+    "asks": "array",
+    "asks[]": "object",
+    "asks[].deletes_at": "int",
+    "asks[].last": "object",
+    "asks[].last.at": "int",
+    "asks[].last.body": "string",
+    "asks[].last.mine": "bool",
+    "asks[].last.read": "bool",
+    "asks[].last_at": "int",
+    "asks[].shop_id": "string",
+    "asks[].shop_name": "string",
+    "asks[].unread": "int",
+    "chats": "array",
+    "chats[]": "object",
+    "chats[].blocked": "bool",
+    "chats[].code": "string",
+    "chats[].created_at": "int",
+    "chats[].deletes_at": "int|null",
+    "chats[].last_at": "int|null",
+    "chats[].last_body": "string|null",
+    "chats[].last_mine": "bool",
+    "chats[].last_read": "bool",
+    "chats[].open": "bool",
+    "chats[].order_id": "string",
+    "chats[].shop_id": "string",
+    "chats[].shop_name": "string",
+    "chats[].status": "string",
+    "chats[].unread": "int",
+    "team": "object",
+    "team.last": "object|null",
+    "team.last.at": "int",
+    "team.last.body": "string",
+    "team.last.mine": "bool",
+    "team.last.read": "bool",
+    "team.unread": "int"
+  },
+  "GET /chats/unread": {
+    "asks": "int",
+    "chats": "int",
+    "latest": "object|null",
+    "latest.at": "int",
+    "latest.body": "string",
+    "latest.code": "string",
+    "latest.order_id": "string",
+    "latest.shop_name": "string",
+    "latest_ask": "null",
+    "team": "int"
+  },
+  "GET /orders/:id/chat/shareable": {
+    "orders": "array",
+    "orders[]": "object",
+    "orders[].code": "string",
+    "orders[].created_at": "int",
+    "orders[].id": "string",
+    "orders[].item_summary": "string",
+    "orders[].method": "string",
+    "orders[].status": "string",
+    "orders[].total": "int"
+  },
+  "GET /orders/:id/extras/:eid/qr": {
+    "amount": "int",
+    "payload": "string",
+    "promptpay_name": "string"
+  },
+  "GET /orders/:id/extras/:eid/slip": {
+    "(ไฟล์)": "string"
+  },
+  "GET /orders/:id/messages": {
+    "blocked": "bool",
+    "closes_note": "null",
+    "courier": "bool",
+    "deletes_at": "int|null",
+    "events": "array",
+    "events[]": "object",
+    "events[].at": "int",
+    "events[].key": "string",
+    "events[].text": "string",
+    "extras": "array",
+    "extras[]": "object",
+    "extras[].amount": "int",
+    "extras[].created_at": "int",
+    "extras[].has_slip": "bool",
+    "extras[].id": "string",
+    "extras[].items": "array",
+    "extras[].items[]": "object",
+    "extras[].items[].item_id": "string",
+    "extras[].items[].name": "string",
+    "extras[].items[].price": "int",
+    "extras[].items[].qty": "int",
+    "extras[].note": "string",
+    "extras[].order_id": "string",
+    "extras[].slip_uploaded_at": "int|null",
+    "extras[].status": "string",
+    "extras[].updated_at": "int",
+    "me": "string",
+    "messages": "array",
+    "messages[]": "object",
+    "messages[].body": "string",
+    "messages[].by": "object|null",
+    "messages[].by.me": "bool",
+    "messages[].by.name": "string|null",
+    "messages[].by.role": "string",
+    "messages[].created_at": "int",
+    "messages[].id": "string",
+    "messages[].kind": "string",
+    "messages[].meta": "object|null",
+    "messages[].meta.code": "string|missing",
+    "messages[].meta.extra_id": "string|missing",
+    "messages[].meta.from": "string|missing",
+    "messages[].meta.from_id": "string|missing",
+    "messages[].meta.items": "array|missing",
+    "messages[].meta.items[]": "object",
+    "messages[].meta.items[].name": "string",
+    "messages[].meta.items[].qty": "int",
+    "messages[].meta.lat": "number|missing",
+    "messages[].meta.line_id": "string|missing",
+    "messages[].meta.lng": "number|missing",
+    "messages[].meta.method": "string|missing",
+    "messages[].meta.note": "string|missing",
+    "messages[].meta.order_id": "string|missing",
+    "messages[].meta.photo": "string|missing",
+    "messages[].meta.pickup_code": "string|missing",
+    "messages[].meta.price": "int|missing",
+    "messages[].meta.qty": "int|missing",
+    "messages[].meta.status": "string|missing",
+    "messages[].meta.to": "string|missing",
+    "messages[].meta.to_id": "string|missing",
+    "messages[].meta.total": "int|missing",
+    "messages[].mine": "bool",
+    "messages[].sender": "string",
+    "muted": "bool",
+    "open": "bool",
+    "order": "object",
+    "order.ahead": "int|null",
+    "order.arrived": "bool",
+    "order.code": "string",
+    "order.items": "array",
+    "order.items[]": "object",
+    "order.items[].name": "string",
+    "order.items[].note": "string|null",
+    "order.items[].qty": "int",
+    "order.method": "string",
+    "order.new_total": "int",
+    "order.pickup_code": "string|null",
+    "order.placed_at": "int",
+    "order.reason": "string|null",
+    "order.receipt": "bool",
+    "order.refund": "object|null",
+    "order.refund.amount": "int",
+    "order.refund.status": "string",
+    "order.status": "string",
+    "order.total": "int",
+    "peer_seen_at": "int",
+    "peer_typing": "bool",
+    "quick": "array|null",
+    "quick[]": "string",
+    "shop": "object",
+    "shop.id": "string",
+    "shop.lat": "number",
+    "shop.lng": "number",
+    "shop.name": "string"
+  },
+  "GET /orders/:id/swaps": {
+    "lines": "array",
+    "lines[]": "object",
+    "lines[].choices": "array",
+    "lines[].choices[]": "object",
+    "lines[].choices[].id": "string",
+    "lines[].choices[].name": "string",
+    "lines[].id": "string",
+    "lines[].name": "string",
+    "lines[].price": "int",
+    "lines[].qty": "int"
+  },
+  "GET /shop/asks/:id": {
+    "blocked": "bool",
+    "customer_name": "string",
+    "id": "string",
+    "keep_days": "int",
+    "messages": "array",
+    "messages[]": "object",
+    "messages[].auto": "bool",
+    "messages[].body": "string",
+    "messages[].created_at": "int",
+    "messages[].id": "string",
+    "messages[].mine": "bool",
+    "messages[].sender": "string",
+    "now": "int",
+    "peer_seen_at": "int"
+  },
+  "GET /shop/support": {
+    "case": "object|missing",
+    "case.can_rate": "bool",
+    "case.closed_at": "int|null",
+    "case.deletes_at": "int|null",
+    "case.no": "int",
+    "case.note": "string|null",
+    "case.open": "bool",
+    "case.opened_at": "int",
+    "case.stars": "int|null",
+    "case.title": "string",
+    "case.topic": "string",
+    "edits": "array|missing",
+    "edits[]": "object",
+    "edits[].admin_name": "string",
+    "edits[].area": "string",
+    "edits[].created_at": "int",
+    "edits[].id": "string",
+    "edits[].summary": "string",
+    "grant": "object|null|missing",
+    "grant.expires_at": "int|null",
+    "grant.id": "string",
+    "grant.requested_at": "int",
+    "grant.status": "string",
+    "help": "array|null|missing",
+    "help[]": "object",
+    "help[].answers": "array",
+    "help[].answers[]": "object",
+    "help[].answers[].go": "string",
+    "help[].answers[].q": "string",
+    "help[].answers[].steps": "array",
+    "help[].answers[].steps[]": "string",
+    "help[].answers[].url": "string",
+    "help[].icon": "string",
+    "help[].id": "string",
+    "help[].title": "string",
+    "last": "object|missing",
+    "last.body": "string",
+    "last.created_at": "int",
+    "last.mine": "bool",
+    "last.read": "bool",
+    "last.system": "bool",
+    "messages": "array|missing",
+    "messages[]": "object",
+    "messages[].author_id": "null",
+    "messages[].author_name": "null",
+    "messages[].body": "string",
+    "messages[].created_at": "int",
+    "messages[].id": "string",
+    "messages[].kind": "string",
+    "messages[].meta": "null",
+    "messages[].mine": "bool",
+    "messages[].sender": "string",
+    "now": "int|missing",
+    "peer_seen_at": "int|missing",
+    "unread": "int|missing"
+  },
+  "GET /shops/:id/ask": {
+    "blocked": "bool",
+    "keep_days": "int",
+    "messages": "array",
+    "messages[]": "object",
+    "messages[].auto": "bool",
+    "messages[].body": "string",
+    "messages[].created_at": "int",
+    "messages[].id": "string",
+    "messages[].mine": "bool",
+    "messages[].sender": "string",
+    "now": "int",
+    "peer_seen_at": "int",
+    "shop": "object",
+    "shop.id": "string",
+    "shop.name": "string",
+    "shop.open": "bool"
+  },
+  "GET /team-chat": {
+    "case": "object",
+    "case.can_rate": "bool",
+    "case.closed_at": "int|null",
+    "case.deletes_at": "int|null",
+    "case.no": "int",
+    "case.note": "string|null",
+    "case.open": "bool",
+    "case.opened_at": "int",
+    "case.stars": "int|null",
+    "case.title": "string",
+    "case.topic": "string",
+    "help": "array|null",
+    "help[]": "object",
+    "help[].answers": "array",
+    "help[].answers[]": "object",
+    "help[].answers[].go": "string",
+    "help[].answers[].q": "string",
+    "help[].answers[].steps": "array",
+    "help[].answers[].steps[]": "string",
+    "help[].answers[].url": "string",
+    "help[].icon": "string",
+    "help[].id": "string",
+    "help[].title": "string",
+    "messages": "array",
+    "messages[]": "object",
+    "messages[].author_name": "null",
+    "messages[].body": "string",
+    "messages[].created_at": "int",
+    "messages[].id": "string",
+    "messages[].kind": "string",
+    "messages[].mine": "bool",
+    "messages[].sender": "string",
+    "now": "int",
+    "peer_seen_at": "int"
+  },
+  "POST /orders/:id/chat/mute": {
+    "muted": "bool",
+    "ok": "bool"
+  },
+  "POST /orders/:id/extras": {
+    "amount": "int",
+    "id": "string",
+    "status": "string"
+  },
+  "POST /orders/:id/extras/:eid/answer": {
+    "ok": "bool",
+    "status": "string"
+  },
+  "POST /orders/:id/extras/:eid/cancel": {
+    "ok": "bool"
+  },
+  "POST /orders/:id/extras/:eid/confirm": {
+    "ok": "bool",
+    "status": "string"
+  },
+  "POST /orders/:id/extras/:eid/slip": {
+    "ok": "bool",
+    "status": "string"
+  },
+  "POST /orders/:id/messages": {
+    "created_at": "int",
+    "id": "string"
+  },
+  "POST /orders/:id/messages/photo": {
+    "created_at": "int",
+    "id": "string"
+  },
+  "POST /orders/:id/swaps": {
+    "id": "string"
+  },
+  "POST /orders/:id/swaps/:mid/answer": {
+    "ok": "bool"
+  },
+  "POST /orders/:id/typing": {
+    "ok": "bool"
+  },
+  "POST /shop/asks/:id/messages": {
+    "created_at": "int",
+    "id": "string"
+  },
+  "POST /shop/asks/:id/report": {
+    "ok": "bool"
+  },
+  "POST /shop/support/cases/:no/rate": {
+    "ok": "bool"
+  },
+  "POST /shop/support/grants/:id/accept": {
+    "grant": "object",
+    "grant.expires_at": "int",
+    "grant.id": "string",
+    "grant.requested_at": "int",
+    "grant.status": "string",
+    "ok": "bool"
+  },
+  "POST /shop/support/grants/:id/decline": {
+    "grant": "null",
+    "ok": "bool"
+  },
+  "POST /shop/support/grants/revoke": {
+    "ok": "bool"
+  },
+  "POST /shop/support/messages": {
+    "created_at": "int",
+    "id": "string",
+    "ok": "bool"
+  },
+  "POST /shop/support/photo": {
+    "id": "string",
+    "ok": "bool"
+  },
+  "POST /shops/:id/ask": {
+    "created_at": "int",
+    "id": "string"
+  },
+  "POST /shops/:id/ask/report": {
+    "ok": "bool"
+  },
+  "POST /team-chat/cases/:no/rate": {
+    "ok": "bool"
+  },
+  "POST /team-chat/messages": {
+    "created_at": "int",
+    "id": "string",
+    "ok": "bool"
+  }
+}

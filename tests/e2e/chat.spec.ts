@@ -1,0 +1,33 @@
+import { DESK, expect, photoFile, placeAndPay, test } from "./helpers.ts";
+
+test("แชท: ข้อความและรูปถึงอีกฝั่งทันทีทั้งสองทาง", async ({ open }) => {
+  const customer = await open("customer");
+  const shop = await open("shop", { viewport: DESK });
+  const { id } = await placeAndPay(customer);
+  await customer.goto(`/chat/${id}`);
+  await shop.goto(`/shop/chat?chat=${id}`);
+  const toShop = customer.getByPlaceholder("พิมพ์ข้อความถึงร้าน");
+  const toCustomer = shop.getByPlaceholder("พิมพ์ข้อความถึงลูกค้า");
+  await expect(toShop).toBeVisible();
+  await expect(toCustomer).toBeVisible();
+
+  const hello = `ขอไม่หวาน ${id.slice(-5)}`;
+  await toShop.fill(hello);
+  await customer.getByRole("button", { name: "ส่งข้อความ" }).click();
+  await expect(shop.getByText(hello).last()).toBeVisible();
+
+  const reply = `ได้เลย ${id.slice(-5)}`;
+  await toCustomer.fill(reply);
+  await shop.getByRole("button", { name: "ส่งข้อความ" }).click();
+  await expect(customer.getByText(reply).last()).toBeVisible();
+
+  for (const [from, to] of [
+    [customer, shop],
+    [shop, customer],
+  ] as const) {
+    const photos = to.locator('img[src*="/messages/"], img[src*="photo"]');
+    const before = await photos.count();
+    await from.locator('form input[type="file"]').first().setInputFiles(photoFile());
+    await expect(photos).toHaveCount(before + 1);
+  }
+});
