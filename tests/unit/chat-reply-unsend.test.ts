@@ -197,6 +197,9 @@ test("ถามก่อนสั่ง: ตอบกลับและยกเ
   assert.equal((raw.prepare("SELECT COUNT(*) n FROM notifications WHERE url = '/s/s/ask'").get() as { n: number }).n, 0);
   ago(q, 16, "ask_messages");
   assert.equal((await del("cus", `/shops/s/ask/messages/${q}`)).status, 409);
+  const own = (await call("cus", "/shops/s/ask", { body: "พิมพ์ผิด" })).json.id;
+  assert.equal((await del("cus", `/shops/s/ask/messages/${own}`)).status, 200);
+  assert.equal((await cus()).find((m) => m.id === own).kind, "unsent");
 });
 
 test("ห้องทีมงาน: ตอบกลับได้ทั้งห้องลูกค้าและห้องร้าน · กฎยกเลิกเดิมไม่เปลี่ยน", async () => {
