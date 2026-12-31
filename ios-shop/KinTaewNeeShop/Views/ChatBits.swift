@@ -72,6 +72,15 @@ struct AskMessage: Decodable, Identifiable, Hashable {
     let mine: Bool
     var auto: Bool? = nil
     let createdAt: Int
+    /// unsent = ยกเลิกแล้ว
+    var kind: String? = nil
+    var reply: ChatQuote? = nil
+    var sticker: String? = nil
+    /// คนที่เปิดอยู่ยกเลิกข้อความนี้ได้ถึงเวลานี้
+    var unsendUntil: Int? = nil
+
+    var unsent: Bool { kind == "unsent" }
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, sticker: sticker) }
 }
 
 extension ShopOrder.LastChat {
@@ -81,4 +90,35 @@ extension ShopOrder.LastChat {
 extension SupportPeek.Last {
     /// ข้อความของระบบ (เช่น ปิดเคส) ไม่มีคนพิมพ์
     var line: LastLine? { system == true || mine == nil ? nil : LastLine(text: body, mine: mine == true, read: read, peer: "แอดมิน") }
+}
+
+/// ข้อความด่วนตามสถานะออเดอร์ (เซิร์ฟเวอร์เลือกให้ shared/chat-quick.ts) · แตะแล้วส่งทันที · จอแคบขึ้นแถวใหม่
+struct QuickChips: View {
+    let list: [String]
+    let onPick: (String) -> Void
+    var body: some View {
+        ScrollView {
+            FlowLayout(spacing: 8) {
+                ForEach(list, id: \.self) { q in
+                    Button { onPick(q) } label: {
+                        Text(q).font(.kSubheadline).lineLimit(1).foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 16).frame(height: 40)
+                            .background(Theme.surface, in: Capsule())
+                            .overlay(Capsule().stroke(Theme.line))
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 1)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: 148)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: 820)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("ข้อความด่วน")
+    }
 }

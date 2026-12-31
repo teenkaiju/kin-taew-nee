@@ -125,7 +125,8 @@ struct PhoneIncoming: View {
 
     private func lines(_ o: ShopOrder) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(Array(o.items.enumerated()), id: \.offset) { _, i in ItemLine(qty: i.qty, name: i.line, note: i.note, size: 22, box: 42) }
+            ForEach(Array(o.items.enumerated()), id: \.offset) { _, i in ItemLine(qty: i.qty, name: i.line, note: i.noted, size: 22, box: 42) }
+            if let d = o.shopNotes.line { NoteTag(text: d, size: 17) }
             if let d = o.dietNote, !d.isEmpty { NoteTag(text: d, size: 17, bad: true) }
             if let n = o.deliveryNote, !n.isEmpty { if o.method == "delivery" { Label(n, systemImage: "mappin.and.ellipse").font(.b(16, .semibold)) } else { NoteTag(text: n, size: 17) } }
             if let at = o.pickupAt { NoteTag(text: "นัดรับ \(slotText(at))", size: 17) }
@@ -196,11 +197,12 @@ struct PhoneIncoming: View {
                         Text("\(i.qty)").font(.b(16, .bold)).foregroundStyle(Theme.brandDark).frame(minWidth: 19, alignment: .trailing)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(i.line).font(.b(16, .semibold)).fixedSize(horizontal: false, vertical: true)
-                            if let n = i.note, !n.isEmpty { Text(n).font(.b(13, .bold)).foregroundStyle(Theme.brandDark) }
+                            if let n = i.noted { Text(n).font(.b(13, .bold)).foregroundStyle(Theme.brandDark) }
                         }
                     }
                     .accessibilityElement(children: .combine)
                 }
+                if let d = o.shopNotes.line { NoteTag(text: d) }
                 if let d = o.dietNote, !d.isEmpty { NoteTag(text: d, bad: true) }
                 if let at = o.pickupAt { NoteTag(text: "นัดรับ \(slotText(at))") }
             }
