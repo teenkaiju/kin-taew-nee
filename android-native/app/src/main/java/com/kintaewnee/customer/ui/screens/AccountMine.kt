@@ -401,7 +401,8 @@ fun AcctAddressesScreen() {
                                 Text(a.label.ifBlank { "ที่อยู่" }, style = KType.headline, color = c.ink, modifier = Modifier.weight(1f))
                                 if (a.isDefault) Tag("ที่ส่งประจำ")
                             }
-                            if (!a.note.isNullOrBlank()) Text(a.note, style = KType.subheadline, color = c.ink)
+                            val sub = listOf(if (a.nick.isEmpty()) "" else a.placeName, a.note.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (sub.isNotEmpty()) Text(sub, style = KType.subheadline, color = c.ink)
                             PlaceThumb(MapPoint.of(a.lat, a.lng), Modifier.padding(vertical = 4.dp))
                             Text(
                                 listOfNotNull("ปักหมุดแล้ว", AppState.location.distanceText(a.lat, a.lng)?.let { "ห่างจากคุณ $it" }).joinToString(" · "),
@@ -418,14 +419,14 @@ fun AcctAddressesScreen() {
             if (l.size < max) Box(Modifier.padding(16.dp)) {
                 SecondaryButton("เพิ่มที่อยู่ใหม่", { editing = Address(id = "", isDefault = l.isEmpty()) })
             } else Text("บันทึกได้สูงสุด $max ที่", style = KType.footnote, color = c.muted, modifier = Modifier.padding(20.dp))
-            Text("ร้านเห็นที่อยู่และข้อความฝากเฉพาะออเดอร์ที่ให้ร้านส่ง ไม่เห็นเบอร์โทรของคุณ", style = KType.footnote, color = c.muted, modifier = Modifier.padding(horizontal = 20.dp))
+            Text("ใช้กับร้านที่ส่งเองเท่านั้น ร้านเห็นชื่อสถานที่ ข้อความฝาก และเบอร์โทรที่ใส่ตอนสั่ง เฉพาะออเดอร์ที่ให้ส่ง ไม่เห็นชื่อเรียกของคุณ", style = KType.footnote, color = c.muted, modifier = Modifier.padding(horizontal = 20.dp))
         }
     }
     editing?.let { a ->
-        AddressDialog(a, onDismiss = { editing = null }) { label, note, pin, def ->
+        AddressDialog(a, onDismiss = { editing = null }) { names, note, pin, def ->
             scope.launch {
                 try {
-                    val body = mapOf("label" to label, "note" to note.ifBlank { null }, "lat" to pin.first, "lng" to pin.second, "is_default" to def)
+                    val body = names + mapOf("note" to note, "lat" to pin.first, "lng" to pin.second, "is_default" to def)
                     if (a.id.isEmpty()) Api.postUnit("/account/addresses", body) else Api.patchJson("/account/addresses/${a.id}", body)
                     editing = null; load()
                 } catch (e: Exception) { error = e.message; editing = null }
@@ -440,10 +441,11 @@ fun AcctAddressesScreen() {
 }
 
 @Composable
-private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (String, String, Pair<Double, Double>, Boolean) -> Unit) {
+private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (Map<String, Any?>, String, Pair<Double, Double>, Boolean) -> Unit) {
     val c = K.colors
     val scope = rememberCoroutineScope()
-    var label by remember { mutableStateOf(a.label) }
+    var nick by remember { mutableStateOf(a.nick) }
+    var place by remember { mutableStateOf(a.placeName) }
     var note by remember { mutableStateOf(a.note.orEmpty()) }
     var def by remember { mutableStateOf(a.isDefault) }
     // หมุด: ที่อยู่เดิมใช้หมุดเดิม · ที่อยู่ใหม่ปักจากตำแหน่งปัจจุบัน (เหมือนหน้ายืนยันออเดอร์)
@@ -462,11 +464,12 @@ private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (String, St
         title = { Text(if (a.id.isEmpty()) "เพิ่มที่อยู่" else "แก้ไขที่อยู่", style = KType.headline, color = c.ink) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(label, { label = it.take(40) }, "ชื่อเรียก เช่น หอ, ที่ทำงาน")
+                PlaceFields(nick, { nick = it }, place, { place = it })
                 Field(note, { note = it.take(160) }, "รายละเอียด เช่น ตึก 3 ห้อง 412 ฝากไว้ที่ป้อม", singleLine = false, minLines = 2)
                 PinPicker(
                     pin?.let { MapPoint.of(it.first, it.second) }, { pin = it.lat to it.lng },
                     { if (AppState.location.hasPermission) usePhone() else askLocation() },
+                    onName = { n, _ -> place = n },
                 )
                 PinStatus(pin != null)
                 if (locError != null) Text(locError!!, style = KType.caption, color = c.bad)
@@ -474,7 +477,7 @@ private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (String, St
             }
         },
         confirmButton = {
-            TextButton(onClick = { pin?.let { onSave(label.trim(), note.trim(), it, def) } }, enabled = label.isNotBlank() && pin != null) {
+            TextButton(onClick = { pin?.let { onSave(Address.names(nick, place), note.trim(), it, def) } }, enabled = place.isNotBlank() && pin != null) {
                 Text("บันทึก", color = c.brand)
             }
         },

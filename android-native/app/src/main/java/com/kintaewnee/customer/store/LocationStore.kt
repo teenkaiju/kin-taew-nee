@@ -9,11 +9,19 @@ import android.location.Location
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.kintaewnee.customer.AppState
+import com.kintaewnee.customer.api.Address
+import com.kintaewnee.customer.api.AddressesResponse
+import com.kintaewnee.customer.api.Api
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** ตำแหน่งปัจจุบัน (ขอสิทธิ์ตอนผู้ใช้กดเท่านั้น · ตัวขอสิทธิ์อยู่ที่ rememberLocationRequest ใน ui/components) */
@@ -22,6 +30,11 @@ class LocationStore(private val context: Context) {
     val error = MutableStateFlow<String?>(null)
     /** ชื่อย่าน/ถนนของตำแหน่งปัจจุบัน (ไว้แสดงที่ "สั่งจาก") */
     val placeName = MutableStateFlow<String?>(null)
+    /** ที่อยู่ที่บันทึกไว้ หอ หรือตึกตรงนี้ (มาก่อนชื่อย่าน) · หาในเครื่อง ไม่ส่งตำแหน่งไปเซิร์ฟเวอร์ */
+    val spotName = MutableStateFlow<String?>(null)
+    /** ชื่อหอหรือตึกใกล้ ๆ และที่อยู่ที่บันทึกไว้ตรงนี้ (แผ่นตั้งชื่อ "สั่งจาก") */
+    val nearNames = MutableStateFlow<List<String>>(emptyList())
+    val savedHere = MutableStateFlow<Address?>(null)
     /** ผู้ใช้เคยปฏิเสธสิทธิ์ตำแหน่ง */
     val denied = MutableStateFlow(false)
 
@@ -44,9 +57,26 @@ class LocationStore(private val context: Context) {
             }
             location.value = loc
             placeName.value = lookUpPlace(loc)
+            refreshSpot()
         } catch (e: Exception) {
             error.value = "หาตำแหน่งไม่ได้ ลองใหม่อีกครั้ง"
         }
+    }
+
+    /** "สั่งจาก": รู้ย่านก่อนแบบเร็ว แล้วหาให้แม่นขึ้นพอจะรู้ชื่อหอ · รอบหลังหาไม่ได้ก็ใช้รอบแรก */
+    suspend fun here() {
+        fetch()
+        if (location.value == null) return
+        fetch(exact = true)
+        error.value = null
+    }
+
+    suspend fun refreshSpot() {
+        val here = location.value ?: return
+        val spot = SpotNames.look(here)
+        savedHere.value = spot.saved
+        nearNames.value = spot.near
+        spotName.value = spot.text
     }
 
     fun onDenied() {
@@ -75,5 +105,36 @@ class LocationStore(private val context: Context) {
     fun distanceText(lat: Double?, lng: Double?): String? {
         val m = distance(lat, lng) ?: return null
         return if (m < 1000) "${m.roundToInt()} ม." else String.format(Locale.US, "%.1f กม.", m / 1000)
+    }
+}
+
+/** ชื่อที่ขึ้นตรง "สั่งจาก" (กติกาเดียวกับเว็บ shared/spot-name.ts): ที่อยู่ที่บันทึก 100 ม. → หอหรือตึกใกล้สุด 80 ม. */
+object SpotNames {
+    class Spot(val text: String?, val near: List<String>, val saved: Address?)
+
+    /** แต่ละแถวเป็น [ชื่อ, lat, lng] */
+    @Serializable
+    private data class Rows(val names: List<JsonArray> = emptyList())
+    private class Row(val name: String, val lat: Double, val lng: Double)
+
+    private var rows: List<Row> = emptyList()
+
+    suspend fun look(here: Location): Spot {
+        fun meters(lat: Double, lng: Double): Double {
+            val out = FloatArray(1)
+            Location.distanceBetween(here.latitude, here.longitude, lat, lng, out)
+            return out[0].toDouble()
+        }
+        val saved = if (AppState.session.me.value?.user == null) emptyList() else runCatching { Api.get<AddressesResponse>("/account/addresses").addresses }.getOrDefault(emptyList())
+        if (rows.isEmpty()) rows = runCatching {
+            Api.get<Rows>("/places/names").names.map { Row(it[0].jsonPrimitive.content, it[1].jsonPrimitive.content.toDouble(), it[2].jsonPrimitive.content.toDouble()) }
+        }.getOrDefault(emptyList())
+        val near = rows.filter { abs(it.lat - here.latitude) < 0.001 && abs(it.lng - here.longitude) < 0.001 }
+            .map { it.name to meters(it.lat, it.lng) }.filter { it.second <= 80 }.sortedBy { it.second }
+        val names = near.map { it.first }.distinct().take(3)
+        val mine = saved.minByOrNull { meters(it.lat, it.lng) }?.takeIf { meters(it.lat, it.lng) <= 100 }
+        if (mine != null) return Spot(mine.label, names, mine)
+        // ตำแหน่งมือถือคลาดได้หลายสิบเมตร ไกลหน่อยจึงบอกว่า "ใกล้"
+        return Spot(near.firstOrNull()?.let { (name, m) -> if (m > 25) "ใกล้ $name" else name }, names, null)
     }
 }

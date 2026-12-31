@@ -138,7 +138,7 @@ class CartForm(
     val method: String, val setMethod: (String) -> Unit, val payMethod: String, val setPayMethod: (String) -> Unit, val payshopOK: Boolean,
     val note: String, val setNote: (String) -> Unit, val phone: String, val table: String, val setTable: (String) -> Unit,
     val slotsOn: Boolean, val slotAt: Long?, val setSlot: (Long?) -> Unit,
-    val pin: MapPoint?, val pinName: String?, val saved: List<Address>, val savedId: String?, val useAddress: (id: String?, at: MapPoint, note: String, phone: String) -> Unit,
+    val pin: MapPoint?, val pinName: String?, val saved: List<Address>, val savedId: String?, val useAddress: (id: String?, at: MapPoint, note: String, phone: String, by: String?) -> Unit,
     val priceAt: suspend (MapPoint) -> Quote,
     val code: String?, val setCode: (String?) -> Unit, val codes: List<PublicCode>,
     val diet: Diet?, val sendDiet: Boolean, val setSendDiet: (Boolean) -> Unit,
@@ -205,7 +205,7 @@ fun PhoneCart(f: CartForm) {
                                 phoneShort -> "ยังไม่ได้ใส่เบอร์โทรให้ร้านติดต่อ"
                                 else -> f.quote?.let { listOfNotNull(it.distanceM?.let(::distanceWords), feeWords(it)).joinToString(" ") }
                             }, onClick = { addressOpen = true },
-                        ) { RowWord(if (f.pin == null || phoneShort) "เลือก" else "เปลี่ยน") }
+                        ) { RowWord(if (f.pin == null) "เลือก" else if (phoneShort) "ใส่เบอร์" else "เปลี่ยน") }
                         "dinein" -> {
                             IconField(Icons.Outlined.Restaurant) { BareField(f.table, f.setTable, "เลขโต๊ะ", Modifier.weight(1f), single = true) }
                             RowLine()
@@ -244,12 +244,12 @@ fun PhoneCart(f: CartForm) {
             Footer(Modifier.imePadding()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                        Text(if (f.payMethod == "payshop") "รวม จ่ายในเป๋าตัง" else "รวม จ่ายพร้อมเพย์เข้าร้าน", style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (f.quote?.total == 0) "รวม ไม่ต้องจ่าย" else if (f.payMethod == "payshop") "รวม จ่ายในเป๋าตัง" else "รวม จ่ายพร้อมเพย์เข้าร้าน", style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         SoftPrice(f.quote?.total ?: f.lines.sumOf { it.qty * it.unitPrice }, KType.title2.bold().copy(fontSize = 24.sp, lineHeight = 32.sp), c.ink)
                     }
                     PillButton(
                         when {
-                            !f.loggedIn -> "เข้าสู่ระบบ"; !addressReady -> "ใส่ที่อยู่"
+                            !f.loggedIn -> "เข้าสู่ระบบ"; !addressReady -> if (f.pin == null) "ใส่ที่อยู่" else "ใส่เบอร์โทร"
                             f.method == "dinein" && f.table.isBlank() -> "ใส่เลขโต๊ะ"; f.quote?.total == 0 -> "สั่งเลย"; else -> "ไปจ่ายเงิน"
                         },
                         { if (f.loggedIn && !addressReady) addressOpen = true else f.order() }, full = false, pad = 34.dp,
@@ -259,7 +259,7 @@ fun PhoneCart(f: CartForm) {
             }
         }
         AnimatedVisibility(addressOpen, enter = slideInVertically(slide()) { it / 3 } + fadeIn(tween(200)), exit = slideOutVertically(slide()) { it / 3 } + fadeOut(tween(160))) {
-            AddressPage(shopName, f, onClose = { addressOpen = false }) { id, at, note, tel -> f.useAddress(id, at, note, tel); addressOpen = false }
+            AddressPage(shopName, f, onClose = { addressOpen = false }) { id, at, note, tel, by -> f.useAddress(id, at, note, tel, by); addressOpen = false }
         }
     }
     if (slotsOpen) PhoneSheet({ slotsOpen = false }) { close -> SlotSheet(f, close) }
@@ -357,17 +357,17 @@ private fun SlotSheet(f: CartForm, close: () -> Unit) {
 
 /** แผนที่เต็มจอ หมุดอยู่กลาง · แผ่นล่างบอกระยะและค่าส่งของจุดนั้น ชื่อหอ/ห้อง คำบอกคนส่ง และเบอร์โทร */
 @Composable
-private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUse: (String?, MapPoint, String, String) -> Unit) {
+private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUse: (String?, MapPoint, String, String, String?) -> Unit) {
     val c = K.colors
     val loc = AppState.location
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    // "หอพักซอย 3 ห้อง 204 · ฝากป้อมยามได้" แยกกลับเป็นสองช่อง
-    val parts = remember { f.note.split(" · ") }
+    val namer = remember { PlaceNamer() }
     var point by remember { mutableStateOf(f.pin) }
     var savedId by remember { mutableStateOf(f.savedId) }
-    var room by remember { mutableStateOf(if (parts.size > 2) parts.dropLast(1).joinToString(" · ") else parts.first()) }
-    var hint by remember { mutableStateOf(if (parts.size > 1) parts.last() else "") }
+    // "หอพักซอย 3 · ชั้น 2 ห้อง 204" แยกกลับเป็นสองช่อง
+    var room by remember { mutableStateOf(f.note.substringBefore(" · ")) }
+    var hint by remember { mutableStateOf(f.note.substringAfter(" · ", "")) }
     var tel by remember { mutableStateOf(f.phone) }
     var info by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -386,6 +386,11 @@ private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUs
             info = listOfNotNull(q.distanceM?.let { "${distanceWords(it)} จาก$shopName" }, feeWords(q)).joinToString(" ")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { problem = e.message }
     }
+    LaunchedEffect(point, savedId) {
+        val p = point
+        if (p == null || savedId != null) { namer.near = emptyList(); return@LaunchedEffect }
+        namer.moved(p) { room }?.let { room = it }
+    }
     androidx.activity.compose.BackHandler { onClose() }
 
     // กันแตะทะลุไปหน้าตะกร้าด้านหลัง
@@ -394,6 +399,7 @@ private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUs
             PinPicker(
                 point, { savedId = null; point = it }, { if (loc.hasPermission) move() else ask() }, height = null,
                 inset = PaddingValues(start = 50.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), bottom = 24.dp),
+                onName = { name, at -> room = name; namer.choose(name, at) },
             )
             IconRound(Icons.AutoMirrored.Outlined.ArrowBackIos, "กลับ", onClose, Modifier.statusBarsPadding().padding(start = 8.dp, top = 13.dp).shadow(3.dp, CircleShape), size = 46.dp, glyph = 20.dp)
         }
@@ -407,15 +413,18 @@ private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUs
                 Text(bad ?: info ?: if (point == null) "หรือค้นหาชื่อหอด้านบน" else "กำลังคิดค่าส่ง…", style = KType.subheadline, color = if (bad != null) c.bad else c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (f.saved.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                f.saved.forEach { a -> Chip(a.label, savedId == a.id) { savedId = a.id; point = MapPoint.of(a.lat, a.lng); room = a.label; hint = a.note.orEmpty() } }
+                f.saved.forEach { a -> Chip(a.label, savedId == a.id) { savedId = a.id; point = MapPoint.of(a.lat, a.lng); room = a.placeName; hint = a.note.orEmpty() } }
             }
-            BoxField("ชื่อหอ ชั้น ห้อง", room, { room = it })
-            BoxField("บอกคนส่ง ไม่บังคับ", hint, { hint = it })
-            BoxField("เบอร์โทรให้ร้านติดต่อ", tel, { tel = it }, KeyboardType.Phone)
+            BoxField("ชื่อหอ ตึก หรือสถานที่", room, { room = it }, hint = "ไม่มีในรายชื่อ พิมพ์เองได้")
+            NearNames(namer.near, room) { p -> room = p.name; namer.choose(p.name, MapPoint.of(p.lat, p.lng)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BoxField("ชั้น ห้อง จุดสังเกต", hint, { hint = it }, modifier = Modifier.weight(1f), hint = "ไม่บังคับ")
+                BoxField("เบอร์โทร", tel, { tel = it }, KeyboardType.Phone, modifier = Modifier.weight(1f))
+            }
         }
         PillButton(
             if (point != null && !telOK) "ใส่เบอร์โทรก่อน" else "ใช้ที่อยู่นี้",
-            { point?.let { p -> onUse(savedId, p, listOf(room, hint).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · "), tel) } },
+            { point?.let { p -> onUse(savedId, p, listOf(room, hint).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · "), tel, if (savedId == null) namer.source(room) else null) } },
             Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 10.dp), enabled = point != null && telOK && problem == null,
         )
     }
@@ -423,13 +432,13 @@ private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUs
 
 /** ช่องกรอกมีกรอบ ชื่อช่องอยู่ข้างในด้านบน */
 @Composable
-fun BoxField(label: String, value: String, onChange: (String) -> Unit, keyboard: KeyboardType = KeyboardType.Text, password: Boolean = false, trailing: (@Composable () -> Unit)? = null, onDone: (() -> Unit)? = null) {
+fun BoxField(label: String, value: String, onChange: (String) -> Unit, keyboard: KeyboardType = KeyboardType.Text, password: Boolean = false, trailing: (@Composable () -> Unit)? = null, onDone: (() -> Unit)? = null, modifier: Modifier = Modifier, hint: String = "") {
     val c = K.colors
     var on by remember { mutableStateOf(false) }
     val at = remember { FocusRequester() }
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).border(if (on) 2.dp else 1.dp, if (on) c.ink else if (c.dark) Color(0xFF48484A) else Color(0xFFC9C9CE), shape)
+        modifier.fillMaxWidth().clip(shape).border(if (on) 2.dp else 1.dp, if (on) c.ink else if (c.dark) Color(0xFF48484A) else Color(0xFFC9C9CE), shape)
             .clickable(remember { MutableInteractionSource() }, null) { at.requestFocus() }.padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -441,6 +450,12 @@ fun BoxField(label: String, value: String, onChange: (String) -> Unit, keyboard:
                 visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Next),
                 keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty() && hint.isNotEmpty()) Text(hint, style = KType.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        inner()
+                    }
+                },
             )
         }
         trailing?.invoke()
