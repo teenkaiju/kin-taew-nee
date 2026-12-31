@@ -42,7 +42,19 @@ const PAGES: Record<Role, string[]> = {
     "/shop/staff",
     "/shop/tables",
   ],
-  admin: ["/admin", "/admin/numbers", "/admin/all-shops", "/admin/topups", "/admin/billing", "/admin/disputes", "/admin/support", "/admin/settings"],
+  admin: [
+    "/admin",
+    "/admin/numbers",
+    "/admin/all-shops",
+    "/admin/topups",
+    "/admin/billing",
+    "/admin/disputes",
+    "/admin/support",
+    "/admin/settings",
+    "/admin/codes",
+    "/admin/banners",
+    "/admin/system",
+  ],
 };
 
 for (const role of Object.keys(PAGES) as Role[])

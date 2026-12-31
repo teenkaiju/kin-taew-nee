@@ -34,7 +34,7 @@ export const test = base.extend<{ open: Open }>({
           .locator("body")
           .ariaSnapshot({ timeout: 5000 })
           .catch((e) => String(e));
-        console.log(`--- ${info.title} · จอของ ${who} · ${page.url()}\n${seen.slice(0, 6000)}`);
+        console.log(`--- ${info.title} · จอของ ${who} · ${page.url()}\n${seen.slice(0, 3000)}`);
       }
       await page.context().close();
     }

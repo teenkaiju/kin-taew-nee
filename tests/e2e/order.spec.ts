@@ -17,9 +17,7 @@ test("ร้านรับออเดอร์จนจบ: ลูกค้า
   await acceptOrder(shop, code);
   await expect(customer.getByText("กำลังทำ").first()).toBeVisible();
   await expect(customer.getByRole("button", { name: "ยกเลิกและขอเงินคืน" })).toHaveCount(0);
-  await orderCard(shop, code)
-    .getByRole("button", { name: /พร้อม|เสร็จ/ })
-    .click();
+  await orderCard(shop, code).getByRole("button", { name: "เรียกลูกค้า" }).click();
   await expect(customer.getByText("บอกรหัสนี้ที่หน้าร้าน")).toBeVisible();
   await customer.getByRole("button", { name: "ได้รับแล้ว" }).click();
   await expect(customer.getByText("ขอบคุณที่สั่งกับเรา")).toBeVisible();
@@ -42,10 +40,14 @@ test("ยกเลิกหลังจ่าย: ส่งบัญชี ร�
   await expect(customer.getByText("ส่งข้อมูลแล้ว:")).toBeVisible();
 
   await shop.goto("/shop/refunds");
-  const row = shop.locator("section").filter({ hasText: `#${code}` });
+  const row = shop
+    .locator("section")
+    .filter({ hasText: `#${code}` })
+    .first();
   const [chooser] = await Promise.all([shop.waitForEvent("filechooser"), row.getByRole("button", { name: "แนบสลิปโอนคืน" }).click()]);
   await chooser.setFiles(slipFile());
-  await expect(row).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "แนบสลิปโอนคืน" })).toHaveCount(0);
+  await expect(shop.getByRole("row").filter({ hasText: `#${code}` })).toContainText("รอลูกค้ายืนยัน");
 
   await customer.getByRole("button", { name: "ได้รับเงินคืนแล้ว" }).click();
   await expect(customer.getByText("คืนเงินเรียบร้อย").first()).toBeVisible();

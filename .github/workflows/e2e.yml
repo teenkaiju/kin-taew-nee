@@ -30,7 +30,12 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run build
-      - run: bash scripts/ci-shop-backend.sh
+      - name: หลังบ้านจำลองพร้อมข้อมูลตัวอย่าง
+        run: |
+          bash scripts/ci-shop-backend.sh
+          for f in seed-ci-customer seed-e2e; do
+            npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file "scripts/db/$f.sql" > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
+          done
       - run: npx playwright test
       - name: หลังบ้านบอกว่าอะไรพัง
         if: failure()

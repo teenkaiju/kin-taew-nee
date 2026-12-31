@@ -13,12 +13,12 @@ test("แชท: ข้อความและรูปถึงอีกฝั
 
   const hello = `ขอไม่หวาน ${id.slice(-5)}`;
   await toShop.fill(hello);
-  await customer.getByRole("button", { name: "ส่ง", exact: true }).click();
+  await customer.getByRole("button", { name: "ส่งข้อความ" }).click();
   await expect(shop.getByText(hello).last()).toBeVisible();
 
   const reply = `ได้เลย ${id.slice(-5)}`;
   await toCustomer.fill(reply);
-  await shop.getByRole("button", { name: "ส่ง", exact: true }).click();
+  await shop.getByRole("button", { name: "ส่งข้อความ" }).click();
   await expect(customer.getByText(reply).last()).toBeVisible();
 
   for (const [from, to] of [
