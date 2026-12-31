@@ -65,6 +65,7 @@ import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.InvitePreview
 import com.kintaewnee.shop.api.MenuResponse
 import com.kintaewnee.shop.api.Role
+import com.kintaewnee.shop.api.SignupGift
 import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.ui.BKK
@@ -361,7 +362,7 @@ private fun Mark(icon: ImageVector, text: String, color: Color) = Row(horizontal
     T(text, KType.subheadline, color)
 }
 
-/** สมัครเปิดร้าน 3 ขั้น: ข้อมูลร้าน → รับเงิน → ตำแหน่ง แล้วส่งให้ทีมงานตรวจ */
+/** ใส่โค้ด (ข้ามได้) แล้วสมัครเปิดร้าน 3 ขั้น: ข้อมูลร้าน → รับเงิน → ตำแหน่ง แล้วส่งให้ทีมงานตรวจ */
 @Composable
 private fun RegisterView(onBack: () -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
@@ -374,24 +375,27 @@ private fun RegisterView(onBack: () -> Unit) {
     var dinein by rememberSaveable { mutableStateOf(false) }
     var ppId by rememberSaveable { mutableStateOf("") }
     var ppName by rememberSaveable { mutableStateOf("") }
+    // ขั้น 0 = หน้าใส่โค้ด
     var ref by rememberSaveable { mutableStateOf("") }
+    var gift by remember { mutableStateOf<SignupGift?>(null) }
     var pin by remember { mutableStateOf<Coord?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     BackHandler(step > 0) { step-- }
-    Page("สมัครเปิดร้าน", onBack = onBack, form = true) {
+    if (step == 0) return CodeStep(ref, onBack) { code, g -> ref = code; gift = g; step = 1 }
+    Page("สมัครเปิดร้าน", onBack = { step-- }, form = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("1. ข้อมูลร้าน", "2. รับเงิน", "3. ตำแหน่ง").forEachIndexed { i, s ->
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(if (i <= step) K.colors.brand else K.colors.line))
-                    T(s, KType.caption, if (i <= step) K.colors.ink else K.colors.muted, maxLines = 1)
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(if (i < step) K.colors.brand else K.colors.line))
+                    T(s, KType.caption, if (i < step) K.colors.ink else K.colors.muted, maxLines = 1)
                 }
             }
         }
         ErrorBanner(error)
         when (step) {
-            0 -> Card(gap = 14.dp) {
+            1 -> Card(gap = 14.dp) {
                 Field("ชื่อร้าน", name, { name = it }, placeholder = "เช่น ข้าวมันไก่ป้าแดง")
                 Field("เบอร์โทรร้าน", phone, { phone = it }, placeholder = "08x-xxx-xxxx", keyboard = KeyboardType.Phone, hint = "ลูกค้าเห็นเบอร์นี้เมื่อสั่งให้ร้านส่ง")
                 CuisinePicker(cuisine) { cuisine = it }
@@ -401,27 +405,25 @@ private fun RegisterView(onBack: () -> Unit) {
                 SwitchRow("ร้านส่งเอง", delivery, "ตั้งค่าส่งตามระยะทีหลัง") { delivery = it }
                 SwitchRow("กินที่ร้าน", dinein, "สแกน QR ที่โต๊ะ") { dinein = it }
             }
-            1 -> Card(gap = 14.dp) {
+            2 -> Card(gap = 14.dp) {
                 Hint("ลูกค้าจะโอนเงินเข้าพร้อมเพย์ของร้านโดยตรง แอดมินจะตรวจข้อมูลก่อนร้านขึ้นในแอป")
                 Field("พร้อมเพย์รับเงิน (เบอร์โทรหรือเลขบัตร)", ppId, { ppId = it }, keyboard = KeyboardType.Number)
                 Field("ชื่อบัญชีพร้อมเพย์", ppName, { ppName = it })
             }
             else -> {
                 Section("ตำแหน่งร้าน", "แตะแผนที่ตรงร้าน ใช้คิดค่าส่งและปุ่มนำทางของลูกค้า") { PinMap(pin, { pin = it }) }
-                Card {
-                    Field("รหัสชวนจากร้านเพื่อน (ถ้ามี)", ref, { ref = it }, placeholder = "เช่น K7M2QX", hint = "ร้านที่ชวนคุณจะได้ Token เมื่อร้านคุณขายได้ตามเงื่อนไข", caps = KeyboardCapitalization.Characters)
-                    Hint("ใส่รูปหน้าร้านและเวลาเปิด-ปิด ได้ในข้อมูลร้านระหว่างรอตรวจ")
-                }
+                gift?.let { g -> GiftRow(g, "ส่งไปพร้อมใบสมัคร") { step = 0 } }
+                Hint("ใส่รูปหน้าร้านและเวลาเปิด-ปิด ได้ในข้อมูลร้านระหว่างรอตรวจ")
             }
         }
-        val ready = when (step) { 0 -> name.isNotBlank(); 1 -> ppId.isNotBlank() && ppName.isNotBlank(); else -> true }
+        val ready = when (step) { 1 -> name.isNotBlank(); 2 -> ppId.isNotBlank() && ppName.isNotBlank(); else -> true }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (step > 0) SecondaryButton("ย้อนกลับ", Modifier.weight(1f), enabled = !busy, height = 50.dp) { step-- }
+            SecondaryButton("ย้อนกลับ", Modifier.weight(1f), enabled = !busy, height = 50.dp) { step-- }
             PrimaryButton(
-                when (step) { 0 -> "ถัดไป: ตั้งค่ารับเงิน"; 1 -> "ถัดไป: ตำแหน่งร้าน"; else -> if (busy) "กำลังส่ง…" else "ส่งให้แอดมินตรวจ" },
+                when (step) { 1 -> "ถัดไป: ตั้งค่ารับเงิน"; 2 -> "ถัดไป: ตำแหน่งร้าน"; else -> if (busy) "กำลังส่ง…" else "ส่งให้แอดมินตรวจ" },
                 Modifier.weight(1.6f), enabled = ready && !busy,
             ) {
-                if (step < 2) step++ else {
+                if (step < 3) step++ else {
                     busy = true
                     error = null
                     launchApp(onError = { error = userMessage(it); busy = false }) {
@@ -480,6 +482,7 @@ fun PendingView() {
             StepRow("ทีมงานตรวจข้อมูล", if (shop.status == "changes_requested") "รอคุณแก้ข้อมูล" else "เช็กชื่อบัญชีพร้อมเพย์ ตำแหน่งร้าน และเมนู", false)
             StepRow("เปิดร้าน", "ร้านขึ้นในหน้าแรกของลูกค้าแถว มจพ", false)
         }
+        if (!bad) PendingCode()
         T("ระหว่างรอ เตรียมร้านได้เลย", KType.headline)
         RowLabel(Icons.Filled.Restaurant, "ลงเมนูและราคา", items?.let { if (it > 0) "ลงแล้ว $it รายการ" else "ยังไม่ได้ลง" }) { App.router.select(Tab.Menu) }
         RowLabel(Icons.Filled.Schedule, "ตั้งเวลาเปิด-ปิด", if (shop.hours?.days?.any { it.isNotEmpty() } == true) "ตั้งแล้ว" else "ยังไม่ได้ตั้ง") { App.router.open("/shop/settings") }

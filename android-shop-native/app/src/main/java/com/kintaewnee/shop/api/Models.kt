@@ -800,6 +800,14 @@ data class StaffResponse(val owner: Owner, val staff: List<Person> = emptyList()
 @Serializable data class InvitePreview(val shop: Place, val role: String) {
     @Serializable data class Place(val name: String, val imageUrl: String? = null)
 }
+/** ของที่ร้านใหม่ได้จากโค้ด: ฟรีกี่เดือน และ/หรือกี่ Token ตามที่แอดมินตั้ง · invite = รหัสชวนจากร้านเพื่อน */
+@Serializable data class SignupGift(val kind: String, val code: String? = null, val months: Int? = null, val tokens: Int? = null, val title: String? = null) {
+    val isInvite: Boolean get() = kind == "invite"
+    /** "ฟรี 6 เดือน + 200 Token" */
+    val text: String get() = if (isInvite) "ร้านเพื่อนชวนมา" else listOfNotNull(months?.takeIf { it > 0 }?.let { "ฟรี $it เดือน" }, tokens?.takeIf { it > 0 }?.let { "$it Token" }).joinToString(" + ")
+}
+@Serializable data class SignupOffer(val freeMonths: Int = 0)
+@Serializable data class SignupReply(val code: SignupGift? = null)
 /** ลบบัญชีได้ไหม และจะเสียอะไรบ้าง (GET /account/delete-check?with_shop=1) */
 @Serializable data class DeleteCheck(val ok: Flag = false, val block: Block? = null, val shop: Shop? = null) {
     @Serializable data class Block(val code: String = "", val error: String)

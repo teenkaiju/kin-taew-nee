@@ -444,7 +444,7 @@ def setup():
 def entry():
     """บัญชีที่ยังไม่มีร้าน: กดเลือกในหน้าเข้าสู่ระบบ แล้วเข้าไปเจอหน้านั้นเลย ไม่ต้องเลือกซ้ำ"""
     sql("UPDATE shop_staff SET removed_at = unixepoch() WHERE id = 'ci-st2'")
-    for choice, page in (("เป็นพนักงานร้าน", "เข้าร่วมร้าน"), ("ยังไม่มีร้าน", "ชื่อร้าน")):
+    for choice, page in (("เป็นพนักงานร้าน", "เข้าร่วมร้าน"), ("ยังไม่มีร้าน", "มีโค้ดเปิดร้านไหม")):
         adb("shell", "pm", "clear", PKG)
         adb("shell", f"am start -W -n {PKG}/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api")
         time.sleep(6)
@@ -462,9 +462,42 @@ def entry():
         see(page)
         see("เริ่มใช้แบบไหน", there=False, why="เลือกไว้แล้วต้องไม่ถามซ้ำ")
         shot(f"51-entry-{'join' if page == 'เข้าร่วมร้าน' else 'register'}-done")
+    # โค้ดเปิดร้าน: การ์ดเปลี่ยนตามโค้ด แล้วบอกของที่ได้ต่อในใบสมัคร · ข้ามได้
+    see("ไม่มีโค้ด เริ่มกรอกเลย")
+    fill("โค้ดจากทีมงานหรือร้านเพื่อน", "NOPE99")
+    see("ไม่พบโค้ดนี้")
+    see("ข้ามโค้ดนี้ แล้วไปต่อ")
+    shot("52-code-bad")
+    code_card("52b-code-good")
+    press("ใช้โค้ดแล้วไปต่อ", wait=3)
+    see("1. ข้อมูลร้าน")
+    shot("52c-register")
     sql("UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'")
 
 
-for part in (orders, owner, holidays, deals, staff, many, setup, entry):
+def code_card(name):
+    sql("INSERT OR REPLACE INTO shop_codes (code, months, tokens, title, max_shops, created_by, created_at) VALUES ('CITEST9', 6, 200, 'เปิดร้านช่วงทดสอบ', 9, 'demo-owner-1', unixepoch())")
+    hit = [n for n in nodes() if n[0] == "โค้ดจากทีมงานหรือร้านเพื่อน"]
+    adb("shell", "input", "tap", str(hit[-1][1]), str(hit[-1][2]))
+    adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+    for _ in range(8):
+        adb("shell", "input", "keyevent", "KEYCODE_DEL")
+    fill("โค้ดจากทีมงานหรือร้านเพื่อน", "CITEST9")
+    see("ใช้โค้ดนี้ได้")
+    see("เปิดร้านช่วงทดสอบ")
+    shot(name)
+
+
+def pending():
+    """ร้านรออนุมัติ: ใส่โค้ดที่ลืมใส่ตอนสมัครได้"""
+    sql("UPDATE shops SET status = 'pending' WHERE id = 'demo-shop-1'")
+    open_page("orders")
+    down("โค้ดจากทีมงานหรือร้านเพื่อน")
+    shot("53-pending")
+    code_card("53b-pending-code")
+    sql("UPDATE shops SET status = 'approved' WHERE id = 'demo-shop-1'")
+
+
+for part in (orders, owner, holidays, deals, staff, many, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)
