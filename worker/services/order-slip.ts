@@ -13,6 +13,7 @@ import { seal } from "../lib/vault.ts";
 import type { Env, Order, Shop } from "../types.ts";
 import { now } from "./auth.ts";
 import { notify, slipPassedNote } from "./notify.ts";
+import { ORDER_MOVED, statusIn } from "./orders.ts";
 import { bumpQueue, QUEUE_LAST } from "./queue.ts";
 import { askBankForShop, bankDecides } from "./slip-bank.ts";
 import type { SlipIn } from "./slip-intake.ts";
@@ -21,10 +22,12 @@ import { readSlip } from "./slip-ocr.ts";
 import { recheckLater } from "./slip-recheck.ts";
 import { claimSlipRef, findSlipOwner, refuseSlipRef, slipRefKeys, wasRefused } from "./slip-refs.ts";
 import { notifyShopTeam } from "./staff.ts";
-import { putSlip } from "./storage.ts";
+import { deleteSlip, putSlip } from "./storage.ts";
 
 /** เผื่อเวลาจ่ายหลัง QR หมดอายุ (ใช้ตอนเทียบวันที่โอนบนสลิป) */
 const SLIP_PAY_GRACE = 2 * 3600;
+/** แนบสลิปได้เฉพาะตอนรอจ่ายหรือรอสลิป */
+export const CAN_ATTACH_SLIP: Order["status"][] = ["pending_payment", "awaiting_slip"];
 
 type Job = {
   order: Order;
@@ -33,6 +36,7 @@ type Job = {
   /** ลูกค้าที่แนบ: เดโม = ไม่ถามธนาคาร · ถูกตั้งธง = ไม่ผ่านอัตโนมัติ */
   payer: { is_demo?: number | boolean | null; verify_mode?: number | boolean | null };
 };
+type SlipKeys = Awaited<ReturnType<typeof slipRefKeys>>;
 type Refused = { status: 409 | 422; error: string; code?: string; [k: string]: unknown };
 
 /** วันที่โอน (เฉพาะธนาคารที่ QR บอกวันที่ได้) ต้องตรงกับวันที่สั่ง — กันสลิปเก่า */
@@ -101,15 +105,24 @@ async function judge(env: Env, { order, shop, slip, payer }: Job, date: string |
 }
 type Verdict = Awaited<ReturnType<typeof judge>>;
 
-/** แนบสลิป = เข้าคิว: ได้เลขคิวต่อจากคิวล่าสุดของร้านวันนี้ (แนบซ้ำใช้เลขเดิม) */
+/** แนบสลิป = เข้าคิว: ได้เลขคิวต่อจากคิวล่าสุดของร้านวันนี้ (แนบซ้ำใช้เลขเดิม) · false = ออเดอร์เปลี่ยนสถานะไปแล้วระหว่างตรวจสลิป ไม่บันทึกอะไรเลย */
 async function saveSlip(env: Env, { order, slip }: Job, key: string, check: Verdict["check"], t: number) {
-  await env.DB.batch([
-    ...(order.queue_no == null ? [bumpQueue(env, order.shop_id, t)] : []),
+  const res = await env.DB.batch([
+    ...(order.queue_no == null ? [bumpQueue(env, order.shop_id, t, { order: order.id, in: CAN_ATTACH_SLIP })] : []),
     env.DB.prepare(
       `UPDATE orders SET status = 'slip_review', paid_at = NULL, slip_key = ?, slip_trans_ref = ?, slip_bank = ?, slip_uploaded_at = ?,
-       rest_slip_key = NULL, rest_trans_ref = NULL, rest_bank = NULL, slip_check = ?, updated_at = ?, queue_no = COALESCE(queue_no, ${QUEUE_LAST}) WHERE id = ?`
+       rest_slip_key = NULL, rest_trans_ref = NULL, rest_bank = NULL, slip_check = ?, updated_at = ?, queue_no = COALESCE(queue_no, ${QUEUE_LAST})
+       WHERE id = ? AND ${statusIn(CAN_ATTACH_SLIP)}`
     ).bind(key, await seal(env, slip.qr.transRef), slip.qr.bankCode, t, JSON.stringify(check), t, order.shop_id, bkkDay(t), order.id),
   ]);
+  return res.at(-1)!.meta.changes > 0;
+}
+
+/** บันทึกไม่ได้เพราะออเดอร์เปลี่ยนไปแล้ว: ลบรูปที่เพิ่งเก็บ และถ้าออเดอร์ไม่มีสลิปเลย (ลูกค้ายกเลิกไปก่อน) คืนสลิปให้ใช้กับออเดอร์อื่นได้ */
+async function undoSlip(env: Env, { order }: Job, key: string, keys: SlipKeys) {
+  const cur = await env.DB.prepare("SELECT slip_key FROM orders WHERE id = ?").bind(order.id).first<{ slip_key: string | null }>();
+  if (cur?.slip_key !== key) await deleteSlip(env, key);
+  if (!cur?.slip_key) await refuseSlipRef(env, keys, order.id);
 }
 
 /** งานหลังตอบลูกค้าแล้ว: ถามธนาคารซ้ำ จำสลิปผิดปกติ แจ้งร้าน และแจ้งลูกค้าเมื่อผ่าน */
@@ -153,7 +166,10 @@ export async function attachOrderSlip(env: Env, job: Job): Promise<Refused | { c
 
   const key = `slips/${order.id}/${claim.keys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
   await putSlip(env, key, slip.buf, slip.type);
-  await saveSlip(env, job, key, verdict.check, t);
+  if (!(await saveSlip(env, job, key, verdict.check, t))) {
+    await undoSlip(env, job, key, claim.keys);
+    return { status: 409, error: ORDER_MOVED };
+  }
   // ไม่บอกลูกค้าว่าข้อไหนไม่ตรง (คนแต่งสลิปจะรู้ว่าต้องแก้อะไร)
   const { cross: _cross, transfer: _transfer, image_qr: _image, bank: _bank, rest: _rest, ...shown } = verdict.check;
   return { check: shown, later: afterSlip(env, job, key, verdict) };
