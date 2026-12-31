@@ -17,7 +17,7 @@ import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
-import { ORDER_MOVED, orderStillIn, refreshExpiry } from "../services/orders.ts";
+import { ORDER_MOVED, orderStillIn, refreshExpiry, statusIn, unpaidCaseSql } from "../services/orders.ts";
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.ts";
 import { shopAskUnread, shopAsks } from "../services/ask.ts";
@@ -1008,6 +1008,11 @@ shop.post("/orders/:id/recheck-slip", rateLimit("slip-recheck", 20, 600), async 
   return c.json({ ok: true, found: r.state === "done" });
 });
 
+/** ทีมงานตรวจแล้วว่าเงินเข้าร้าน (orders ที่กำลังแก้) */
+const moneyConfirmed = `COALESCE(${unpaidCaseSql("orders.id")}, '') = 'resolved_ok'`;
+/** ตั้งธงลูกค้าเฉพาะตอนเรื่องเงินไม่เข้าของออเดอร์นี้ยังเปิดอยู่ ไม่ตั้งซ้ำจากเรื่องที่ทีมงานปิดแล้ว (bind: customer id, order id) */
+const FLAG_CUSTOMER = `UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ? AND ${unpaidCaseSql("?")} = 'open'`;
+
 /** สลิปผ่านอัตโนมัติ (ระบบรับเงินแทนร้าน) */
 function autoPassed(o: Order) {
   try {
@@ -1025,10 +1030,14 @@ shop.post("/orders/:id/reject", async (c) => {
   const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
   // "ไม่พบเงินเข้า": ตอนรอตรวจสลิป หรือหลังสลิปผ่านอัตโนมัติ (ร้านยังไม่ได้เช็กยอดเอง)
   const notPaid = body.not_paid === true && f.o.total > 0 && (f.o.status === "slip_review" || (f.o.status === "preparing" && autoPassed(f.o)));
+  if (notPaid && (await c.env.DB.prepare(`SELECT 1 FROM orders WHERE id = ? AND ${moneyConfirmed}`).bind(f.o.id).first()))
+    return c.json({ error: "ทีมงานตรวจแล้วว่าเงินเข้าร้าน ถ้าทำออเดอร์นี้ไม่ได้ ให้เลือกคืนเงินลูกค้า" }, 409);
   const reason = str(body.reason, 120) || (notPaid ? "ร้านตรวจแล้วไม่พบเงินเข้า" : "ร้านปฏิเสธออเดอร์");
   const t = now();
   // ทุกคำสั่งในชุดทำเมื่อออเดอร์ยังอยู่สถานะที่อ่านมาเท่านั้น · เปลี่ยนสถานะเป็นคำสั่งสุดท้าย
-  const still = orderStillIn(f.o.status);
+  // ไม่พบเงินเข้า: ทีมงานต้องยังไม่ได้ตัดสินว่าเงินเข้าด้วย
+  const undecided = notPaid ? ` AND NOT ${moneyConfirmed}` : "";
+  const still = `EXISTS (SELECT 1 FROM orders WHERE id = ? AND ${statusIn([f.o.status])}${undecided})`;
   const stmts: D1PreparedStatement[] = [];
   // ของหมด: ปิดขายเมนูที่เลือกให้เลย (เฉพาะเมนูของร้านนี้)
   const soldOut = Array.isArray(body.sold_out) ? [...new Set(body.sold_out.filter((x): x is string => typeof x === "string"))].slice(0, 30) : [];
@@ -1039,8 +1048,7 @@ shop.post("/orders/:id/reject", async (c) => {
         `INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at) SELECT ?, 'payment_not_received', ?, ?, ?, ?, ? WHERE ${still}`
       ).bind(newId(), f.o.id, f.s.id, f.o.customer_id, reason, t, f.o.id)
     );
-    if (((f.s as any).false_reports ?? 0) < 3)
-      stmts.push(c.env.DB.prepare(`UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ? AND ${still}`).bind(f.o.customer_id, f.o.id));
+    if (((f.s as any).false_reports ?? 0) < 3) stmts.push(c.env.DB.prepare(`${FLAG_CUSTOMER} AND ${still}`).bind(f.o.customer_id, f.o.id, f.o.id));
   }
   // ลูกค้าโอนมาแล้ว แต่ร้านทำไม่ได้ → เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี)
   // เงินออเดอร์ไม่เข้า แต่ส่วนเพิ่มที่ร้านยืนยันว่าเข้าแล้วต้องคืน
@@ -1054,7 +1062,12 @@ shop.post("/orders/:id/reject", async (c) => {
       )
     );
   stmts.push(
-    c.env.DB.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ? AND status = ?").bind(reason, t, f.o.id, f.o.status)
+    c.env.DB.prepare(`UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ? AND status = ?${undecided}`).bind(
+      reason,
+      t,
+      f.o.id,
+      f.o.status
+    )
   );
   const res = await c.env.DB.batch(stmts);
   if (!res.at(-1)!.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
@@ -1081,10 +1094,11 @@ shop.post("/orders/:id/not-paid", async (c) => {
     ).bind(newId(), f.o.id, f.s.id, f.o.customer_id, note || null, t),
   ];
   // ร้านที่แจ้งผิดบ่อย (>= 3) ต้องรอแอดมินตรวจก่อน ไม่ตั้งธงลูกค้าทันที
-  if ((f.s as any).false_reports < 3) {
-    stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?").bind(f.o.customer_id));
-  }
-  const res = await c.env.DB.batch(stmts);
+  if ((f.s as any).false_reports < 3) stmts.push(c.env.DB.prepare(FLAG_CUSTOMER).bind(f.o.customer_id, f.o.id));
+  // อ่านสถานะเรื่องในชุดเดียวกัน: ทีมงานปิดเรื่องแล้ว (แม้ปิดพอดีตอนกด) = ไม่มีอะไรเปลี่ยน
+  stmts.push(c.env.DB.prepare(`SELECT ${unpaidCaseSql("?")} AS status`).bind(f.o.id));
+  const res = await c.env.DB.batch<{ status: string }>(stmts);
+  if (res.at(-1)!.results[0]?.status !== "open") return c.json({ error: "ทีมงานตรวจเรื่องนี้และปิดแล้ว แจ้งซ้ำไม่ได้ ถ้ายังมีปัญหา ทักทีมงานในแชทได้เลย" }, 409);
   // กดซ้ำ = เรื่องเดิม ไม่แจ้งแอดมินอีก
   if ((res[0]?.meta?.changes ?? 0) > 0)
     c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));
