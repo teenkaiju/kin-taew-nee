@@ -1,4 +1,4 @@
-import { archivedDetail } from "../services/archive.ts";
+import { extrasOf, receiptOf } from "../services/receipt.ts";
 import { orderChats } from "../services/pick.ts";
 import { deviceOf } from "./ads.ts";
 import { groupsByShop } from "../services/food-index.ts";
@@ -57,7 +57,7 @@ import {
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { liveOf, syncLive } from "../services/live.ts";
-import { IN_TOTAL, inTotal } from "../services/chat-live.ts";
+import { inTotal } from "../services/chat-live.ts";
 import { openRefund, refundDue } from "../services/refund-due.ts";
 import { customerAskUnread, customerAsks } from "../services/ask.ts";
 import { canRenewQr } from "../../shared/live.ts";
@@ -678,35 +678,92 @@ customer.get("/chats/unread", requireUser, async (c) => {
   });
 });
 
-// สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 สูงสุด 2 ร้าน พร้อมรายการเดิมและคิวตอนนี้
-// ประวัติการจ่ายรายเดือน: ออเดอร์ที่จ่ายแล้ว (ไม่นับที่ยังไม่จ่าย) + สถานะคืนเงิน · ?month=YYYY-MM
+// ใบเสร็จรายเดือน: ออเดอร์ที่จ่ายแล้ว + สถานะคืนเงิน · ?month=YYYY-MM (นับจากเวลาที่จ่าย)
+// paid_total = เงินที่จ่ายจริงรวมส่วนเพิ่มในแชท · null = ยังไม่มีใบเสร็จ (ร้านยังไม่ยืนยันเงิน)
 customer.get("/orders/history", requireUser, async (c) => {
   const uid = c.var.user!.id;
   const q = c.req.query("month") ?? "";
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(q) ? q : bkkMonth(now());
   const from = monthStart(month);
   const to = monthStart(nextMonth(month));
-  const PAID = "(o.paid_at IS NOT NULL OR o.slip_uploaded_at IS NOT NULL OR o.paid_claimed_at IS NOT NULL)";
-  const { results } = await c.env.DB.prepare(
-    `SELECT o.id, o.code, o.status, o.method, o.total, o.created_at, o.paid_at, s.name AS shop_name,
-       r.status AS refund_status, r.amount AS refund_amount
-     FROM orders o JOIN shops s ON s.id = o.shop_id LEFT JOIN refunds r ON r.order_id = o.id
-     WHERE o.customer_id = ? AND o.created_at >= ? AND o.created_at < ? AND ${PAID}
-     ORDER BY o.created_at DESC LIMIT 200`
-  )
-    .bind(uid, from, to)
-    .all<{ id: string; code: string; status: string; total: number; refund_status: string | null; refund_amount: number | null }>();
-  const { results: months } = await c.env.DB.prepare(
-    `SELECT DISTINCT strftime('%Y-%m', o.created_at + 25200, 'unixepoch') AS m FROM orders o WHERE o.customer_id = ? AND ${PAID} ORDER BY m DESC LIMIT 12`
-  )
-    .bind(uid)
-    .all<{ m: string }>();
-  // จ่ายไป = ยอดของออเดอร์ที่ไม่ได้ถูกยกเลิกก่อนร้านรับเงิน · คืนแล้ว = เรื่องคืนเงินที่ปิดแล้ว
-  const paid = results.filter((o) => !(o.status === "rejected" && !o.refund_status)).reduce((a, o) => a + o.total, 0);
-  const refunded = results.filter((o) => o.refund_status === "done").reduce((a, o) => a + (o.refund_amount ?? o.total), 0);
-  return c.json({ month, months: months.map((r) => r.m), orders: results, paid, refunded, spent: paid - refunded });
+  const PAY_AT = "COALESCE(o.slip_uploaded_at, o.paid_claimed_at, o.paid_at)";
+  const [{ results: rows }, { results: months }] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT o.id, o.code, o.status, o.method, o.total, o.created_at, o.paid_at, o.slip_uploaded_at, o.paid_claimed_at, o.archived_at,
+         o.reject_reason, o.cancel_reason, s.name AS shop_name, ${PAY_AT} AS pay_at,
+         r.status AS refund_status, r.amount AS refund_amount, r.created_at AS refund_opened, r.updated_at AS refund_updated
+       FROM orders o JOIN shops s ON s.id = o.shop_id LEFT JOIN refunds r ON r.order_id = o.id
+       WHERE o.customer_id = ? AND ${PAY_AT} >= ? AND ${PAY_AT} < ?
+       ORDER BY pay_at DESC LIMIT 200`
+    )
+      .bind(uid, from, to)
+      .all<HistoryRow>(),
+    c.env.DB.prepare(
+      `SELECT DISTINCT strftime('%Y-%m', ${PAY_AT} + 25200, 'unixepoch') AS m FROM orders o WHERE o.customer_id = ? AND ${PAY_AT} IS NOT NULL ORDER BY m DESC LIMIT 12`
+    )
+      .bind(uid)
+      .all<{ m: string }>(),
+  ]);
+  const { by, down } = await extrasOf(c.env, rows);
+  const receipts = rows.map((o) =>
+    receiptOf(
+      o,
+      by.get(o.id) ?? [],
+      o.refund_status ? { status: o.refund_status, amount: o.refund_amount!, created_at: o.refund_opened!, updated_at: o.refund_updated! } : null
+    )
+  );
+  // จ่ายไป = เฉพาะที่มีใบเสร็จ · คืนแล้ว = เรื่องคืนเงินที่ปิดแล้ว
+  const paid = receipts.reduce((n, r) => n + (r?.paid ?? 0), 0);
+  const refunded = receipts.reduce((n, r) => n + (r?.state === "refunded" ? r.refund_amount! : 0), 0);
+  return c.json({
+    month,
+    months: months.map((r) => r.m),
+    orders: rows.map((o, i) => ({
+      id: o.id,
+      code: o.code,
+      status: o.status,
+      method: o.method,
+      total: o.total,
+      created_at: o.created_at,
+      paid_at: o.paid_at,
+      shop_name: o.shop_name,
+      refund_status: o.refund_status,
+      refund_amount: o.refund_amount,
+      pay_at: o.pay_at,
+      paid_total: receipts[i]?.paid ?? null,
+      receipt_state: receipts[i]?.state ?? null,
+    })),
+    paid,
+    refunded,
+    spent: paid - refunded,
+    // คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว: ยอดของออเดอร์เก่ายังไม่รวมส่วนเพิ่มในแชท
+    ...(down ? { partial: true } : {}),
+  });
 });
+type HistoryRow = Pick<
+  Order,
+  | "id"
+  | "code"
+  | "status"
+  | "method"
+  | "total"
+  | "created_at"
+  | "paid_at"
+  | "slip_uploaded_at"
+  | "reject_reason"
+  | "paid_claimed_at"
+  | "cancel_reason"
+  | "archived_at"
+> & {
+  shop_name: string;
+  pay_at: number;
+  refund_status: Refund["status"] | null;
+  refund_amount: number | null;
+  refund_opened: number | null;
+  refund_updated: number | null;
+};
 
+// สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 สูงสุด 2 ร้าน พร้อมรายการเดิมและคิวตอนนี้
 customer.get("/orders/again", requireUser, async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT o.id, o.shop_id, o.total, o.created_at FROM orders o JOIN shops s ON s.id = o.shop_id
@@ -751,11 +808,11 @@ customer.get("/orders/:id", requireUser, async (c) => {
       .first<{ n: number }>()
       .then((r) => r?.n ?? 0);
   // หน้านี้ถูกดึงซ้ำทุกไม่กี่วินาทีระหว่างรออาหาร: ถามทุกอย่างพร้อมกัน ไม่รอทีละคำสั่ง
-  const [refund, { queue, live }, items, notes, rounds, chat_unread, extras_total, promptpay] = await Promise.all([
+  const [refund, { queue, live }, items, notes, rounds, chat_unread, extras, promptpay] = await Promise.all([
     c.env.DB.prepare("SELECT * FROM refunds WHERE order_id = ?")
       .bind(order.id)
       .first<Refund>()
-      .then(async (r) => (r ? refundForCustomer(await refreshRefund(c.env, r)) : null)),
+      .then((r) => (r ? refreshRefund(c.env, r) : null)),
     // แจ้งเตือนสด (Dynamic Island หน้าจอล็อก Android) · null = ไม่ต้องมี
     orderQueue(c.env, order, shop, t).then(async (queue) => ({ queue, live: await liveOf(c.env, order, shop, t, queue) })),
     loadOrderItems(c.env, order.id),
@@ -772,23 +829,24 @@ customer.get("/orders/:id", requireUser, async (c) => {
       order.id,
       order.chat_seen_customer ?? 0
     ).catch(() => 0),
-    // ขอเพิ่มเมนูในแชท: ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total)
-    order.archived_at
-      ? archivedDetail(c.env, order.id).then((d) => (d?.extras ?? []).reduce((n, e) => n + (inTotal(e) ? e.amount : 0), 0))
-      : count(
-          // ออเดอร์จบแล้ว: ส่วนเพิ่มที่ยังไม่จ่ายปิดไปแล้ว ไม่นับเป็นยอด
-          `SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND ${["completed", "cancelled", "rejected"].includes(order.status) ? "status IN ('paid_review','paid')" : IN_TOTAL}`,
-          order.id
-        ),
+    // ขอเพิ่มเมนูในแชท (ออเดอร์เก่าอยู่ในคลัง)
+    extrasOf(c.env, [order]),
     unseal(c.env, shop.promptpay_id),
   ]);
+  const extraRows = extras.by.get(order.id) ?? [];
+  // ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total) · ออเดอร์จบแล้ว: ที่ยังไม่จ่ายปิดไปแล้ว ไม่นับเป็นยอด
+  const ended = ["completed", "cancelled", "rejected"].includes(order.status);
+  const extras_total = extraRows.reduce((n, e) => n + (inTotal(e) && !(ended && e.status === "accepted") ? e.amount : 0), 0);
   // รูปตอนส่งถึงอยู่ในแชท: แชทปิดแล้วเปิดรูปไม่ได้ จึงไม่ส่งรหัสรูป
   if (order.delivered_photo && (await chatGate(c.env, order)).closed) order.delivered_photo = null;
   return c.json({
     order: found.role === "customer" ? customerOrderView(order) : orderView(order),
     queue,
     live,
-    refund,
+    refund: refund && refundForCustomer(refund),
+    // ใบเสร็จ: เงินที่จ่ายจริงและส่วนเพิ่มที่จ่ายแล้ว · null = ยังไม่มีใบเสร็จ · receipt_down = คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว
+    receipt: extras.down ? null : receiptOf(order, extraRows, refund),
+    ...(extras.down ? { receipt_down: true } : {}),
     items: withItemNotes(items as ((typeof items)[number] & { id: string })[], notes),
     // ร้านใส่หมายเหตุทั้งออเดอร์จากแชท (#213)
     shop_notes: notesOfOrder(notes),

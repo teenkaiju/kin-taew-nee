@@ -57,6 +57,12 @@ export function navigate(to: string, replace = false) {
   listeners.forEach((l) => l());
 }
 
+/** หน้าที่กดลิงก์มา (ถ้าตรงกับแบบที่ยอมรับ) · ใช้ทำปุ่มกลับของหน้าที่เข้าได้หลายทาง */
+export const cameFrom = (ok: RegExp) => {
+  const from = entry()?.from;
+  return from && ok.test(from) ? from : null;
+};
+
 /** กดลิงก์ในแอป: ชี้ไปหน้าก่อนหน้าพอดี = ย้อนกลับ (ได้ตำแหน่งเลื่อนเดิม) · หน้าเดิม = เลื่อนขึ้นบน */
 function follow(to: string) {
   if (Date.now() - goingBack < 500) return; // แตะซ้ำระหว่างกำลังย้อนกลับ
