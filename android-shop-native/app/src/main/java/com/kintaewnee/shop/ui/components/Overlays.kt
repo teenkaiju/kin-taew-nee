@@ -106,8 +106,12 @@ fun Sheet(
     // เนื้อหาโหลดเสร็จระหว่างที่แผ่นกำลังเลื่อนขึ้น: แผ่นหยุดที่ความสูงเดิม ท้ายแผ่นตกจอ จึงเลื่อนให้พอดีอีกครั้ง
     var tall by remember { mutableIntStateOf(0) }
     LaunchedEffect(tall) {
+        if (tall == 0) return@LaunchedEffect
         delay(450)
-        if (!gate.closing && state.currentValue == SheetValue.Expanded) state.expand()
+        // ดูจากแผ่นหยุดนิ่งแล้วหรือยัง ไม่ดู currentValue: เนื้อหาสูงขึ้นมากตอนเปิด แผ่นที่ค้างอยู่ต่ำจะยังนับว่าไม่ได้เปิด
+        val at = state.requireOffset()
+        delay(60)
+        if (!gate.closing && state.requireOffset() == at) state.expand()
     }
     ModalBottomSheet(onDismiss, Modifier.statusBarsPadding(), state, containerColor = K.colors.bgSoft, contentColor = K.colors.ink) {
         if (title != null) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
