@@ -1,6 +1,7 @@
 """ตัวช่วยกดและอ่านหน้าจอเครื่องจำลอง ใช้ร่วมกันใน ci-flow.py (มือถือ) และ ci-tablet-flow.py (แท็บเล็ต)"""
 import re
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 
@@ -12,6 +13,8 @@ def adb(*args):
 
 
 def open_page(page, user="shop1", extra=""):
+    if adb("get-state").strip() != "device":  # เครื่องจำลองดับกลางทาง: จบเลย ไม่งั้นรอเครื่องจนหมดเวลา
+        sys.exit("::error::เครื่องจำลองดับ รันงานนี้ใหม่")
     adb("shell", "am", "force-stop", PKG)
     adb("shell", f"am start -W -n {PKG}/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api --es ktn.open '{page}' --es ktn.demo_email {user} --es ktn.demo_password 1234 {extra}")
     time.sleep(6)
