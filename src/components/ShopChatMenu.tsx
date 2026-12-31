@@ -1,7 +1,7 @@
 /** แผง ＋ ในห้องแชทลูกค้า ฝั่งร้าน: รูปภาพ ถ่ายรูป ข้อความด่วน แจ้งเวลา เสนอเมนูแทน จุดรับของ (ไม่มีปุ่มคืนเงินหรือยกเลิกออเดอร์) */
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { kcIcon } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
 import { t } from "@/lib/i18n.ts";
 
 type Line = { id: string; name: string; price: number; qty: number; choices: { id: string; name: string }[] };

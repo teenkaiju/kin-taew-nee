@@ -23,16 +23,26 @@ export const NEXT_STATUS: Record<Order["method"], Partial<Record<Order["status"]
 /** สถานะที่ลูกค้ากด "ได้รับแล้ว" ได้ */
 export const CUSTOMER_CAN_COMPLETE: Order["status"][] = ["ready", "delivered", "served"];
 
+/** มีคนเปลี่ยนสถานะไปก่อนระหว่างที่กด (อีกฝั่งยกเลิก รับ หรือกดซ้ำ): ตอบ 409 พร้อมข้อความนี้ */
+export const ORDER_MOVED = "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง";
+
+/**
+ * เงื่อนไข "ออเดอร์ยังอยู่สถานะที่อ่านมา" สำหรับคำสั่งอื่นใน batch เดียวกับการเปลี่ยนสถานะ (bind: order id)
+ * วางคำสั่งพวกนั้นไว้ก่อน UPDATE สถานะ แล้วทั้งชุดจะทำหรือไม่ทำพร้อมกัน
+ */
+export const orderStillIn = (...statuses: Order["status"][]) => `EXISTS (SELECT 1 FROM orders WHERE id = ? AND ${statusIn(statuses)})`;
+export const statusIn = (statuses: Order["status"][]) => `status IN (${statuses.map((s) => `'${s}'`).join(",")})`;
+
 /** ลูกค้าที่โดนตั้งธง สั่งปกติครบเท่านี้ ธงหายเอง */
 export const VERIFY_CLEAR = 5;
 
-/** ออเดอร์สำเร็จ 1 ครั้ง: ลูกค้าที่โดนตั้งธง ครบ VERIFY_CLEAR ออเดอร์ไม่มีปัญหา → กลับเป็นปกติ */
-export function countCleanOrder(env: Env, customerId: string) {
+/** ออเดอร์สำเร็จ 1 ครั้ง: ลูกค้าที่โดนตั้งธง ครบ VERIFY_CLEAR ออเดอร์ไม่มีปัญหา → กลับเป็นปกติ · only = นับเฉพาะเมื่อออเดอร์ยังอยู่สถานะนี้ */
+export function countCleanOrder(env: Env, customerId: string, only?: { order: string; in: Order["status"][] }) {
   return env.DB.prepare(
     `UPDATE users SET clean_orders_since_flag = clean_orders_since_flag + 1,
        verify_mode = CASE WHEN verify_mode = 1 AND clean_orders_since_flag + 1 >= ? THEN 0 ELSE verify_mode END
-     WHERE id = ?`
-  ).bind(VERIFY_CLEAR, customerId);
+     WHERE id = ?${only ? ` AND ${orderStillIn(...only.in)}` : ""}`
+  ).bind(VERIFY_CLEAR, customerId, ...(only ? [only.order] : []));
 }
 
 /** QR หมดอายุแล้วแต่ยังไม่แนบสลิป → awaiting_slip (ทำแบบ lazy ตอนอ่าน) */

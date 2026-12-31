@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { STATUS_TH, timeTH } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
-import { statusTone } from "@/components/ChatPanel.tsx";
+import { statusTone } from "@/components/chat/status.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
