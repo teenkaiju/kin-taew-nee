@@ -2,15 +2,19 @@
  * แชทชั่วคราวต่อออเดอร์ · แจ้งเตือน Push · รีวิว · ค้นหาเมนูข้ามร้าน — mount ที่ /
  */
 import { openRoom, shopChanged } from "../services/live-room.ts";
-import { authorViews, endedExtra, liveOrderCards, liveProblemCards } from "../services/chat-live.ts";
+import { canCharge } from "../services/charges.ts";
+import { authorViews, endedExtra, inTotal, liveOrderCards, liveProblemCards } from "../services/chat-live.ts";
+import { readReplyTo, withReplies } from "../services/chat-reply.ts";
+import { mayUnsend, OWN_UNSEND_SEC } from "../services/unsend.ts";
 import { searchFood, suggestFood } from "../../shared/food-search.ts";
 import { foodIndex } from "../services/food-index.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
-import { openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
+import { openChatRows, openMeta } from "../lib/chat-crypt.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
+import { asShopSees } from "../services/order-step.ts";
 import { markShopReplied } from "../services/problems.ts";
 import { notifyShopTeam } from "../services/staff.ts";
 import { isShopBlocked } from "../services/blocks.ts";
@@ -24,9 +28,13 @@ import { inboxSql } from "../../shared/inbox.ts";
 import { kindsOf } from "../../shared/shop-notes.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
 import { chatInsert, chatPending, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
-import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { PHOTO_EXT, photoFile, putChatPhoto, sendChatPhoto } from "../services/chat-photo.ts";
+import { maxSlipBytes, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
-import { placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
+import { quickReplies } from "../../shared/chat-quick.ts";
+import { readSaid, saidMeta } from "../services/stickers.ts";
+import { ownQuickReplies, placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
+import { noteEvents, notesOfOrder, shopNotes, withItemNotes } from "../services/order-notes.ts";
 import { orderQueue } from "../services/queue.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { problemChatState } from "../services/problems.ts";
@@ -66,10 +74,15 @@ const clearedAt = (o: Order, role: string) => (role === "customer" ? o.chat_clea
 /** เวลาเก็บเป็นวินาที: ข้อความใหม่ต้องมาหลังเวลาที่ลบเสมอ ไม่งั้นจะไม่ขึ้นให้ฝั่งที่เพิ่งลบ */
 const nextAt = (o: Order) => Math.max(now(), Math.max(o.chat_cleared_customer ?? 0, o.chat_cleared_shop ?? 0) + 1);
 // ---------- แชท ----------
+const ROW = "rowid AS seq, id, sender, body, created_at, kind, meta, author_id";
+type MsgRow = { seq: number; id: string; sender: string; body: string; created_at: number; kind: string; meta: string | null; author_id: string | null };
+
 engage.get("/orders/:id/messages", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const { order, shop, role, courier } = found;
+  const { shop, role, courier } = found;
+  // ร้านเห็นสถานะที่เพิ่งกดแล้ว ลูกค้ายังเห็นของเดิมจนครบ 10 วินาที
+  const order = role === "shop" ? await asShopSees(c.env, found.order) : found.order;
   // แชทชั่วคราว: ออเดอร์จบเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
   const gate = await chatGate(c.env, order);
   const expired = gate.closed;
@@ -80,28 +93,30 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   // คนส่งอ่านแยกจากหน้าร้าน: ฝั่งหนึ่งเปิดอ่าน อีกฝั่งยังเห็นว่ามีข้อความใหม่
   const seenCol = courier ? "chat_seen_courier" : role === "shop" ? "chat_seen_shop" : "chat_seen_customer";
   const seenBefore = (courier ? order.chat_seen_courier : role === "shop" ? order.chat_seen_shop : order.chat_seen_customer) ?? 0;
-  const [{ results }, { results: extraRows }, blockedRaw] = await Promise.all([
+  const [{ results }, { results: extraRows }, blockedRaw, notes] = await Promise.all([
     c.env.DB.prepare(
       // เวลาเก็บเป็นวินาที: วินาทีเดียวกันเรียงตามลำดับที่บันทึก (rowid) ไม่ใช่รหัสสุ่ม
-      `SELECT * FROM (SELECT rowid AS seq, id, sender, body, created_at, kind, meta, author_id FROM order_messages WHERE order_id = ? AND created_at > ?
+      `SELECT * FROM (SELECT ${ROW} FROM order_messages WHERE order_id = ? AND created_at > ?
        ORDER BY created_at DESC, seq DESC LIMIT ${CHAT_SHOW}) ORDER BY created_at, seq`
     )
       .bind(order.id, cleared)
-      .all<{ seq: number; id: string; sender: string; body: string; created_at: number; kind: string; meta: string | null; author_id: string | null }>(),
+      .all<MsgRow>(),
     // คำขอเพิ่มเมนู: การ์ดในแชทอ่านสถานะล่าสุดจากตารางนี้
     c.env.DB.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY created_at").bind(order.id).all<ExtraRow>(),
     // ลูกค้าบล็อกร้านนี้: ไม่เห็นข้อความของร้าน (ร้านส่งใหม่ไม่ได้อยู่แล้ว)
     role !== "admin" ? isShopBlocked(c.env, order.customer_id, shop.id) : Promise.resolve(false),
+    // หมายเหตุที่ร้านใส่ในออเดอร์: บรรทัดในแชท และแถบใต้รายการในการ์ด
+    shopNotes(c.env, order),
   ]);
   // การ์ดออเดอร์ที่ขึ้นเอง: รายการ จำนวนคิว และเรื่องคืนเงิน ณ ตอนนี้
   const placed = placedAt(order);
   const showCard = !expired && placed != null && placed > cleared;
   const [lines, queue, refund] = showCard
     ? await Promise.all([
-        c.env.DB.prepare("SELECT name, qty, note FROM order_items WHERE order_id = ? ORDER BY rowid LIMIT 30")
+        c.env.DB.prepare("SELECT id, name, qty, note FROM order_items WHERE order_id = ? ORDER BY rowid LIMIT 30")
           .bind(order.id)
-          .all<{ name: string; qty: number; note: string | null }>()
-          .then((r) => r.results),
+          .all<{ id: string; name: string; qty: number; note: string | null }>()
+          .then((r) => withItemNotes(r.results, notes)),
         ["slip_review", "preparing"].includes(order.status) ? orderQueue(c.env, order, shop, now()) : null,
         TERMINAL.includes(order.status)
           ? c.env.DB.prepare("SELECT amount, status, created_at, updated_at FROM refunds WHERE order_id = ?").bind(order.id).first<ReceiptRefund>()
@@ -109,7 +124,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
       ])
     : [[], null, null];
   const extras = extraRows.map((e) => endedExtra(extraView(e), order.status));
-  const added = extras.filter((e) => ["accepted", "paid_review", "paid"].includes(e.status)).reduce((s, e) => s + e.amount, 0);
+  const added = extras.filter(inTotal).reduce((s, e) => s + e.amount, 0);
   const blocked = !!blockedRaw;
   // เพิ่งเปิดอ่านข้อความใหม่ของอีกฝั่ง → บอกห้องแชท ให้อีกฝั่งขึ้น "อ่านแล้ว" ทันที (อ่านซ้ำไม่บอก กันวนกัน)
   const peerRole = role === "shop" ? "customer" : "shop";
@@ -129,16 +144,27 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
         .run()
     );
   }
-  const visible = blocked && role === "customer" ? results.filter((m) => m.sender !== "shop") : results;
-  const opened = expired
-    ? []
-    : await Promise.all((await openChatRows(c.env, visible, "body")).map(async (m) => ({ ...m, meta: await openMeta(c.env, m.meta), mine: m.sender === me })));
-  const [cards, authors] = await Promise.all([
-    liveOrderCards(c.env, opened, "order_id").then((l) => liveProblemCards(c.env, l)),
-    authorViews(c.env, order, shop.owner_id, opened, { shopSide: role === "shop", me: c.var.user!.id }),
-  ]);
-  // by = ใครในร้านเป็นคนพิมพ์ (ลูกค้าเห็นแค่ร้านหรือคนส่ง ไม่เห็นชื่อ)
-  const messages = cards.map(({ author_id, seq: _seq, ...m }) => ({ ...m, by: (author_id && authors.get(author_id)) || null }));
+  /** เฉพาะข้อความที่คนอ่านเห็นได้ · by = ใครในร้านเป็นคนพิมพ์ (ลูกค้าเห็นแค่ร้านหรือคนส่ง ไม่เห็นชื่อ) */
+  const view = async (rows: MsgRow[]) => {
+    const visible = blocked && role === "customer" ? rows.filter((m) => m.sender !== "shop") : rows;
+    const opened = await Promise.all(
+      (await openChatRows(c.env, visible, "body")).map(async (m) => ({ ...m, meta: await openMeta(c.env, m.meta), mine: m.sender === me }))
+    );
+    const [cards, authors] = await Promise.all([
+      liveOrderCards(c.env, opened, "order_id").then((l) => liveProblemCards(c.env, l)),
+      authorViews(c.env, order, shop.owner_id, opened, { shopSide: role === "shop", me: c.var.user!.id }),
+    ]);
+    return cards.map(({ author_id, seq: _seq, ...m }) => ({ ...m, by: (author_id && authors.get(author_id)) || null }));
+  };
+  const older = (ids: string[]) =>
+    c.env.DB.prepare(`SELECT ${ROW} FROM order_messages WHERE order_id = ? AND created_at > ? AND id IN (SELECT value FROM json_each(?))`)
+      .bind(order.id, cleared, JSON.stringify(ids))
+      .all<MsgRow>()
+      .then((r) => view(r.results));
+  const shown = expired ? [] : await withReplies(await view(results), (m) => ({ by: m.by }), older);
+  // unsend_until = คนที่เปิดอยู่ยกเลิกข้อความนี้ได้ถึงเมื่อไร (เซิร์ฟเวอร์ตรวจซ้ำตอนกด)
+  const viewer = { side: me, owner: role === "shop" && shop.owner_id === c.var.user!.id };
+  const messages = shown.map((m) => (role !== "admin" && mayUnsend(m, m.by, viewer) ? { ...m, unsend_until: m.created_at + OWN_UNSEND_SEC } : m));
   const peerSeen = role === "shop" ? order.chat_seen_customer : Math.max(order.chat_seen_shop ?? 0, order.chat_seen_courier ?? 0);
   const peerTyping = role === "shop" ? order.typing_customer_at : order.typing_shop_at;
   return c.json({
@@ -150,9 +176,20 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     peer_seen_at: peerSeen ?? 0,
     peer_typing: !!peerTyping && now() - peerTyping <= TYPING_SEC,
     muted: !!(role === "shop" ? order.chat_mute_shop : order.chat_mute_customer),
-    events: expired ? [] : statusEvents(order).filter((e) => e.at > cleared),
+    events: expired ? [] : [...statusEvents(order), ...noteEvents(notes, role === "shop")].filter((e) => e.at > cleared).sort((a, b) => a.at - b.at),
     // ร้าน: ข้อความด่วนที่ตั้งเอง
     quick: role === "shop" ? shopQuickReplies(shop.chat_quick_replies) : null,
+    // ข้อความด่วนของคนที่เปิดอยู่ ตามสถานะตอนนี้ (shared/chat-quick.ts)
+    quick_now:
+      role === "admin"
+        ? []
+        : quickReplies(
+            courier ? "courier" : role,
+            { status: order.status, method: order.method, arrived: !!order.arrived_at },
+            ownQuickReplies(shop.chat_quick_replies)
+          ),
+    // ร้านขอเก็บเงินเพิ่มด้วย QR ได้ (คนส่งไม่ได้)
+    can_charge: role === "shop" && !courier && !blocked && canCharge(order, shop),
     // ออเดอร์จบแล้ว: คุยต่อได้ถึงเวลานี้ แล้วแชทลบเอง
     deletes_at: gate.endsAt,
     closes_note: gate.closed ? "ออเดอร์จบเกิน 24 ชม. แล้ว แชทนี้ปิดแล้ว" : null,
@@ -172,6 +209,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
       // การ์ดออเดอร์ที่ขึ้นเอง · null = ไม่มีการ์ด (ยังไม่จ่าย หรือลบแชทไปแล้ว)
       placed_at: showCard ? placed : null,
       items: lines,
+      shop_notes: showCard ? notesOfOrder(notes) : [],
       ahead: queue?.ahead ?? null,
       arrived: !!order.arrived_at,
       // เหตุผลที่ร้านหรือลูกค้ายกเลิก
@@ -193,12 +231,14 @@ engage.post("/orders/:id/messages", requireUser, async (c) => {
   if (role === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id)))
     return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
   const b = await c.req
-    .json<{ body?: unknown; kind?: unknown; order_id?: unknown; note?: unknown; lat?: unknown; lng?: unknown }>()
+    .json<{ body?: unknown; kind?: unknown; sticker?: unknown; reply_to?: unknown; order_id?: unknown; note?: unknown; lat?: unknown; lng?: unknown }>()
     .catch(() => ({}) as Record<string, unknown>);
   const sender = role === "shop" ? "shop" : "customer";
   // การ์ด: order = ส่งออเดอร์ · arrived = ถึงร้านแล้ว (ลูกค้าเท่านั้น) · pickup = จุดรับของ (ส่งได้ทั้งสองฝั่ง)
   const kind = b.kind === "pickup" || (sender === "customer" && (b.kind === "order" || b.kind === "arrived")) ? b.kind : "text";
-  let body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
+  const said = kind === "text" ? readSaid(b, (v) => (typeof v === "string" ? v.trim().slice(0, 500) : ""), "พิมพ์ข้อความก่อน") : null;
+  if (said && "error" in said) return c.json({ error: said.error }, 400);
+  let body = said?.body ?? "";
   let meta: unknown = null;
   if (kind === "order") {
     const oid = typeof b.order_id === "string" ? b.order_id : order.id;
@@ -220,27 +260,20 @@ engage.post("/orders/:id/messages", requireUser, async (c) => {
     meta = { note, ...(hasPos ? { lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5 } : {}) };
     body = `จุดรับของ: ${note || "ตำแหน่งที่แชร์"}`;
   }
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
+  const reply = said ? await readReplyTo(c.env, { table: "order_messages", col: "order_id", id: order.id }, b.reply_to) : { id: null };
+  if ("error" in reply) return c.json(reply, 400);
+  if (said) meta = saidMeta(said.sticker, reply.id);
   const t = nextAt(order);
   const id = c.var.sendId ?? newId();
   await c.env.DB.batch([
-    kind === "text"
-      ? c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at, author_id) VALUES (?, ?, ?, ?, ?, ?)").bind(
-          id,
-          order.id,
-          sender,
-          await sealChat(c.env, body),
-          t,
-          c.var.user!.id
-        )
-      : await chatInsert(c.env, order.id, sender, kind, body, meta, t, id, c.var.user!.id),
+    await chatInsert(c.env, order.id, sender, said?.kind ?? kind, body, meta, t, id, c.var.user!.id),
     c.env.DB.prepare(
       `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?1, ${found.courier ? "chat_seen_courier = ?1, " : ""}${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?2`
     ).bind(t, order.id),
     // ร้านตอบในแชท → เรื่องแจ้งปัญหาที่เปิดอยู่ไม่ต้องส่งต่อทีมงาน
     ...(sender === "shop" ? [markShopReplied(c.env, order.id, t)] : []),
   ]);
-  if (kind === "text") c.set("sent", { id, body, created_at: t, from: sender, courier: found.courier || undefined });
+  if (said) c.set("sent", { id, body, created_at: t, from: sender, courier: found.courier || undefined, ...saidMeta(said.sticker, reply.id) });
   const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, [preview, preview]));
   // ร้านปิดอยู่และตั้งข้อความตอบอัตโนมัติไว้: ตอบลูกค้าให้ (ไม่เกินชั่วโมงละครั้งต่อออเดอร์)
@@ -346,7 +379,6 @@ function notifyChat(env: Env, order: Order, shop: { id: string; owner_id: string
 // ---------- รูปในแชท ----------
 /** ขนาดไฟล์สูงสุดต่อรูป: แอปย่อเป็น WebP 1280px ก่อนส่ง (ปกติไม่เกิน 300 KB) */
 const CHAT_PHOTO_BYTES = 3 * 1024 * 1024;
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 /** ส่งรูปในแชท (ลูกค้าหรือร้าน): เก็บแบบเข้ารหัสใน chat/{orderId}/ ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด */
 engage.post("/orders/:id/messages/photo", requireUser, async (c) => {
@@ -361,9 +393,9 @@ engage.post("/orders/:id/messages/photo", requireUser, async (c) => {
   const sender = role === "shop" ? "shop" : "customer";
   const id = c.var.sendId ?? newId();
   const t = nextAt(order);
-  await putSlip(c.env, `chat/${order.id}/${id}.${EXT[up.type]}`, up.buf, up.type);
+  const meta = await putChatPhoto(c.env, `chat/${order.id}`, `${id}.${PHOTO_EXT[up.type]}`, up);
   await c.env.DB.batch([
-    await chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id, c.var.user!.id),
+    await chatInsert(c.env, order.id, sender, "image", "ส่งรูป", meta, t, id, c.var.user!.id),
     c.env.DB.prepare(
       `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?1, ${found.courier ? "chat_seen_courier = ?1, " : ""}${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?2`
     ).bind(t, order.id),
@@ -390,11 +422,8 @@ engage.get("/orders/:id/messages/:mid/photo", requireUser, async (c) => {
   } else if (role === "customer" && m.sender === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id))) {
     return c.text("not found", 404);
   }
-  const file = ((await openMeta(c.env, m.meta)) as { photo?: unknown } | null)?.photo;
-  if (typeof file !== "string" || !/^[\w-]+\.(jpg|png|webp)$/.test(file)) return c.text("not found", 404);
-  const obj = await getSlip(c.env, `chat/${order.id}/${file}`);
-  if (!obj) return c.text("not found", 404);
-  return c.body(obj.body as ArrayBuffer, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=3600" });
+  const file = photoFile(await openMeta(c.env, m.meta));
+  return file ? sendChatPhoto(c, `chat/${order.id}/${file}`) : c.text("not found", 404);
 });
 
 // ---------- ข้อพิพาทเรื่องเงิน: ยินยอมให้แอดมินดูสลิป ----------

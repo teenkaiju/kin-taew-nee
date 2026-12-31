@@ -22,7 +22,7 @@ export function AdminPanel({
   topic?: string;
   onSent: () => void;
   onError: (m: string | null) => void;
-  onPhoto: (file: File) => void;
+  onPhoto: (input: HTMLInputElement) => void;
 }) {
   const [sheet, setSheet] = useState<Kind | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,16 +44,11 @@ export function AdminPanel({
     }
   }
   const send = (json: Record<string, unknown>) => run(() => api("/shop/support/messages", { method: "POST", json: { topic, ...json } }));
-  const upload = (input: HTMLInputElement) => {
-    const file = input.files?.[0];
-    input.value = "";
-    if (file) onPhoto(file);
-  };
 
   return (
     <div className="kc-attach">
-      <input ref={photo} type="file" accept="image/*" hidden onChange={(e) => upload(e.currentTarget)} />
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => upload(e.currentTarget)} />
+      <input ref={photo} type="file" accept="image/*" multiple hidden onChange={(e) => onPhoto(e.currentTarget)} />
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onPhoto(e.currentTarget)} />
       <div className="kc-attach-grid" role="group" aria-label={t("เมนูในห้องแอดมิน")}>
         <button type="button" className="kc-tile" disabled={busy} onClick={() => photo.current?.click()}>
           <span>{kcIcon("photo", 24)}</span>

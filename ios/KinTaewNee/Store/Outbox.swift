@@ -22,6 +22,10 @@ final class Outbox: ObservableObject {
         var tries = 0
         /// หัวข้อเคส (ห้องทีมงาน)
         var topic: String?
+        /// ตอบข้อความไหน (เก็บแค่รหัส ไม่เก็บสำเนาข้อความเดิมในเครื่อง)
+        var replyTo: String?
+        /// รหัสสติกเกอร์ (body = ชื่อ)
+        var sticker: String?
         /// เซิร์ฟเวอร์ไม่รับ: เหตุผล
         var error: String?
         /// ส่งถึงแล้ว: รหัสในห้อง (รอให้รายการที่โหลดมีข้อความนี้แล้วค่อยเอาออก ข้อความจึงไม่กระพริบ)
@@ -57,10 +61,10 @@ final class Outbox: ObservableObject {
     func pending(_ path: String) -> [Item] { items.filter { $0.path == path } }
     func image(_ id: String) -> UIImage? { images[id] }
 
-    func send(_ path: String, _ body: String, topic: String? = nil, image: UIImage? = nil) {
+    func send(_ path: String, _ body: String, topic: String? = nil, image: UIImage? = nil, replyTo: String? = nil, sticker: Sticker? = nil) {
         let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        let item = Item(id: UUID().uuidString, path: path, body: text, at: Self.now, state: online ? .sending : .queued, topic: topic)
+        let item = Item(id: UUID().uuidString, path: path, body: text, at: Self.now, state: online ? .sending : .queued, topic: topic, replyTo: replyTo, sticker: sticker?.rawValue)
         if let image { images[item.id] = image }
         items.append(item)
         save()
@@ -213,9 +217,11 @@ final class Outbox: ObservableObject {
         if let image = images[item.id] {
             let file = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(image) }.value
             let photo = item.path.hasPrefix("/orders/") ? item.path + "/photo" : item.path.replacingOccurrences(of: "/messages", with: "/photo")
-            return try await APIClient.shared.sayPhoto(photo + (item.topic.map { "?topic=\($0)" } ?? ""), file, key: item.id, attempt: attempt)
+            let said = try await APIClient.shared.sayPhoto(photo + (item.topic.map { "?topic=\($0)" } ?? ""), file, key: item.id, attempt: attempt)
+            ChatPhotoStore.keep(image, item.path.hasPrefix("/orders/") ? "\(item.path)/\(said.id)/photo" : photo + "s/\(said.id)")
+            return said
         }
-        return try await APIClient.shared.say(item.path, ["body": item.body, "topic": item.topic], key: item.id, attempt: attempt)
+        return try await APIClient.shared.say(item.path, ["body": item.body, "topic": item.topic, "reply_to": item.replyTo, "kind": item.sticker.map { _ in "sticker" }, "sticker": item.sticker], key: item.id, attempt: attempt)
     }
 }
 
