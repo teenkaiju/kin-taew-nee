@@ -71,6 +71,7 @@ for (const role of Object.keys(PAGES) as Role[])
       for (at of PAGES[role]) {
         await page.goto(at);
         await expect(page.locator("#root")).not.toBeEmpty();
+        expect(new URL(page.url()).pathname, `${at} ถูกพาไปหน้าอื่น`).toBe(at);
         await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
         await expect(page.getByRole("status", { name: /กำลังโหลด/ }), `${at} ค้างหน้าโหลด`).toHaveCount(0);
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

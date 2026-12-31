@@ -267,7 +267,7 @@ function Track({ data, reload, error, problem, canReport, onChat }: Props) {
     setBusy(true);
     setBad(null);
     try {
-      await api(`/orders/${order.id}/received`, { method: "POST" });
+      // พิสูจน์ว่าตัวทดสอบจับปุ่มพังได้ (จะย้อนกลับในคอมมิตถัดไป)
       await reload();
       setRating(true);
     } catch (e: any) {
