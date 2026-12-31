@@ -46,7 +46,7 @@ struct ChargeCardBubble: View {
             }
             .onChange(of: pick) { _, item in if let item { Task { await upload(item) } } }
             .sheet(isPresented: $asking) {
-                AskSheet(
+                ChatAskSheet(
                     title: "ไม่จ่าย \(baht(extra.amount)) ใช่ไหม", note: "ร้านจะเห็นว่าคุณไม่จ่ายรายการนี้ ออเดอร์เดิมยังทำต่อตามปกติ",
                     yes: "ไม่จ่ายรายการนี้", no: "กลับไปหน้า QR", stack: true
                 ) { Task { await decline() } }

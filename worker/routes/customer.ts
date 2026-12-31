@@ -43,7 +43,6 @@ import {
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { liveOf, syncLive } from "../services/live.ts";
-import { inTotal } from "../services/chat-live.ts";
 import { cancelPaid, cancelUnpaid, claimPaidAtShop, completeByCustomer } from "../services/order-moves.ts";
 import { customerAskUnread, customerAsks } from "../services/ask.ts";
 import { canRenewQr } from "../../shared/live.ts";
@@ -52,6 +51,7 @@ import { bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { publicCodes } from "../services/discounts.ts";
 import { onPlatformOrderCompleted } from "../services/invite.ts";
 import { livePromos, publicPromos } from "../services/promos.ts";
+import { inTotal } from "../services/chat-live.ts";
 import { notesOfOrder, shopNotes, withItemNotes } from "../services/order-notes.ts";
 import { demoOrderError } from "../services/demo.ts";
 import { CUSTOMER_TERMS_VERSION } from "../../shared/terms.ts";
@@ -583,9 +583,8 @@ customer.get("/orders/:id", requireUser, async (c) => {
   ]);
   const extraRows = extras.by.get(order.id) ?? [];
   // ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total) · ออเดอร์จบแล้ว: ที่ยังไม่จ่ายปิดไปแล้ว ไม่นับเป็นยอด
-  // ร้านขอเก็บเงินเพิ่ม: นับเมื่อลูกค้าจ่ายแล้ว (inTotal)
   const ended = ["completed", "cancelled", "rejected"].includes(order.status);
-  const extras_total = extraRows.reduce((n, e) => n + ((ended ? ["paid_review", "paid"].includes(e.status) : inTotal(e)) ? e.amount : 0), 0);
+  const extras_total = extraRows.reduce((n, e) => n + (inTotal(e) && !(ended && e.status === "accepted") ? e.amount : 0), 0);
   // รูปตอนส่งถึงอยู่ในแชท: แชทปิดแล้วเปิดรูปไม่ได้ จึงไม่ส่งรหัสรูป
   if (order.delivered_photo && (await chatGate(c.env, order)).closed) order.delivered_photo = null;
   return c.json({

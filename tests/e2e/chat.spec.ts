@@ -26,6 +26,8 @@ test("แชท: ข้อความและรูปถึงอีกฝั
     [shop, customer],
   ] as const) {
     const photos = to.locator('img[src*="/messages/"], img[src*="photo"]');
+    // รูปของตัวเองที่เพิ่งส่งต้องขึ้นจากหลังบ้านก่อน จึงนับได้ตรง
+    await expect(to.locator('img[src^="blob:"]')).toHaveCount(0);
     const before = await photos.count();
     await from.locator('form input[type="file"]').first().setInputFiles(photoFile());
     // ดูก่อนส่ง แล้วกดส่ง

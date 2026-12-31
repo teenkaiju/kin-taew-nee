@@ -6,7 +6,7 @@
 import type { Env, Order, Shop } from "../types.ts";
 import { newId } from "./auth.ts";
 import { chargeAdOrder } from "./ads.ts";
-import { countCleanOrder, CUSTOMER_CAN_COMPLETE, NEXT_STATUS, orderStillIn, statusIn, unpaidCaseSql } from "./orders.ts";
+import { countCleanOrder, CUSTOMER_CAN_COMPLETE, orderStillIn, statusIn, unpaidCaseSql } from "./orders.ts";
 import { bumpQueue, QUEUE_LAST } from "./queue.ts";
 import { openRefund, refundDue } from "./refund-due.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
@@ -14,32 +14,14 @@ import { bkkDay } from "../lib/bkk-time.ts";
 /** ร้านแจ้งผิดบ่อยเท่านี้ = ไม่ตั้งธงลูกค้าทันที รอแอดมินตรวจก่อน */
 const FALSE_REPORTS_MAX = 3;
 
-/** ร้านยืนยันเงินเข้า เริ่มทำ */
-export async function acceptOrder(env: Env, o: Order, t: number): Promise<boolean> {
-  const r = await env.DB.prepare("UPDATE orders SET status = 'preparing', paid_at = ?, updated_at = ? WHERE id = ? AND status = 'slip_review'")
-    .bind(t, t, o.id)
-    .run();
-  return r.meta.changes > 0;
-}
-
-/** ร้านกดไปขั้นต่อไป · จบออเดอร์ = นับออเดอร์สำเร็จและคิดค่าโฆษณา */
-export async function advanceOrder(env: Env, o: Order, t: number): Promise<{ next: Order["status"] | undefined; moved: boolean }> {
-  const next = NEXT_STATUS[o.method][o.status];
-  if (!next) return { next, moved: false };
-  // เวลาที่พร้อม (พร้อมรับ/ออกไปส่ง/เสิร์ฟ) ใช้คำนวณนาทีต่อออเดอร์อัตโนมัติ
-  const readyNow = ["ready", "delivering", "served"].includes(next);
-  const r = await env.DB.prepare(
-    `UPDATE orders SET status = ?, updated_at = ?${readyNow ? ", ready_at = COALESCE(ready_at, ?)" : ""} WHERE id = ? AND status = ?`
-  )
-    .bind(...(readyNow ? [next, t, t, o.id, o.status] : [next, t, o.id, o.status]))
-    .run();
-  if (!r.meta.changes) return { next, moved: false };
-  if (next === "completed") {
-    await countCleanOrder(env, o.customer_id).run();
-    // ออเดอร์จากการ์ดโฆษณาสำเร็จ → คิดค่าโฆษณา
-    if (o.from_ad) await chargeAdOrder(env, o.id);
-  }
-  return { next, moved: true };
+/** ร้านจบออเดอร์: นับออเดอร์สำเร็จและคิดค่าโฆษณา (ขั้นก่อนหน้านั้นอยู่ใน order-step.ts เพราะย้อนกลับได้) */
+export async function completeByShop(env: Env, o: Order, t: number): Promise<boolean> {
+  const r = await env.DB.prepare("UPDATE orders SET status = 'completed', updated_at = ? WHERE id = ? AND status = ?").bind(t, o.id, o.status).run();
+  if (!r.meta.changes) return false;
+  await countCleanOrder(env, o.customer_id).run();
+  // ออเดอร์จากการ์ดโฆษณาสำเร็จ → คิดค่าโฆษณา
+  if (o.from_ad) await chargeAdOrder(env, o.id);
+  return true;
 }
 
 /** ทีมงานตรวจแล้วว่าเงินเข้าร้าน (orders ที่กำลังแก้) */
@@ -91,7 +73,7 @@ export async function rejectOrder(
   const still = `EXISTS (SELECT 1 FROM orders WHERE id = ? AND ${statusIn([o.status])}${undecided})`;
   const res = await env.DB.batch([
     ...(notPaid ? [caseStatement(env, shop, o, reason, t, still, [o.id]), ...flagStatements(env, shop, o, still, [o.id])] : []),
-    // ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี · เงินออเดอร์ไม่เข้า แต่ส่วนเพิ่มที่ร้านยืนยันว่าเข้าแล้วต้องคืน
+    // เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี) · เงินออเดอร์ไม่เข้า = คืนเฉพาะส่วนเพิ่มที่ร้านยืนยันแล้ว
     ...openRefund(env, o, { reason, t, still, notPaid }),
     ...(soldOut.length
       ? [
@@ -125,7 +107,6 @@ export async function cancelPaid(env: Env, o: Order, reason: string | null, t: n
   const why = `ลูกค้ายกเลิกก่อนร้านรับ${reason ? `: ${reason}` : ""}`;
   const res = await env.DB.batch([...openRefund(env, o, { reason: why, t, still: orderStillIn(o.status) }), cancelStatement(env, o, reason, t)]);
   const moved = res.at(-1)!.meta.changes > 0;
-  // อ่านยอดหลังบันทึก: ส่วนเพิ่มที่จ่ายพร้อมกับที่ยกเลิกต้องอยู่ในข้อความที่บอกร้านด้วย
   return { moved, due: moved ? await refundDue(env, o) : 0 };
 }
 

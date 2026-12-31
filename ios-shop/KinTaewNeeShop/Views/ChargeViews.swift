@@ -208,7 +208,7 @@ struct ShopChargeCard: View {
                 if !courier { actions.disabled(busy) }
             }
             .sheet(isPresented: $asking) {
-                AskSheet(title: "ไม่พบเงิน \(baht(extra.amount)) ใช่ไหม", note: "เช็กในแอปธนาคารก่อน ลูกค้าจะต้องแนบสลิปใหม่", yes: "ไม่พบเงินเข้า", no: "กลับไปเช็ก") {
+                ChatAskSheet(title: "ไม่พบเงิน \(baht(extra.amount)) ใช่ไหม", note: "เช็กในแอปธนาคารก่อน ลูกค้าจะต้องแนบสลิปใหม่", yes: "ไม่พบเงินเข้า", no: "กลับไปเช็ก") {
                     act("confirm", ["ok": false])
                 }
             }

@@ -241,6 +241,7 @@
 | POST | `/shop/deliveries/:id/:step` | เจ้าของร้าน | `routes/staff.ts` | ✓ |
 | POST | `/shop/deliveries/:id/here` | เจ้าของร้าน · คนส่ง | `routes/staff.ts` | ✓ |
 | POST | `/shop/deliveries/:id/photo` | เจ้าของร้าน · คนส่ง | `routes/staff.ts` | ✓ |
+| POST | `/shop/deliveries/:id/undo` | เจ้าของร้าน · คนส่ง | `routes/staff.ts` | ✓ |
 | GET | `/shop/discount-codes` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/discount-codes` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | PATCH | `/shop/discount-codes/:id` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
@@ -263,14 +264,15 @@
 | PUT | `/shop/menu/order` | เจ้าของร้าน · ทีมงานช่วยร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/menu/reopen` | เจ้าของร้าน · ทีมงานช่วยร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/orders` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
-| POST | `/shop/orders/:id/advance` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
+| POST | `/shop/orders/:id/advance` | เจ้าของร้าน · หน้าร้าน | `routes/shop-steps.ts` | ✓ |
 | POST | `/shop/orders/:id/assign` | เจ้าของร้าน · หน้าร้าน | `routes/staff.ts` | ✓ |
 | POST | `/shop/orders/:id/block-customer` | เจ้าของร้าน | `routes/safety.ts` | ✓ |
-| POST | `/shop/orders/:id/confirm-payment` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
+| POST | `/shop/orders/:id/confirm-payment` | เจ้าของร้าน · หน้าร้าน | `routes/shop-steps.ts` | ✓ |
 | POST | `/shop/orders/:id/not-paid` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/orders/:id/recheck-slip` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/orders/:id/reject` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/orders/:id/report-customer` | เจ้าของร้าน · หน้าร้าน | `routes/safety.ts` | ✓ |
+| POST | `/shop/orders/:id/undo` | เจ้าของร้าน · หน้าร้าน | `routes/shop-steps.ts` | ✓ |
 | GET | `/shop/orders/done` | เจ้าของร้าน · หน้าร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/payback` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/payout-history` | เจ้าของร้าน | `routes/shop.ts` | ✓ |

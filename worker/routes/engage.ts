@@ -14,6 +14,7 @@ import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
+import { asShopSees } from "../services/order-step.ts";
 import { markShopReplied } from "../services/problems.ts";
 import { notifyShopTeam } from "../services/staff.ts";
 import { isShopBlocked } from "../services/blocks.ts";
@@ -79,7 +80,9 @@ type MsgRow = { seq: number; id: string; sender: string; body: string; created_a
 engage.get("/orders/:id/messages", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const { order, shop, role, courier } = found;
+  const { shop, role, courier } = found;
+  // ร้านเห็นสถานะที่เพิ่งกดแล้ว ลูกค้ายังเห็นของเดิมจนครบ 10 วินาที
+  const order = role === "shop" ? await asShopSees(c.env, found.order) : found.order;
   // แชทชั่วคราว: ออเดอร์จบเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
   const gate = await chatGate(c.env, order);
   const expired = gate.closed;

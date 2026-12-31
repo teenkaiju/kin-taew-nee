@@ -69,7 +69,11 @@ final class PhoneTests: XCTestCase {
 
     private func button(_ start: String) {
         let b = wait { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).allElementsBoundByIndex.last { $0.isHittable } }
-        guard let b else { return XCTFail("ไม่เจอปุ่ม \(start)") }
+        guard let b else {
+            // บอกปุ่มที่มีบนจอลง log: หาสาเหตุได้โดยไม่ต้องเปิดภาพ
+            let all = app.buttons.allElementsBoundByIndex.filter(\.isHittable).map(\.label).joined(separator: " | ")
+            return XCTFail("ไม่เจอปุ่ม \(start) · บนจอมี: \(all)")
+        }
         b.tap()
         sleep(2)
     }

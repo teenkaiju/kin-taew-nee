@@ -267,3 +267,26 @@ test("เงินออเดอร์ไม่เข้า แต่ลูก�
   await a.expect(200, "owner", "POST", `/orders/${o}/extras/${e2}/confirm`, { ok: true });
   assert.equal(a.one("SELECT amount FROM refunds").amount, 4500);
 });
+
+test("ใบเสร็จ: เงินที่ร้านเก็บเพิ่มและลูกค้าจ่ายแล้วขึ้นเป็นบรรทัด ผลบวกตรงกับยอด · ยกเลิกแล้วตรงกับยอดคืน", async () => {
+  const a = await makeApp();
+  const o = a.order({ paid_at: Math.floor(Date.now() / 1000) });
+  const e = await charge(a, o, 3550, "ค่าส่งเพิ่ม");
+  const plain = await charge(a, o, 1000);
+  const unpaid = await charge(a, o, 700, "ยังไม่จ่าย");
+  await pay(a, o, e, "RC1");
+  await pay(a, o, plain, "RC2");
+  const receipt = async () => (await a.expect(200, "customer", "GET", `/orders/${o}`)).receipt;
+  assert.deepEqual([(await receipt()).paid, (await receipt()).extras], [5000, []], "ร้านยังไม่ยืนยัน ยังไม่ขึ้นใบเสร็จ");
+  for (const id of [e, plain]) await a.expect(200, "owner", "POST", `/orders/${o}/extras/${id}/confirm`, { ok: true });
+  const r = await receipt();
+  assert.deepEqual(r.extras, [
+    { name: "ค่าส่งเพิ่ม", qty: 1, price: 3550 },
+    { name: "เก็บเงินเพิ่ม", qty: 1, price: 1000 },
+  ]);
+  assert.deepEqual([r.paid, r.order_paid, r.extras_paid], [9550, 5000, 4550]);
+  assert.equal(row(a, unpaid).status, "accepted");
+  await a.expect(200, "owner", "POST", `/shop/orders/${o}/reject`, { reason: "ของหมด" });
+  const back = await receipt();
+  assert.deepEqual([back.state, back.paid, back.refund_amount, back.extras.length], ["refunding", 9550, 9550, 2]);
+});

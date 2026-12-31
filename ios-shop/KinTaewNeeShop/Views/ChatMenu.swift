@@ -193,7 +193,7 @@ struct UnsentBubble: View {
 }
 
 /// แผ่นถามก่อนทำเรื่องที่ย้อนไม่ได้ในห้องแชท · คู่กับ src/components/AskSheet.tsx
-struct AskSheet: View {
+struct ChatAskSheet: View {
     let title: String
     let note: String
     /// ปุ่มที่ทำจริง (ตัวหนังสือแดง)
@@ -201,6 +201,8 @@ struct AskSheet: View {
     let no: String
     /// ปุ่มเรียงลงมา ปุ่มถอยเป็นปุ่มหลัก
     var stack = false
+    /// ปุ่มที่ทำจริงไม่ใช่เรื่องอันตราย (ไม่แดง)
+    var calm = false
     let onYes: () -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -229,7 +231,7 @@ struct AskSheet: View {
 
     private var back: some View { button(no, stack ? .white : Theme.ink, stack ? Theme.brand : Theme.fill) { dismiss() } }
     private var go: some View {
-        button(yes, Theme.bad, Theme.fill) {
+        button(yes, calm ? Theme.ink : Theme.bad, Theme.fill) {
             dismiss()
             onYes()
         }
@@ -278,7 +280,7 @@ private struct Unsending: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $actions.asking) { q in AskSheet(title: "ยกเลิกข้อความนี้?", note: note, yes: "ยกเลิกข้อความ", no: "เก็บไว้") { run(q.id) } }
+            .sheet(item: $actions.asking) { q in ChatAskSheet(title: "ยกเลิกข้อความนี้?", note: note, yes: "ยกเลิกข้อความ", no: "เก็บไว้") { run(q.id) } }
             .sensoryFeedback(.success, trigger: done)
     }
 

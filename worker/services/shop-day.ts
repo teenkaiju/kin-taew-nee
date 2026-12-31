@@ -3,6 +3,7 @@ import { orderChats } from "./pick.ts";
 import { openChat } from "../lib/chat-crypt.ts";
 import type { Env, Order } from "../types.ts";
 import { orderView, unpaidCaseSql } from "./orders.ts";
+import { applyStep } from "./order-step.ts";
 import { REFUND_CHAT_DAYS, refundKeepsChatSql } from "./refunds.ts";
 import { bkkMidnight } from "../../shared/invite.ts";
 
@@ -79,9 +80,11 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
   const orders = env.DB.prepare(
     `WITH ids AS (${ids})
      SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
+       st.from_status AS step_from, st.to_status AS step_to, st.pressed_at AS step_at,
        (SELECT COALESCE(SUM(e.amount), 0) FROM order_extras e WHERE e.order_id = o.id AND e.status IN ('paid_review','paid')) AS extras_paid,
        CASE WHEN ${unpaidCaseSql("o.id")} = 'open' THEN 'open' WHEN ${unpaidCaseSql("o.id")} IS NOT NULL THEN 'closed' END AS not_paid_report
      FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
+     LEFT JOIN order_steps st ON st.order_id = o.id
      ORDER BY o.created_at`
   ).bind(shopId, since);
   // หาออเดอร์ชุดเดิมใน SQL (ไม่ส่ง id ทีละตัว: D1 รับค่าได้ไม่เกิน 100 ตัวต่อคำสั่ง)
@@ -96,7 +99,10 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
      SELECT n.order_id, n.id, n.item_id, n.body, n.created_at FROM ids JOIN order_shop_notes n ON n.order_id = ids.id ORDER BY n.created_at, n.rowid`
   ).bind(shopId, since);
   const [o, i, n] = await env.DB.batch([orders, items, notes]);
-  const rows = o.results as ShopOrderRow[];
+  // ร้านกดเลื่อนสถานะไว้ ยังไม่ครบ 10 วินาที: ร้านเห็นสถานะใหม่แล้ว (services/order-step.ts)
+  const rows = (o.results as (ShopOrderRow & { step_from: Order["status"] | null; step_to: Order["status"]; step_at: number })[]).map(
+    ({ step_from, step_to, step_at, ...r }): ShopOrderRow => applyStep(r, step_from && { from_status: step_from, to_status: step_to, pressed_at: step_at })
+  );
   // ข้อความล่าสุดและที่ยังไม่อ่าน มาจากฐานแชท
   const chats = await orderChats(
     env,

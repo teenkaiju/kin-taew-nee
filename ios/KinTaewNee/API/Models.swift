@@ -496,9 +496,9 @@ struct ChatResponse: Decodable {
         var refund: Refund? = nil
         /// หมายเหตุทั้งออเดอร์
         var shopNotes: [ShopNote]? = nil
+        struct Line: Decodable, Hashable, Noted { let name: String; let qty: Int; var note: String? = nil; var shopNotes: [ShopNote]? = nil }
         /// ออเดอร์จบแล้วและมีใบเสร็จ
         var receipt: Bool? = nil
-        struct Line: Decodable, Hashable, Noted { let name: String; let qty: Int; var note: String? = nil; var shopNotes: [ShopNote]? = nil }
     }
     struct Refund: Decodable, Hashable { let amount: Int; let status: String }
     let messages: [ChatMessage]

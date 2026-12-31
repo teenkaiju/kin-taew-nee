@@ -30,7 +30,9 @@ final class PhoneTests: XCTestCase {
 
     private func screen() -> String {
         func texts(_ s: XCUIElementSnapshot) -> [String] { (s.elementType == .staticText || s.elementType == .button ? [s.label] : []) + s.children.flatMap(texts) }
-        return ((try? app.snapshot()).map(texts) ?? []).prefix(60).joined(separator: " | ")
+        let all = (try? app.snapshot()).map(texts) ?? []
+        // หัวและท้ายจอ: แผ่นที่เปิดทับอยู่ท้ายรายการ
+        return (all.count <= 80 ? all : all.prefix(40) + ["…"] + all.suffix(40)).joined(separator: " | ")
     }
 
     @discardableResult
@@ -359,6 +361,9 @@ final class PhoneTests: XCTestCase {
         tap(app.buttons["ใส่ฟรี"].firstMatch, "ใส่ฟรี")
         let line = button("ใส่ในออเดอร์แล้ว: สวัสดีค่ะ")
         XCTAssertTrue(line.waitForExistence(timeout: 10), "ไม่มีบรรทัดในแชท")
+        // แผ่นใส่หมายเหตุต้องปิดสนิทก่อน ไม่อย่างนั้นการแตะไปโดนแผ่นที่กำลังปิด
+        for _ in 0 ..< 20 where app.buttons["ใส่ฟรี"].firstMatch.exists { usleep(250_000) }
+        XCTAssertFalse(app.buttons["ใส่ฟรี"].firstMatch.exists, "ใส่แล้วแผ่นต้องปิดเอง")
         shot("37r-note-line")
         tap(line, "บรรทัดหมายเหตุ")
         see("ลบออก")
@@ -366,6 +371,22 @@ final class PhoneTests: XCTestCase {
         tap(app.buttons["ลบออก"].firstMatch, "ลบออก")
         for _ in 0 ..< 20 where line.exists { usleep(500_000) }
         XCTAssertFalse(line.exists, "ลบแล้วบรรทัดในแชทต้องหาย")
+    }
+
+    /// กดเรียกลูกค้าผิด: มีแถบนับถอยหลัง ย้อนแล้วใบเดิมกลับมาช่องกำลังทำ
+    func test2OrderUndo() {
+        open("orders")
+        tap(button("กำลังทำ "), "ช่องกำลังทำ")
+        tap(button("เรียกลูกค้า"), "เรียกลูกค้า")
+        see("แจ้งลูกค้าในอีก", 8)
+        shot("37z-undo-bar")
+        let back = app.buttons["ย้อนกลับ"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "ไม่มีปุ่มย้อนกลับ")
+        back.tap()
+        see("ยังไม่ได้แจ้งลูกค้า", 10)
+        shot("37za-undone")
+        tap(button("กำลังทำ "), "ช่องกำลังทำ")
+        see("เรียกลูกค้า")
     }
 
     /// เก็บเงินเพิ่มด้วย QR: ใส่จำนวนเงิน ส่งในแชท แล้วยกเลิก
@@ -608,6 +629,10 @@ final class PhoneTests: XCTestCase {
         tap(button("รับพร้อมกัน 2 ใบ"), "รับพร้อมกัน")
         see("รับแล้ว 2 ใบ เหลือตรวจสลิป 1")
         shot("42-accepted")
+        // ย้อนทีละใบแล้วรับใหม่: หลังบ้านต้องได้ครบเหมือนเดิม (ci-shop-verify.sh rush)
+        see("แจ้งลูกค้าในอีก")
+        see("ย้อนทั้งหมด")
+        shot("42a-undo-many")
         XCTAssertFalse(button("รับพร้อมกัน").exists, "รับแล้วหน้าออเดอร์ใหม่ต้องปิด")
     }
 

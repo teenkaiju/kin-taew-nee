@@ -305,6 +305,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
   - `receipt_down: true` = คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว ให้บอกว่าลองใหม่ ไม่ใช่ "ไม่มีใบเสร็จ"
 - `GET /orders/history?month=YYYY-MM` → `orders[]` เพิ่ม `pay_at` (เวลาที่จ่าย ใช้จัดเดือนและวัน) `paid_total` (รวมส่วนเพิ่ม) `receipt_state` (`null` = ยังไม่มีใบเสร็จ) · `paid` `refunded` `spent` นับจากเงินที่จ่ายจริง · `partial: true` = ใบเก่ายังไม่ครบ
 - `GET /orders/:id/messages` → `order.receipt` (`true` เมื่อออเดอร์จบแล้วและมีใบเสร็จ เฉพาะลูกค้า)
+- เงินที่ร้านเก็บเพิ่มด้วย QR (#211) อยู่ใน `receipt.extras` เป็นบรรทัดเดียว: `name` = เหตุผลที่ร้านพิมพ์ (ไม่พิมพ์ = "เก็บเงินเพิ่ม") `qty` = 1 · ขึ้นเมื่อร้านยืนยันว่าเงินเข้าแล้วเท่านั้น
 
 ## แจ้งเตือนสด — ช่อง `live` ใน `GET /orders/:id`
 
@@ -640,9 +641,10 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shop/orders/done` | | `since` `orders[]` `walkins[]` ที่จบแล้ววันนี้ | |
 | `GET /shop/badges` | | `new_orders` `chat_unread` `ask_unread` `support_unread` `alerts_unread` `refunds_pending` ตัวเลขบนแท็บ | |
 | `GET /shop/live/ws` | WebSocket | สัญญาณว่าออเดอร์ของร้านเปลี่ยน | |
-| `POST /shop/orders/:id/confirm-payment` | | `ok` เงินเข้าแล้ว รับออเดอร์ → `preparing` | 409 ไม่ได้รอตรวจสลิป |
+| `POST /shop/orders/:id/confirm-payment` | `undo?: true` แอปมีปุ่มย้อนกลับ | `ok` `status` เงินเข้าแล้ว รับออเดอร์ → `preparing` · ส่ง `undo` = ได้ `undo{id, from, to, left_ms}` ลูกค้ายังไม่รู้จนครบ 10 วินาที (`null` = แจ้งไปแล้ว) | 409 ไม่ได้รอตรวจสลิป หรือมีคนกดไปแล้ว |
 | `POST /shop/orders/:id/recheck-slip` | | `found` ธนาคารตอบว่าเจอไหม | 409 ตรวจไม่ได้ตอนนี้ |
-| `POST /shop/orders/:id/advance` | | `status` ขั้นถัดไปตามวิธีรับ | 409 ไปต่อไม่ได้ |
+| `POST /shop/orders/:id/advance` | `undo?: true` · `from?` สถานะบนจอ (กันอีกเครื่องกดไปก่อนแล้วข้ามขั้น) | `status` ขั้นถัดไปตามวิธีรับ · `undo` เหมือนข้างบน (พร้อมรับ ออกไปส่ง เสิร์ฟ) | 409 ไปต่อไม่ได้ หรือ `from` ไม่ตรง |
+| `POST /shop/orders/:id/undo` | `id` จาก `undo.id` | `status` สถานะเดิม | 409 `too_late` แจ้งลูกค้าไปแล้ว |
 | `POST /shop/orders/:id/reject` | `reason?` ลูกค้าเห็น · `not_paid?` ไม่พบเงินเข้า | `ok` | 409 · `not_paid` หลังทีมงานตรวจแล้วว่าเงินเข้า |
 | `POST /shop/orders/:id/not-paid` | `note?` | `ok` แจ้งทีมงานภายหลังว่าเงินไม่เข้า | 409 ยังไม่ยืนยัน เกิน 7 วัน หรือทีมงานปิดเรื่องของออเดอร์นี้แล้ว |
 | `POST /shop/orders/:id/assign` | `courier_id` หรือ `null` ให้หน้าร้านส่งเอง | `ok` | 409 มอบไม่ได้ หรือคนส่งปิดรับงาน |
@@ -672,7 +674,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 |---|---|---|---|
 | `GET /shop/deliveries` | | `jobs[]{id, code, status, queue_no, items[], total, paid, customer_name, phone, delivery_lat, delivery_lng, delivery_note, distance_m, arrived_at, photo, chat_unread, chat_last, updated_at}` · `on_duty` · `shop{name, lat, lng}` · `phone` มีค่าเฉพาะตอนกำลังไปส่ง | 403 |
 | `POST /shop/duty` | `on` | `on_duty` | 403 |
-| `POST /shop/deliveries/:id/out` | | `status: "delivering"` ออกจากร้าน | 409 สถานะเปลี่ยนแล้ว |
+| `POST /shop/deliveries/:id/out` | `undo?: true` | `status: "delivering"` ออกจากร้าน · `undo` เหมือน `advance` | 409 สถานะเปลี่ยนแล้ว |
+| `POST /shop/deliveries/:id/undo` | `id` จาก `undo.id` | `status` สถานะเดิม | 409 `too_late` |
 | `POST /shop/deliveries/:id/here` | | `ok` ถึงจุดส่งแล้ว ลูกค้าได้แจ้งเตือน | 409 |
 | `POST /shop/deliveries/:id/done` | JSON เปล่า หรือ multipart `file` | `status: "delivered"` · `photo` | 400 · 409 |
 | `POST /shop/deliveries/:id/photo` | multipart `file` ส่งรูปตามหลัง | `photo` | 409 |
