@@ -28,6 +28,7 @@ import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.openWords
+import com.kintaewnee.shop.ui.screens.NotePrefs
 import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.userMessage
 import kotlinx.coroutines.CancellationException
@@ -156,6 +157,8 @@ class ShopStore {
         if (watch == w) return
         watch = w
         if (w != Watch.Badges) launchApp { loadOrders() }
+        // เห็นออเดอร์แล้ว แจ้งเตือนหมวดออเดอร์ถือว่าอ่าน
+        if (w == Watch.Orders) launchApp { quiet { Api.run("POST", "/notifications/read", mapOf("category" to "order")) } }
     }
 
     // MARK: ร้าน
@@ -293,7 +296,7 @@ class ShopStore {
                     if (!takeover) Toast.show(if (added.size == 1) "ออเดอร์ใหม่ #${added[0].code} · รอตรวจสลิป" else "ออเดอร์ใหม่ ${added.size} รายการ · รอตรวจสลิป")
                     fresh = added.map { it.id }.toSet()
                     if (takeover) incoming = waiting
-                } else if (late.isEmpty() && unread > (seenUnread ?: unread)) {
+                } else if (late.isEmpty() && unread > (seenUnread ?: unread) && !NotePrefs.muted("chat")) {
                     Chime.play(Chime.Name.Chat)
                 }
             }

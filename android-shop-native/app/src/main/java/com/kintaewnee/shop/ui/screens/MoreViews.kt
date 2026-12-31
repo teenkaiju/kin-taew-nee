@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -37,14 +34,12 @@ import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.DeliveriesResponse
 import com.kintaewnee.shop.api.DisputeResponse
-import com.kintaewnee.shop.api.NotificationsResponse
 import com.kintaewnee.shop.api.PaybackResponse
 import com.kintaewnee.shop.api.ProblemsResponse
 import com.kintaewnee.shop.api.RefundsResponse
 import com.kintaewnee.shop.api.ReportResponse
 import com.kintaewnee.shop.api.ReviewsResponse
 import com.kintaewnee.shop.api.ShopRefund
-import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
@@ -68,7 +63,6 @@ import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.NoteBox
 import com.kintaewnee.shop.ui.components.Page
-import com.kintaewnee.shop.ui.components.PhoneTitle
 import com.kintaewnee.shop.ui.components.Pill
 import com.kintaewnee.shop.ui.components.PrimaryButton
 import com.kintaewnee.shop.ui.components.SecondaryButton
@@ -79,7 +73,6 @@ import com.kintaewnee.shop.ui.components.StatBox
 import com.kintaewnee.shop.ui.components.SwitchRow
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.Tone
-import com.kintaewnee.shop.ui.components.card
 import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.grid
 import com.kintaewnee.shop.ui.components.rememberColumns
@@ -88,7 +81,6 @@ import com.kintaewnee.shop.ui.components.rememberPhotoPicker
 import com.kintaewnee.shop.ui.dayShort
 import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.num
-import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.semibold
@@ -126,38 +118,6 @@ fun LeaveCard() {
         }
     }
     AskDialog(ask) { ask = null }
-}
-
-/** root = แท็บแจ้งเตือนบนมือถือ (หัวใหญ่แบบแท็บอื่น) */
-@Composable
-fun NotificationsPage(root: Boolean = false) {
-    val list = rememberLoader<NotificationsResponse>("/notifications?lang=th")
-    val d = list.data
-    LaunchedEffect(d) {
-        if (d?.notifications?.any { !it.read } == true) {
-            quiet { Api.run("POST", "/notifications/read") }
-            App.store.alertsSeen()
-            App.session.refreshUnread()
-        }
-    }
-    // มีเรื่องใหม่เข้ามาระหว่างเปิดหน้านี้ค้างไว้
-    LaunchedEffect(App.store.alertsUnread) { if ((App.store.alertsUnread ?: 0) > 0 && d != null) list.load() }
-    val columns = rememberColumns()
-    LazyPage("แจ้งเตือนของร้าน", refresh = { list.load() }, gap = 8.dp, header = if (root) ({ PhoneTitle("แจ้งเตือน") }) else null) {
-        if (d == null) return@LazyPage item { LoadingOrError(list.error) { list.load() } }
-        if (d.notifications.isEmpty()) item { EmptyNote("ยังไม่มีแจ้งเตือน") }
-        grid(d.notifications, columns, { it.id }, "noti", 8.dp) { n, m ->
-            Row(m.tap(n.url != null) { n.url?.let { App.router.open(it) } }.card(), Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.padding(top = 8.dp).size(8.dp).clip(CircleShape).background(if (n.read) Color.Transparent else K.colors.brand))
-                Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                    T(n.title, if (n.read) KType.body else KType.body.semibold())
-                    if (!n.body.isNullOrEmpty()) T(n.body, KType.subheadline, K.colors.muted)
-                    T(if (BKK.isToday(n.createdAt)) BKK.time(n.createdAt) else BKK.dayTime(n.createdAt), KType.caption, K.colors.muted)
-                }
-            }
-        }
-        item { Hint("เก็บย้อนหลัง ${d.days ?: 7} วัน") }
-    }
 }
 
 // ---------- คืนเงิน ----------

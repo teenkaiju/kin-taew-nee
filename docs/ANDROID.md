@@ -60,6 +60,5 @@
 | วิดเจ็ตหน้าร้านตอนนี้ | ร้านค้า | [WIDGETS.md](WIDGETS.md) กติกาและ API · `ios-shop/LiveShared/ShopWidget.swift` | `POST /widget/token` `GET /widget` · ทำแบบเดียวกับแอปลูกค้า `store/HomeWidgets.kt` (RemoteViews ไม่ต้องเพิ่มไลบรารี) |
 | เข้าด้วย Google ในแอปร้านค้า | ร้านค้า | โค้ดมีแล้ว | เจ้าของต้องสร้าง OAuth client ของ `com.kintaewnee.shop` + SHA-1 |
 | หน้า Token 3 การ์ด และหน้าโปรโมทร้าน | ร้านค้า | `TokenStaffViews.swift` TokensPage AdsPage | API เดิม · กติกาอยู่หลังปุ่ม "คิดเงินยังไง" และ ⓘ · ห้ามมีปุ่มหรือข้อความเติม Token |
-| แจ้งเตือนแยกหมวด | ร้านค้า | `InboxViews.swift` | `GET /shop/inbox?lang=` → `todo[] notes[]{category,thread,…} categories[] prefs days` (ยุบแถวที่ `thread` เดียวกัน) · `PUT /shop/inbox/prefs {หมวด: true/false}` · `POST /notifications/read {category:"order"}` ตอนเปิดหน้าออเดอร์ · `GET /notifications` เดิมยังใช้ได้ |
 
 งานที่ทีมเดิมทำ Android ไว้ให้แล้วและกำลังทดสอบ **ไม่ต้องทำซ้ำ**: เพิ่มเมนูหน้าเดียว แผงเมนูแชทลูกค้า และตอบเมนูแทน (#128)

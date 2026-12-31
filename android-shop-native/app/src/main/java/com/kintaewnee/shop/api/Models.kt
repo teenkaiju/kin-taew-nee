@@ -711,9 +711,14 @@ data class ReportResponse(
 }
 
 @Serializable
-data class NotificationsResponse(val notifications: List<Note> = emptyList(), val days: Int? = null) {
-    @Serializable data class Note(val id: String, val kind: String, val title: String, val body: String? = null, val url: String? = null, val createdAt: Long, val read: Flag = false)
+data class ShopInbox(
+    val todo: List<Todo> = emptyList(), val notes: List<Note> = emptyList(), val categories: List<String> = emptyList(),
+    val prefs: Map<String, Boolean> = emptyMap(), val days: Int = 30,
+) {
+    @Serializable data class Todo(val kind: String, val title: String, val action: String, val url: String)
+    @Serializable data class Note(val id: String, val kind: String, val category: String, val thread: String, val title: String, val body: String? = null, val url: String, val createdAt: Long, val read: Flag = false)
 }
+@Serializable data class InboxPrefs(val prefs: Map<String, Boolean> = emptyMap())
 
 @Serializable data class PromoSchedule(val days: List<Int>, val from: Int, val to: Int)
 @Serializable
