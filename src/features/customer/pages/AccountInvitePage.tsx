@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { CopyIcon, useCopied } from "@/lib/transitions.tsx";
 import { api, baht } from "@/lib/api.ts";
-import { Link, navigate } from "@/app/router.tsx";
+import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
