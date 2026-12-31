@@ -53,6 +53,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kintaewnee.shop.App
@@ -61,6 +62,7 @@ import com.kintaewnee.shop.api.ChatSettings
 import com.kintaewnee.shop.api.Role
 import com.kintaewnee.shop.store.AppUpdate
 import com.kintaewnee.shop.store.ShopStore.Phase
+import com.kintaewnee.shop.store.ShopWidgets
 import com.kintaewnee.shop.ui.Motion
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.Tab
@@ -180,6 +182,15 @@ private fun ShopTabs() {
     // ดูแลออเดอร์ของร้านได้: ออเดอร์ใหม่ขึ้นเต็มจอ · ตรวจสลิป: จอกว้างเต็มจอ มือถือเป็นหน้าในแท็บออเดอร์
     val takesOrders = store.role != Role.Delivery && shop.approved
     LaunchedEffect(takesOrders) { store.takeover = takesOrders }
+    LaunchedEffect(router.job, screen.wide) {
+        val id = router.job ?: return@LaunchedEffect
+        when {
+            store.role != Role.Delivery -> router.job = null
+            screen.wide -> { router.root(Tab.Home); router.tab = Tab.Home }
+            else -> router.pushJob(id)
+        }
+    }
+    WidgetWatch()
     if (screen.wide) {
         WideShell(tabs, tab, takesOrders) {
             if (split) SplitTab(tab, stack, holder, shop.approved, store.role) else Pages(tab, stack, holder, shop.approved, store.role)
@@ -197,6 +208,15 @@ private fun ShopTabs() {
         }
         AnimatedVisibility(covered, enter = slideInVertically(Motion.move()) { it } + fadeIn(Motion.move()), exit = slideOutVertically(Motion.move()) { it } + fadeOut(Motion.move())) { PhoneIncoming() }
     }
+}
+
+/** วิดเจ็ตโหลดใหม่เมื่อจำนวนที่โชว์เปลี่ยน และตอนออกจากแอป */
+@Composable
+private fun WidgetWatch() {
+    val store = App.store
+    val key = listOf(store.role, store.shop?.isOpen, store.shop?.openState, store.newOrders, store.activeJobs, store.orders?.groupingBy { it.status }?.eachCount()).joinToString()
+    LaunchedEffect(key) { ShopWidgets.changed(key) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ShopWidgets.refresh() }
 }
 
 /** หน้ามือถือที่เว้นที่ให้แถบนำทางของเครื่องเอง */

@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.DeliveriesResponse
 import com.kintaewnee.shop.api.DeliveryJob
@@ -94,6 +95,7 @@ fun WideJobs(list: Loader<DeliveriesResponse>) {
     var closing by remember { mutableStateOf<DeliveryJob?>(null) }
     val step: (DeliveryJob, String) -> Unit = { j, s -> if (s == "done") closing = j else list.go({ Feedback.success() }) { Api.run("POST", "/shop/deliveries/${j.id}/$s") } }
     LaunchedEffect(list.error) { list.error?.let { Toast.show(it) } }
+    LaunchedEffect(App.router.job) { App.router.job?.let { picked = it; App.router.job = null } }
     closing?.let { j -> DeliverSheet(j, onClose = { closing = null }) { list.load() } }
     Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(GAP)) {
         Column(Modifier.width(screen.list).fillMaxHeight(), Arrangement.spacedBy(10.dp)) {

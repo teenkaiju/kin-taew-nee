@@ -11,6 +11,7 @@ import com.kintaewnee.shop.api.AuthConfig
 import com.kintaewnee.shop.api.Me
 import com.kintaewnee.shop.api.TokenPair
 import com.kintaewnee.shop.store.Outbox
+import com.kintaewnee.shop.store.ShopWidgets
 import com.kintaewnee.shop.ui.components.LoaderCache
 import com.kintaewnee.shop.userMessage
 import java.io.IOException
@@ -183,6 +184,7 @@ class Session {
         quiet { Api.run("POST", "/auth/app/logout") }
         Api.tokens.clear()
         LoaderCache.clear()
+        ShopWidgets.forget()
         App.router.reset()
         intent = ""
         me = Me()
@@ -194,6 +196,7 @@ class Session {
         Api.run("DELETE", "/account?with_shop=1")
         Api.tokens.clear()
         LoaderCache.clear()
+        ShopWidgets.forget()
         App.router.reset()
         intent = ""
         me = Me()

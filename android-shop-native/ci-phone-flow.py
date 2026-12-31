@@ -369,6 +369,31 @@ def staff():
     shot("36c-blocked")
 
 
+def widget():
+    """วิดเจ็ตหน้าร้านตอนนี้: ทุกแบบในหน้าเดียว แล้ววางบนหน้าจอโฮมจริง แตะแล้วเปิดแอป"""
+    open_page("orders", extra="--ez ktn.widgets true")
+    see("ออเดอร์รอรับ")
+    see("ปิดรับชั่วคราว")
+    see("กำลังส่ง 2 จุด")
+    shot("60-widgets")
+    W, H = screen()
+    adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.8)), str(W // 2), str(int(H * 0.2)), "400")
+    time.sleep(1)
+    see("เปิดแอปเพื่อเริ่มใช้")
+    shot("60b-widgets-end")
+    open_page("orders")
+    adb("shell", f"am start -n {PKG}/.MainActivity --activity-single-top --ez ktn.pin true")
+    time.sleep(4)
+    shot("60c-widget-pin")
+    press("Add", exact=True, wait=3)
+    adb("shell", "input", "keyevent", "HOME")
+    time.sleep(8)
+    see("ออเดอร์รอรับ")
+    shot("60d-widget-home")
+    press("ออเดอร์รอรับ", wait=6)
+    see("สถานะร้าน")
+
+
 def many():
     """A111 A112 จ่ายครบ · A113 สลิปขาด (A101 เข้าครัวแล้วใน ci-phone.sh)"""
     open_page("orders", extra="--es ktn.new_order 1")
@@ -498,6 +523,6 @@ def pending():
     sql("UPDATE shops SET status = 'approved' WHERE id = 'demo-shop-1'")
 
 
-for part in (orders, owner, holidays, deals, staff, many, setup, pending, entry):
+for part in (orders, owner, holidays, deals, staff, widget, many, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)

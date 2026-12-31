@@ -85,6 +85,7 @@ class Router {
     fun reset() {
         tab = Tab.Home
         slip = null
+        job = null
         lane = Lane.New
         stacks.values.forEach { it.clear() }
     }
@@ -98,6 +99,13 @@ class Router {
     fun home(l: Lane) {
         lane = l
         show(Tab.Home)
+    }
+
+    /** งานส่งที่กดมาจากวิดเจ็ตหรือแจ้งเตือนสด (จอกว้างเลือกงานนั้นในรายการ มือถือเปิดเป็นหน้า) */
+    var job by mutableStateOf<String?>(null)
+    fun pushJob(id: String) {
+        job = null
+        show(Tab.Home, Route.Job(id))
     }
 
     /** มือถือ: ตรวจสลิปเป็นหน้าที่เลื่อนเข้ามาในแท็บออเดอร์ */
