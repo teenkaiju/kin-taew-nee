@@ -74,8 +74,7 @@ struct AskView: View {
             } else {
                 Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
             }
-        } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.ink) }
-            .accessibilityLabel("ตัวเลือกแชท")
+        } label: { Label("ตัวเลือกแชท", systemImage: "ellipsis").labelStyle(.iconOnly).foregroundStyle(Theme.ink) }
     }
 
     private var room: some View {
