@@ -281,10 +281,16 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
   - การ์ดออเดอร์ที่ขึ้นเอง (ช่องเพิ่ม ไม่มีก็ได้): `order.placed_at` เวลาที่จ่าย (`null` = ไม่มีการ์ด) · `items[]{name,qty,note}` · `ahead` จำนวนคิวที่เหลือ · `arrived` · `reason` เหตุผลที่ยกเลิก · `refund{amount,status}` หรือ `null` (คนส่งได้ `null` เสมอ) · `events[].key` = accepted ready out served arrived delivered completed cancelled rejected
 - `GET /orders/:id/chat/shareable` ออเดอร์ของฉันที่ร้านนี้ (30 วัน) ให้เลือกส่ง
 - ขอเพิ่มเมนู (ตาราง `order_extras`): `POST /orders/:id/extras` `{items:[{item_id, qty}], note}` → ร้าน `POST .../extras/:eid/answer {accept}` → ลูกค้า `GET .../extras/:eid/qr` (ข้อความ QR พร้อมเพย์ของร้าน เฉพาะยอดส่วนเพิ่ม) แล้ว `POST .../extras/:eid/slip` (multipart file + qr ตรวจเหมือนสลิปออเดอร์) → ร้าน `POST .../extras/:eid/confirm {ok}` · ลูกค้ายกเลิกได้ก่อนจ่าย `POST .../extras/:eid/cancel`
+- ร้านเก็บเงินเพิ่มด้วย QR (#211): `POST /orders/:id/charges {amount, note?}` สร้างแถวใน `extras` ที่ `asked_by: "shop"` `items` ว่าง และ `status` เริ่มที่ `accepted` (รอลูกค้าจ่าย) · QR สลิป และยืนยันเงินใช้คำสั่งเดิม · `POST .../extras/:eid/cancel` ลูกค้ากด = ไม่จ่าย (`rejected`) ร้านกด = `cancelled` · ร้านยืนยัน `{ok:true}` ได้ทั้งตอน `paid_review` และตอนรอสลิปใหม่ (`accepted` ที่มี `has_slip`) · ข้อความในแชทเป็น `kind: "charge"` `meta.extra_id` แอปที่ยังไม่รู้จักแสดง `body`
 - เงินเข้าพร้อมเพย์ของร้านโดยตรง ไม่แก้ `orders.total` · `GET /orders/:id` มี `extras_total` (ยอดใหม่ = total + extras_total)
 - ออเดอร์จบแล้วส่งข้อความได้อีก 24 ชม.: `GET /orders/:id/messages` ส่ง `open: true` พร้อม `deletes_at` (เวลาที่แชทปิดและลบ)
 - ลบแชทฝั่งตัวเอง: `DELETE /orders/:id/chat` (ลูกค้า เจ้าของร้าน หน้าร้าน) · `DELETE /shops/:id/ask` (ลูกค้า) · `DELETE /shop/asks/:id` (ร้าน) · 409 `chat_pending` = มีเรื่องที่ต้องตอบค้างอยู่ · `GET /shop/orders` มี `chat_hidden` = ร้านลบแล้วและยังไม่มีข้อความใหม่ หรือออเดอร์จบโดยไม่เคยคุยกัน (ไม่ต้องแสดงแถวในรายการแชท)
-- ส่งรูปในแชท (ลูกค้าและร้าน): `POST /orders/:id/messages/photo` multipart `file` (JPG/PNG/WEBP ไม่เกิน 3 MB · แอปย่อเป็น WebP 1280px คุณภาพ 75 ก่อนส่ง) → ข้อความ `kind: "image"` `meta: { photo }` · ดูรูป `GET /orders/:id/messages/:mid/photo` (ต้องส่ง token · เฉพาะลูกค้าและร้านของออเดอร์ แอดมินดูได้เฉพาะรูปที่ถูกแจ้ง) · ส่งได้ไม่จำกัดจำนวน · เก็บเข้ารหัสใน R2 `chat/{orderId}/` ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด
+- ส่งรูปในแชท (ลูกค้าและร้าน): `POST /orders/:id/messages/photo` multipart `file` (JPG/PNG/WEBP ไม่เกิน 3 MB · แอปย่อเป็น WebP 1280px คุณภาพ 75 ก่อนส่ง) · ช่องเสริม `thumb` (รูปเล็ก WebP/JPG ด้านยาว 320px ไม่เกิน 200 KB) `w` `h` (ขนาดรูปเต็ม) ไม่ส่งก็ได้ ใช้กับการส่งรูปทุกห้องและรูปตอนส่งถึง → ข้อความ `kind: "image"` `meta: { photo, sm, w, h }` · ดูรูป `GET /orders/:id/messages/:mid/photo` เติม `?s=1` = รูปเล็ก ไม่มีรูปเล็กได้รูปเต็ม (ใช้ได้ทุกที่อยู่รูปในแชท) (ต้องส่ง token · เฉพาะลูกค้าและร้านของออเดอร์ แอดมินดูได้เฉพาะรูปที่ถูกแจ้ง) · ส่งได้ไม่จำกัดจำนวน · เก็บเข้ารหัสใน R2 `chat/{orderId}/` ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด
+- ตอบกลับข้อความ (ทุกห้อง): ส่ง `reply_to` (รหัสข้อความในห้องเดียวกัน ไม่ส่งก็ได้) ไปกับ `POST` ข้อความของห้องนั้น · ข้อความที่ตอบมี `reply: { id, body, kind, mine, gone?, by?, author_name? }` · `gone` = `deleted` หรือ `unsent` (body ว่างหรือไม่ต้องแสดง) · รหัสที่ไม่มีในห้อง = 400
+- ยกเลิกข้อความ: `DELETE /orders/:id/messages/:mid` · `DELETE /shops/:id/ask/messages/:mid` (ลูกค้า) · `DELETE /shop/asks/:id/messages/:mid` (ร้าน) · ข้อความที่คนเปิดอยู่ยกเลิกได้มี `unsend_until` (วินาที) ให้โชว์เมนูถึงเวลานั้น · เกินเวลา = 409 `too_late` · ข้อความที่ยกเลิกแล้วมี `kind: "unsent"` และ `body` = "ยกเลิกข้อความแล้ว" (แอปที่ยังไม่รู้จักแสดง body ได้เลย) · ข้อความถามก่อนสั่งมี `kind` เพิ่ม
+- สติกเกอร์ (ทุกห้อง): ส่ง `{ "kind": "sticker", "sticker": "<รหัส>", "reply_to"? }` ไปที่ `POST` ข้อความของห้องนั้น ไม่ต้องส่ง `body` · รหัส `hello thanks ok wait cooking done coming here yummy hungry sorry nevermind` รหัสอื่น = 400 · ข้อความที่ได้มี `kind: "sticker"` `sticker` และ `body` = "สติกเกอร์ สวัสดี" (แอปที่ยังไม่รู้จักแสดง body)
+- `GET /orders/:id/messages` มี `quick_now[]` = ข้อความด่วนของคนที่เปิดอยู่ตามสถานะตอนนี้ (ลูกค้า ร้าน คนส่ง) · `quick` ของเดิมยังอยู่
+- หมายเหตุที่ร้านใส่ในออเดอร์จากแชท (#213): ช่องใหม่ `shop_notes[]{id, body}` ใน `items[]` และในตัวออเดอร์ (ทั้งออเดอร์) ของ `GET /orders/:id` · `GET /shop/orders` · `GET /shop/orders/done` · `GET /orders/:id/messages` (`order.items[]` `order.shop_notes`) · `note` เดิมยังเป็นของที่ลูกค้าเขียน แสดงต่อกันด้วย " · " · `events[]` มี `key: "note"` พร้อม `note_id` `note` (แอปที่ยังไม่รู้จักแสดง `text` ได้เลย)
 
 ## แจ้งเตือนแอป iOS — `POST /push/apns`
 
@@ -299,6 +305,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
   - `receipt_down: true` = คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว ให้บอกว่าลองใหม่ ไม่ใช่ "ไม่มีใบเสร็จ"
 - `GET /orders/history?month=YYYY-MM` → `orders[]` เพิ่ม `pay_at` (เวลาที่จ่าย ใช้จัดเดือนและวัน) `paid_total` (รวมส่วนเพิ่ม) `receipt_state` (`null` = ยังไม่มีใบเสร็จ) · `paid` `refunded` `spent` นับจากเงินที่จ่ายจริง · `partial: true` = ใบเก่ายังไม่ครบ
 - `GET /orders/:id/messages` → `order.receipt` (`true` เมื่อออเดอร์จบแล้วและมีใบเสร็จ เฉพาะลูกค้า)
+- เงินที่ร้านเก็บเพิ่มด้วย QR (#211) อยู่ใน `receipt.extras` เป็นบรรทัดเดียว: `name` = เหตุผลที่ร้านพิมพ์ (ไม่พิมพ์ = "เก็บเงินเพิ่ม") `qty` = 1 · ขึ้นเมื่อร้านยืนยันว่าเงินเข้าแล้วเท่านั้น
 
 ## แจ้งเตือนสด — ช่อง `live` ใน `GET /orders/:id`
 
@@ -520,10 +527,11 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 |---|---|---|---|
 | `GET /chats` | | `chats[]` แชทตามออเดอร์ · `asks[]` ถามก่อนสั่ง · `team{unread, last}` | |
 | `GET /chats/unread` | | `chats` `asks` `team` จำนวนที่ยังไม่อ่าน · `latest` ข้อความใหม่สุด `{order_id, code, shop_name, body, at}` · `latest_ask` | |
-| `GET /orders/:id/messages` | `?open=1` เปิดห้องอยู่ (นับว่าอ่านแล้ว) | `messages[]{id, sender, kind, body, meta, mine, by, created_at}` · `me` `open` `blocked` `muted` `courier` · `peer_seen_at` `peer_typing` · `extras[]` `events[]` `order` `shop` · `quick[]` ข้อความด่วนของร้าน · `deletes_at` | |
-| `POST /orders/:id/messages` | `body` ไม่เกิน 500 ตัว · หรือการ์ด `kind` `order` + `order_id` / `arrived` / `pickup` + `note` หรือ `lat` `lng` | `id` `created_at` | 403 `blocked` · 409 แชทปิดแล้ว |
+| `GET /orders/:id/messages` | `?open=1` เปิดห้องอยู่ (นับว่าอ่านแล้ว) | `messages[]{id, sender, kind, body, meta, mine, by, created_at}` · `me` `open` `blocked` `muted` `courier` · `peer_seen_at` `peer_typing` · `extras[]` (`asked_by` customer หรือ shop · `has_slip` `slip_uploaded_at` `updated_at`) `events[]` `order` `shop` · `can_charge` ร้านเก็บเงินเพิ่มได้ · `quick[]` ข้อความด่วนของร้าน · `deletes_at` | |
+| `POST /orders/:id/messages` | `body` ไม่เกิน 500 ตัว · หรือการ์ด `kind` `order` + `order_id` / `arrived` / `pickup` + `note` หรือ `lat` `lng` · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 403 `blocked` · 409 แชทปิดแล้ว |
 | `POST /orders/:id/messages/photo` | multipart `file` ไม่เกิน 3 MB | `id` `created_at` | 400 · 403 `blocked` · 409 |
 | `GET /orders/:id/messages/:mid/photo` | | รูป | 404 |
+| `DELETE /orders/:id/messages/:mid` | | `ok` ยกเลิกข้อความของฝั่งตัวเองภายใน 15 นาที (รูปตอนส่งถึงยกเลิกไม่ได้) | 403 · 404 · 409 `too_late` |
 | `POST /orders/:id/typing` | | `ok` บอกว่ากำลังพิมพ์ (ใช้เมื่อสายสดต่อไม่ได้) | |
 | `GET /orders/:id/ws` | WebSocket | สัญญาณว่ามีของใหม่ | ดู CHAT-REALTIME |
 | `POST /orders/:id/chat/mute` | `muted` | `muted` | |
@@ -531,7 +539,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `POST /orders/:id/report` | `reason` `message_id?` | `id` | 400 |
 | `GET /orders/:id/chat/shareable` | | `orders[]{id, code, item_summary, method, status, total, created_at}` ออเดอร์ที่ส่งเป็นการ์ดได้ | |
 | `POST /orders/:id/extras` | `items[]{item_id, qty}` ไม่เกิน 10 เมนู · `note?` | `id` `amount` `status: "pending"` | 409 ขอไม่ได้ตอนนี้ เมนูหมด หรือค้างครบ 3 คำขอ |
-| `POST /orders/:id/extras/:eid/cancel` | | `ok` | 409 |
+| `POST /orders/:id/charges` | (ร้าน คนส่งไม่ได้) `amount` สตางค์ 100–50000 · `note?` ไม่เกิน 140 ตัว | `id` | 400 `too_much` เกิน 500฿ หรือน้อยกว่า 1฿ · 409 `already_sent` ยอดนี้เพิ่งส่ง หรือเก็บเพิ่มตอนนี้ไม่ได้ · 403 `blocked` |
+| `POST /orders/:id/extras/:eid/cancel` | ลูกค้า · ร้านเฉพาะที่ `asked_by: "shop"` | `ok` `status` | 409 แนบสลิปแล้ว |
 | `POST /orders/:id/extras/:eid/answer` | (ร้าน) `accept` | `status` `accepted` หรือ `rejected` | 409 ตอบไปแล้ว |
 | `GET /orders/:id/extras/:eid/qr` | | `payload` ข้อความทำ QR · `amount` · `promptpay_name` | 410 |
 | `POST /orders/:id/extras/:eid/slip` | multipart เหมือนสลิปออเดอร์ | `status: "paid_review"` | เหมือนสลิปออเดอร์ |
@@ -540,13 +549,18 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /orders/:id/swaps` | (ร้าน) | `lines[]{id, name, qty, price, choices[]}` เมนูที่เสนอแทนได้ (ราคาเท่ากัน) | |
 | `POST /orders/:id/swaps` | (ร้าน) `line_id` `menu_item_id` | `id` | 403 `blocked` · 409 |
 | `POST /orders/:id/swaps/:mid/answer` | (ลูกค้า) `accept` | `ok` | 409 ตอบไปแล้ว |
+| `GET /orders/:id/notes` | (ร้าน คนส่งไม่ได้) | `code` `open` ยังใส่ได้ · `items[]{id, name, qty, options_text, note}` · `notes[]{id, item_id, body}` `item_id` ว่าง = ทั้งออเดอร์ | 404 |
+| `POST /orders/:id/notes` | (ร้าน) `body` ไม่เกิน 140 ตัว · `item_id?` ไม่ส่ง = ทั้งออเดอร์ | `id` ไม่เปลี่ยนราคา | 400 · 409 `food_ready` อาหารเสร็จหรือออเดอร์จบแล้ว · 409 ครบ 20 อัน |
+| `PATCH /orders/:id/notes/:nid` | (ร้าน) `body` | `ok` | 404 ถูกลบไปแล้ว · 409 `food_ready` |
+| `DELETE /orders/:id/notes/:nid` | (ร้าน) | `ok` | 404 · 409 `food_ready` |
 | `GET /shops/:id/ask` | | `messages[]{id, sender, body, mine, auto, created_at}` · `shop{id, name, open}` · `blocked` `keep_days` `peer_seen_at` `now` | |
-| `POST /shops/:id/ask` | `body` ไม่เกิน 500 ตัว | `id` `created_at` | 403 `blocked_by_shop` · 409 ร้านของตัวเอง หรือบล็อกร้านอยู่ |
+| `POST /shops/:id/ask` | `body` ไม่เกิน 500 ตัว · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 403 `blocked_by_shop` · 409 ร้านของตัวเอง หรือบล็อกร้านอยู่ |
+| `DELETE /shops/:id/ask/messages/:mid` | | `ok` ยกเลิกข้อความของตัวเองภายใน 15 นาที | 403 · 404 · 409 `too_late` |
 | `DELETE /shops/:id/ask` | | `ok` ลบฝั่งตัวเอง | |
 | `GET /shops/:id/ask/ws` | WebSocket | | |
 | `POST /shops/:id/ask/report` | `reason` | `ok` | 400 |
 | `GET /team-chat` | | `messages[]{id, sender, kind, body, author_name, mine, created_at}` · `case{no, topic, title, open, opened_at, closed_at, deletes_at, can_rate, stars, note}` หรือ `null` · `help[]` คำถามที่พบบ่อย · `peer_seen_at` `now` | |
-| `POST /team-chat/messages` | `body` ไม่เกิน 1,000 ตัว · `topic?` เรื่องที่ถาม (รหัสจาก `help[]`) | `id` `created_at` | 400 |
+| `POST /team-chat/messages` | `body` ไม่เกิน 1,000 ตัว · `topic?` เรื่องที่ถาม (รหัสจาก `help[]`) · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 400 |
 | `GET /team-chat/photos/:id` | | รูปที่ทีมงานส่ง | 404 |
 | `GET /team-chat/ws` | WebSocket | | |
 | `POST /team-chat/cases/:no/rate` | `stars` 1–5 · `note?` | `ok` | 400 ให้คะแนนไม่ได้แล้ว |
@@ -627,9 +641,10 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shop/orders/done` | | `since` `orders[]` `walkins[]` ที่จบแล้ววันนี้ | |
 | `GET /shop/badges` | | `new_orders` `chat_unread` `ask_unread` `support_unread` `alerts_unread` `refunds_pending` ตัวเลขบนแท็บ | |
 | `GET /shop/live/ws` | WebSocket | สัญญาณว่าออเดอร์ของร้านเปลี่ยน | |
-| `POST /shop/orders/:id/confirm-payment` | | `ok` เงินเข้าแล้ว รับออเดอร์ → `preparing` | 409 ไม่ได้รอตรวจสลิป |
+| `POST /shop/orders/:id/confirm-payment` | `undo?: true` แอปมีปุ่มย้อนกลับ | `ok` `status` เงินเข้าแล้ว รับออเดอร์ → `preparing` · ส่ง `undo` = ได้ `undo{id, from, to, left_ms}` ลูกค้ายังไม่รู้จนครบ 10 วินาที (`null` = แจ้งไปแล้ว) | 409 ไม่ได้รอตรวจสลิป หรือมีคนกดไปแล้ว |
 | `POST /shop/orders/:id/recheck-slip` | | `found` ธนาคารตอบว่าเจอไหม | 409 ตรวจไม่ได้ตอนนี้ |
-| `POST /shop/orders/:id/advance` | | `status` ขั้นถัดไปตามวิธีรับ | 409 ไปต่อไม่ได้ |
+| `POST /shop/orders/:id/advance` | `undo?: true` · `from?` สถานะบนจอ (กันอีกเครื่องกดไปก่อนแล้วข้ามขั้น) | `status` ขั้นถัดไปตามวิธีรับ · `undo` เหมือนข้างบน (พร้อมรับ ออกไปส่ง เสิร์ฟ) | 409 ไปต่อไม่ได้ หรือ `from` ไม่ตรง |
+| `POST /shop/orders/:id/undo` | `id` จาก `undo.id` | `status` สถานะเดิม | 409 `too_late` แจ้งลูกค้าไปแล้ว |
 | `POST /shop/orders/:id/reject` | `reason?` ลูกค้าเห็น · `not_paid?` ไม่พบเงินเข้า | `ok` | 409 · `not_paid` หลังทีมงานตรวจแล้วว่าเงินเข้า |
 | `POST /shop/orders/:id/not-paid` | `note?` | `ok` แจ้งทีมงานภายหลังว่าเงินไม่เข้า | 409 ยังไม่ยืนยัน เกิน 7 วัน หรือทีมงานปิดเรื่องของออเดอร์นี้แล้ว |
 | `POST /shop/orders/:id/assign` | `courier_id` หรือ `null` ให้หน้าร้านส่งเอง | `ok` | 409 มอบไม่ได้ หรือคนส่งปิดรับงาน |
@@ -641,7 +656,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `POST /shop/walkins/:id/advance` | | `status` | 409 |
 | `POST /shop/walkins/:id/cancel` | | `ok` | 409 |
 | `GET /shop/asks/:id` | | `messages[]` `customer_name` `blocked` `keep_days` `peer_seen_at` `now` | |
-| `POST /shop/asks/:id/messages` | `body` ไม่เกิน 500 ตัว | `id` `created_at` | 403 `blocked` |
+| `POST /shop/asks/:id/messages` | `body` ไม่เกิน 500 ตัว · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 403 `blocked` |
+| `DELETE /shop/asks/:id/messages/:mid` | | `ok` ยกเลิกข้อความของฝั่งร้านภายใน 15 นาที | 403 · 404 · 409 `too_late` |
 | `GET /shop/asks/:id/ws` | WebSocket | | |
 | `DELETE /shop/asks/:id` | | `ok` ลบฝั่งร้าน | |
 | `POST /shop/asks/:id/block` | | `ok` | 403 เจ้าของเท่านั้น |
@@ -658,7 +674,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 |---|---|---|---|
 | `GET /shop/deliveries` | | `jobs[]{id, code, status, queue_no, items[], total, paid, customer_name, phone, delivery_lat, delivery_lng, delivery_note, distance_m, arrived_at, photo, chat_unread, chat_last, updated_at}` · `on_duty` · `shop{name, lat, lng}` · `phone` มีค่าเฉพาะตอนกำลังไปส่ง | 403 |
 | `POST /shop/duty` | `on` | `on_duty` | 403 |
-| `POST /shop/deliveries/:id/out` | | `status: "delivering"` ออกจากร้าน | 409 สถานะเปลี่ยนแล้ว |
+| `POST /shop/deliveries/:id/out` | `undo?: true` | `status: "delivering"` ออกจากร้าน · `undo` เหมือน `advance` | 409 สถานะเปลี่ยนแล้ว |
+| `POST /shop/deliveries/:id/undo` | `id` จาก `undo.id` | `status` สถานะเดิม | 409 `too_late` |
 | `POST /shop/deliveries/:id/here` | | `ok` ถึงจุดส่งแล้ว ลูกค้าได้แจ้งเตือน | 409 |
 | `POST /shop/deliveries/:id/done` | JSON เปล่า หรือ multipart `file` | `status: "delivered"` · `photo` | 400 · 409 |
 | `POST /shop/deliveries/:id/photo` | multipart `file` ส่งรูปตามหลัง | `photo` | 409 |
@@ -699,7 +716,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |
 |---|---|---|---|
 | `GET /shop/support` | `?peek=1` ดูแค่ข้อความล่าสุด ไม่นับว่าอ่าน | `messages[]{id, sender, kind, body, meta, mine, created_at}` · `case` เหมือน `/team-chat` · `grant{id, status, requested_at, expires_at}` แอดมินขอช่วยตั้งค่า · `edits[]` แอดมินแก้อะไรไป · `help[]` — แบบ `peek`: `unread` `last` | |
-| `POST /shop/support/messages` | `body` · หรือ `kind` `order` + `order_id` / `problem` + `note` `topic?` / `setup` + `note` / `callback` + `phone` `when?` `note?` | `id` `created_at` | 400 |
+| `POST /shop/support/messages` | `body` · หรือ `kind` `order` + `order_id` / `problem` + `note` `topic?` / `setup` + `note` / `callback` + `phone` `when?` `note?` · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 400 |
 | `POST /shop/support/photo` | multipart `file` · `?topic=` | `id` | 400 |
 | `GET /shop/support/photos/:mid` | | รูป | 404 |
 | `GET /shop/support/ws` | WebSocket | | |

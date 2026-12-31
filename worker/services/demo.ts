@@ -109,7 +109,7 @@ const DEMO_ALLOW: [method: string, path: RegExp, onlyKeys?: string[]][] = [
   ["DELETE", /^\/favorites\/[^/]+$/],
   ["POST", /^\/notifications\/read$/],
   ["POST", /^\/ads\/click$/],
-  ["POST", /^\/shop\/orders\/[^/]+\/(confirm-payment|advance|reject)$/],
+  ["POST", /^\/shop\/orders\/[^/]+\/(confirm-payment|advance|undo|reject)$/],
   ["POST", /^\/shop\/walkins$/],
   ["POST", /^\/shop\/walkins\/[^/]+\/(advance|cancel)$/],
   ["POST", /^\/shop\/refunds\/[^/]+\/slip$/],

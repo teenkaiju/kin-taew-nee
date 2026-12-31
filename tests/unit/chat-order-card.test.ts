@@ -52,7 +52,7 @@ test("ยังไม่จ่าย = ไม่มีการ์ด · จ่�
   for (const who of ["cus", "own"]) {
     const r = await room(who);
     assert.equal(r.order.placed_at, t - 500);
-    assert.deepEqual(r.order.items, [{ name: "ข้าวมันไก่", qty: 2, note: "ไม่เอาหนัง" }]);
+    assert.deepEqual(r.order.items, [{ id: "i", name: "ข้าวมันไก่", qty: 2, note: "ไม่เอาหนัง", shop_notes: [] }]);
     assert.equal(r.messages.length, 0);
   }
   assert.equal((await call("own", "/shop/badges")).chat_unread, 0);

@@ -28,7 +28,7 @@ struct PhoneSlip: View {
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(i.name).font(.b(16, .medium))
                                     if let t = i.optionsText, !t.isEmpty { Text(t).font(.b(13)).foregroundStyle(Theme.muted) }
-                                    if let n = i.note, !n.isEmpty { NoteTag(text: n) }
+                                    if let n = i.noted { NoteTag(text: n) }
                                 }
                                 if let p = i.price {
                                     Spacer(minLength: 8)
