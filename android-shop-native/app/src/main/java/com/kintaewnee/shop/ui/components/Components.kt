@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.StarHalf
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -448,7 +450,13 @@ fun KV(key: String, value: String) = Row(Modifier.fillMaxWidth(), Arrangement.sp
 }
 
 @Composable
-fun StatBox(label: String, value: String, sub: String? = null, hot: Boolean = false, modifier: Modifier = Modifier) {
+fun StatBox(label: String, value: String, sub: String? = null, hot: Boolean = false, modifier: Modifier = Modifier, info: String? = null) {
+    // มีคำอธิบาย: ขึ้นปุ่ม ⓘ แทนบรรทัดเล็ก ช่องจึงสูงเท่ากัน
+    var explain by remember { mutableStateOf(false) }
+    if (info != null && explain) AlertDialog(
+        onDismissRequest = { explain = false }, confirmButton = { TextBtn("เข้าใจแล้ว") { explain = false } }, title = { T(label, KType.title3) }, text = { T(info, KType.subheadline, K.colors.muted) },
+        containerColor = K.colors.surface, shape = RoundedCornerShape(20.dp),
+    )
     val fg = if (hot) K.colors.brandDark else K.colors.muted
     val shape = RoundedCornerShape(14.dp)
     Column(
@@ -457,7 +465,10 @@ fun StatBox(label: String, value: String, sub: String? = null, hot: Boolean = fa
         Arrangement.spacedBy(2.dp),
     ) {
         T(label, KType.caption, fg, maxLines = 1)
-        T(value, KType.title3, if (hot) K.colors.brandDark else K.colors.ink, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T(value, KType.title3, if (hot) K.colors.brandDark else K.colors.ink, Modifier.weight(1f), maxLines = 1)
+            if (info != null) Box(Modifier.size(28.dp).tap(onClick = { explain = true }).semantics { contentDescription = "$label คืออะไร" }, Alignment.Center) { Ic(Icons.Outlined.Info, 18.dp) }
+        }
         if (sub != null) T(sub, KType.caption2, fg, maxLines = 1)
     }
 }

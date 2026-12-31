@@ -751,6 +751,12 @@ data class DiscountCode(
 data class CodesResponse(val codes: List<DiscountCode> = emptyList(), val month: Month = Month()) {
     @Serializable data class Month(val uses: Int = 0, val discountTotal: Int = 0)
 }
+/** ผลของโค้ดหนึ่งตัว (GET /shop/discount-codes/:id/stats) · days = 30 วันล่าสุด */
+@Serializable data class CodeStats(val days: List<Day> = emptyList(), val total: Total = Total(), val orders: List<Use> = emptyList()) {
+    @Serializable data class Day(val d: String, val uses: Int = 0)
+    @Serializable data class Total(val uses: Int = 0, val discount: Int = 0, val sales: Int = 0)
+    @Serializable data class Use(val code: String, val total: Int = 0, val discount: Int = 0, val paidAt: Long = 0)
+}
 
 @Serializable
 data class TokensResponse(val balance: Int = 0, val feeOverdue: Flag = false, val ledger: List<Ledger> = emptyList(), val platform: Platform, val ads: Ads) {

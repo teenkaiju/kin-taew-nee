@@ -277,6 +277,31 @@ def holidays():
     down("ยังไม่มีวันหยุด")
 
 
+def deals():
+    """โปรและโค้ดในหน้าเดียว: เลือกแบบโปร สร้างโค้ดแล้วเห็นสรุปก่อนบันทึก และดูผลของโค้ด"""
+    open_page("promos")
+    see("โปรโมชัน")
+    if any("สร้างโปรโมชัน" in n[0] for n in nodes()):
+        press("สร้างโปรโมชัน")
+    see("ซื้อ 1 แถม 1")
+    shot("24-promo-kinds")
+    press("ซื้อครบลด", exact=True)
+    see("ชื่อโปร")
+    shot("24b-promo-form")
+    open_page("discounts")
+    press("+ สร้างโค้ดใหม่")
+    fill("ชื่อโค้ด", "CITEST5")
+    fill("ลด (บาท)", "5")
+    fill("ซื้อขั้นต่ำ (บาท)", "50")
+    down("ลด 5฿ เมื่อซื้อครบ 50฿")
+    shot("25-code-form")
+    press("บันทึกโค้ด", exact=True, wait=4)
+    down("CITEST5")
+    press("ดูผลโค้ด CITEST5", scroll=True, wait=4)
+    see("ยังไม่มีคนใช้โค้ดนี้")
+    shot("25b-code-result")
+
+
 def staff():
     open_page("orders", "shop4")
     see("หน้าร้าน/ครัว")
@@ -422,6 +447,6 @@ def entry():
     sql("UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'")
 
 
-for part in (orders, owner, holidays, staff, many, setup, entry):
+for part in (orders, owner, holidays, deals, staff, many, setup, entry):
     part()
 sys.exit(0 if ok else 1)
