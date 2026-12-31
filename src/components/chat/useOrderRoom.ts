@@ -1,5 +1,7 @@
 /** ข้อมูลและการส่งของห้องแชทออเดอร์ ไม่มีหน้าตา · หน้าจออยู่ใน ChatPanel.tsx */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { stickerText, type StickerCode } from "../../../shared/stickers.ts";
+import { quoteOf } from "@/components/useMessageActions.tsx";
 import type { ChatResp, Msg } from "@/components/chat/types.ts";
 import type { RoomCtx } from "@/components/OrderRoomCards.tsx";
 import { api } from "@/lib/api.ts";
@@ -89,27 +91,33 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     load();
   }, [load]);
 
-  /** ใส่ข้อความลงห้องทันที (มีอยู่แล้ว = ไม่ทำอะไร) */
-  const put = useCallback((m: Msg) => {
+  /** ใส่ข้อความลงห้องทันที (มีอยู่แล้ว = ไม่ทำอะไร) · to = รหัสข้อความที่ตอบ (ไม่อยู่ในจอ = รอโหลด) */
+  const put = useCallback((m: Msg, to?: string) => {
     sentIds.current.add(m.id);
-    setMsgs((l) => (l?.some((x) => x.id === m.id) ? l : [...(l ?? []), m]));
+    setMsgs((l) => {
+      if (l?.some((x) => x.id === m.id)) return l;
+      const old = to ? l?.find((x) => x.id === to) : undefined;
+      return [...(l ?? []), old ? { ...m, reply: quoteOf(old) } : m];
+    });
   }, []);
   // ข้อความตัวอักษรมากับสัญญาณ: ขึ้นจอเลย แล้วโหลดตาม (ชื่อคนตอบ อ่านแล้ว การ์ด)
   const onMsg = useCallback(
     (m: ChatMsg) => {
       if (!me) return;
       const mine = m.from === me;
-      put({ id: m.id, body: m.body, created_at: m.created_at, mine, kind: "text", by: m.courier && !mine ? { role: "courier", name: null, me: false } : null });
+      const by = m.courier && !mine ? { role: "courier" as const, name: null, me: false } : null;
+      put({ id: m.id, body: m.body, created_at: m.created_at, mine, kind: m.sticker ? "sticker" : "text", sticker: m.sticker, by }, m.reply_to);
     },
     [me, put]
   );
   const live = useLiveRoom(`/orders/${encodeURIComponent(orderId)}/ws`, load, open, onMsg);
   const out = useOutbox(path, (m) => {
     haptic("success");
-    if (!m.photo) {
-      seenIds.current?.add(String(m.id));
-      put({ id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: "text" });
-    }
+    seenIds.current?.add(String(m.id));
+    put(
+      { id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: m.photo ? "image" : m.sticker ? "sticker" : "text", sticker: m.sticker },
+      m.reply_to
+    );
     live.sent();
     load(); // รูป ข้อความตอบอัตโนมัติ และ "อ่านแล้ว" มาตามหลัง
   });
@@ -121,21 +129,26 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     }, [load])
   );
 
-  /** ส่งข้อความหรือรูปเข้าคิว (รูปย่อเป็น WebP ในเครื่องก่อนส่ง) */
-  function say(body: string, file?: File) {
+  /** ส่งรูปและข้อความเข้าคิว รูปไปก่อน (ย่อเป็น WebP ในเครื่องก่อนส่ง) · replyTo = รหัสข้อความที่ตอบ */
+  function say(body: string, files: File[] = [], replyTo?: string) {
     setError(null);
-    if (file) out.sendPhoto(file);
-    else out.send(body);
+    for (const f of files) out.sendPhoto(f);
+    if (body) out.send(body, replyTo ? { reply_to: replyTo } : undefined);
   }
 
-  /** ส่งข้อความที่พิมพ์อยู่ · ว่าง = ไม่ทำอะไร */
-  function sayDraft() {
+  function sendSticker(code: StickerCode, replyTo?: string) {
+    setError(null);
+    out.send(stickerText(code), { kind: "sticker", sticker: code, ...(replyTo ? { reply_to: replyTo } : {}) });
+  }
+
+  /** หยิบข้อความที่พิมพ์อยู่ไปส่ง แล้วล้างช่องพิมพ์ */
+  function takeDraft() {
     const body = text.trim();
-    if (!body) return false;
-    setText("");
-    typingSent.current = 0;
-    say(body);
-    return true;
+    if (body) {
+      setText("");
+      typingSent.current = 0;
+    }
+    return body;
   }
 
   /** พิมพ์ในช่องข้อความ · บอกอีกฝั่งว่ากำลังพิมพ์ (ไม่เกินทุก 3 วินาที) */
@@ -176,7 +189,18 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
 
   const courier = info ? !!info.courier : rider;
   const order = info?.order ?? null;
-  const ctx: RoomCtx = { me, courier, orderId, order, open, busy, reload: load, fail: setError, act: (to, json) => void post(`extras/${to}`, json) };
+  const ctx: RoomCtx = {
+    me,
+    shopName: info?.shop?.name ?? "",
+    courier,
+    orderId,
+    order,
+    open,
+    busy,
+    reload: load,
+    fail: setError,
+    act: (to, json) => void post(`extras/${to}`, json),
+  };
 
   return {
     me,
@@ -191,6 +215,8 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     peerSeen: info?.peer_seen_at ?? 0,
     peerTyping: live.peerTyping || (!!info?.peer_typing && !live.connected),
     ownQuick: info?.quick ?? null,
+    quickNow: info?.quick_now ?? [],
+    canCharge: !!info?.can_charge,
     shop: info?.shop ?? null,
     /** ถึงเซิร์ฟเวอร์แล้วแต่คำตอบยังไม่กลับมา: เห็นข้อความเดียว ไม่ซ้อนกัน */
     pending: out.items.filter((p) => !msgs?.some((m) => m.id === p.id)),
@@ -201,7 +227,8 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     setText,
     type,
     say,
-    sayDraft,
+    sendSticker,
+    takeDraft,
     post,
     answerSwap,
     load,
