@@ -4913,7 +4913,6 @@ export const EN: Record<string, string> = {
   โหลดรูปไม่ได้: "Couldn't load the photo",
   รูปก่อนหน้า: "Previous photo",
   รูปถัดไป: "Next photo",
-  บันทึกรูป: "Save photo",
   "ส่ง {0} รูป": "Send {0} photos",
   เพิ่มรูป: "Add photos",
   "ส่งได้ครั้งละ {0} รูป": "Up to {0} photos at a time",
