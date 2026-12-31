@@ -204,7 +204,7 @@ struct ChatView: View {
         ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
             if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
             switch it {
-            case .placed: if let info { auto { openOrder { PlacedCard(o: info) }.buttonStyle(.plain).accessibilityHint("ดูออเดอร์") } }
+            case .placed: if let info { auto { placedCard(info) } }
             case .refund(_, let r): auto { RefundCard(refund: r) { t in openOrder { Text(t) }.buttonStyle(CardButtonStyle(main: true)) } }
             case .event(let e):
                 if e == news, let t = ChatNews.title(e.key) { auto { DoneCard(title: t, time: clock(e.at)) } } else { eventLine(e) }
@@ -275,6 +275,27 @@ struct ChatView: View {
     }
 
     /// ไปหน้าออเดอร์: มาจากหน้านั้นอยู่แล้วก็ย้อนกลับ
+    @ViewBuilder private func placedCard(_ o: ChatResponse.OrderInfo) -> some View {
+        if o.receipt == true {
+            PlacedCard(o: o, open: { head in AnyView(openOrder { head }.buttonStyle(.plain).accessibilityHint("ดูออเดอร์")) }, link: AnyView(receiptLink))
+        } else {
+            openOrder { PlacedCard(o: o) }.buttonStyle(.plain).accessibilityHint("ดูออเดอร์")
+        }
+    }
+
+    @ViewBuilder private var receiptLink: some View {
+        let words = Text("ดูใบเสร็จ").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brandText)
+            .frame(minHeight: 44).contentShape(Rectangle())
+        Group {
+            if pushed {
+                NavigationLink(value: Route.receipt(orderId)) { words }
+            } else {
+                NavigationLink { ReceiptView(orderId: orderId) } label: { words }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     @ViewBuilder private func openOrder<L: View>(@ViewBuilder _ label: @escaping () -> L) -> some View {
         if fromOrder {
             Button { dismiss() } label: { label() }

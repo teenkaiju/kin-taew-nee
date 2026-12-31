@@ -238,7 +238,7 @@ extension OrderView {
                 Button { showChat = true } label: { InfoRow(icon: "bubble.left", title: "แชทกับร้าน") { RowNext() } }.buttonStyle(RowPress())
                 RowLine()
             }
-            if d.order.hasReceipt {
+            if d.receipt != nil {
                 NavigationLink(value: Route.receipt(orderId)) { InfoRow(icon: "doc.text", title: "ดูใบเสร็จ") { RowNext() } }.buttonStyle(RowPress())
                 RowLine()
             }
