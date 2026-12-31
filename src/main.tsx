@@ -14,8 +14,6 @@ import { OFFLINE } from "@/lib/api.ts";
 import WelcomePage, { welcomeSeen } from "@/features/customer/pages/WelcomePage.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
 import ShopPage from "@/features/customer/pages/ShopPage.tsx";
-import ReceiptPage from "@/features/customer/pages/ReceiptPage.tsx";
-import PaymentsPage from "@/features/customer/pages/PaymentsPage.tsx";
 import DeleteAccountPage from "@/features/customer/pages/DeleteAccountPage.tsx";
 import { installTapHaptics } from "@/lib/haptics.ts";
 import { installSoundUnlock } from "@/lib/sound.ts";
@@ -72,9 +70,12 @@ const pages = {
   AccountLinkedPage: () => import("@/features/customer/pages/AccountLinkedPage.tsx"),
   AccountBlockedPage: () => import("@/features/customer/pages/AccountBlockedPage.tsx"),
   ProblemPage: () => import("@/features/customer/pages/ProblemPage.tsx"),
+  PaymentsPage: () => import("@/features/customer/pages/PaymentsPage.tsx"),
+  ReceiptPage: () => import("@/features/customer/pages/ReceiptPage.tsx"),
 };
 /** ออเดอร์บนจอกว้าง (รายการ | สถานะ | แชท) โหลดเมื่อใช้ */
 const WideOrders = lazy(() => import("@/features/customer/wide/WideOrders.tsx"));
+const WideReceipts = lazy(() => import("@/features/customer/wide/WideReceipts.tsx"));
 const LoginPage = lazy(pages.LoginPage);
 const CheckoutPage = lazy(pages.CheckoutPage);
 const PromosPage = lazy(pages.PromosPage);
@@ -106,6 +107,8 @@ const AccountNotifyPage = lazy(pages.AccountNotifyPage);
 const AccountLinkedPage = lazy(pages.AccountLinkedPage);
 const AccountBlockedPage = lazy(pages.AccountBlockedPage);
 const ProblemPage = lazy(pages.ProblemPage);
+const PaymentsPage = lazy(pages.PaymentsPage);
+const ReceiptPage = lazy(pages.ReceiptPage);
 
 /** ทีละหน้าต่อช่วงว่าง 1 ครั้ง: โหลดพร้อมกันทั้งหมดทำให้เลื่อนกระตุกช่วงแรกหลังเปิดเว็บ */
 function preloadPages() {
@@ -201,6 +204,13 @@ function WidePage({ path, page }: { path: string; page: ReactNode }) {
         </Suspense>
       );
   }
+  const receipt = match("/o/:id/receipt", path);
+  if (me?.user && (receipt || path === "/account/payments"))
+    return (
+      <Suspense fallback={<Loading />}>
+        <WideReceipts path={path} orderId={receipt?.id} />
+      </Suspense>
+    );
   const tab = me?.user ? splitTab(path) : null;
   if (!tab) return <WideFrame path={path}>{page}</WideFrame>;
   const list = tab === "chats" ? <ChatsPage /> : <AccountPage />;
