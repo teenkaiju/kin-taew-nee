@@ -69,6 +69,9 @@ kin-taew-nee/
 
 **หลังบ้าน**: `routes/` ตรวจสิทธิ์และแปลงคำขอเป็นคำตอบ · ขั้นตอนและคำสั่งฐานข้อมูลอยู่ใน `services/` · คำนวณหรือข้อความล้วนอยู่ใน `lib/` และมีเทสต์ · ตัวอย่างให้ทำตาม: แนบสลิป `routes/customer.ts` → `services/order-slip.ts` → `lib/order-slip-note.ts`
 
+- เช็กร้านและสิทธิ์: ใส่ `withShop` · `withApproved` (เจ้าของร้านที่อนุมัติแล้ว) · `withOrder` (ออเดอร์ของร้านนี้) จาก `services/shop-access.ts` ไว้ก่อน handler แล้วใช้ `c.var.shop` / `c.var.order` ห้ามเขียนเช็กซ้ำเอง
+- ออเดอร์: คิดราคาและบันทึก `order-create.ts` · เปลี่ยนสถานะ `order-moves.ts` · สลิป `order-slip.ts` `order-rest-slip.ts` · คืนเงิน `refunds.ts` `refund-slip.ts`
+
 **เปลี่ยนสถานะออเดอร์ รายการเติม Token เรื่องคืนเงิน และเรื่องร้องเรียน**: ใส่สถานะเดิมใน `WHERE` ทุกครั้ง แล้วเช็ก `meta.changes` ก่อนแจ้งเตือนหรือทำอย่างอื่นต่อ · มีหลายคำสั่งใน `batch` ให้ใส่ `orderStillIn()` ในคำสั่งอื่นและวาง UPDATE สถานะไว้ท้ายสุด · ตัวอย่าง: `reject` ใน `routes/shop.ts` · เทสต์ `tests/unit/order-status-race.test.ts` และ `money-status-race.test.ts`
 
 **ขนาด**: ฟังก์ชันเกิน 100 บรรทัด หรือไฟล์เกิน 500 บรรทัด ให้แยกก่อนเพิ่มของใหม่ · แยกและเพิ่มฟีเจอร์คนละ PR
