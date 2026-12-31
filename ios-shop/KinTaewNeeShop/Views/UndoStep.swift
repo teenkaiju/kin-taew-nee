@@ -190,7 +190,7 @@ struct UndoPlace: ViewModifier {
             .onChange(of: step.held.isEmpty) { _, none in Toast.shared.lift = none ? 0 : 92 }
             .onChange(of: step.stamp) { _, _ in Task { await store.resync() } }
             .sheet(item: $step.late) { h in
-                AskSheet(title: "แจ้งลูกค้าไปแล้ว", note: "ส่งข้อความบอกลูกค้าของ #\(h.code) ได้", yes: "ส่ง “\(h.sorry)”", no: "ปิด", stack: true, calm: true) { step.tell(h) }
+                ChatAskSheet(title: "แจ้งลูกค้าไปแล้ว", note: "ส่งข้อความบอกลูกค้าของ #\(h.code) ได้", yes: "ส่ง “\(h.sorry)”", no: "ปิด", stack: true, calm: true) { step.tell(h) }
             }
     }
 }
