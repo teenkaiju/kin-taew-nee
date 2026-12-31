@@ -1,0 +1,12 @@
+{
+  "name": "@ktn/lint",
+  "private": true,
+  "type": "module",
+  "//": "ติดตั้งแยกจากโปรเจกต์หลัก เพราะ typescript-eslint ยังใช้กับ TypeScript 7 ไม่ได้ (รองรับถึง 6.0) · รองรับแล้วย้ายกลับไป package.json หลักได้",
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.79.0"
+  }
+}
