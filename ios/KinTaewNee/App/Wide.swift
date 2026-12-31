@@ -445,13 +445,15 @@ private struct PaneDetail: View {
 /// ลิงก์เปิดหน้าอื่น: อยู่ในรายการซ้ายของหน้าสองช่อง = เปิดในช่องขวา · ที่อื่น = NavigationLink ตามปกติ
 struct PaneLink<Destination: View, Label: View>: View {
     let id: String
+    /// ใช้ช่องขวาเต็มความกว้าง (หน้าที่แบ่งช่องเอง) · false = คอลัมน์อ่านกลางช่อง
+    var full = false
     @ViewBuilder let destination: () -> Destination
     @ViewBuilder let label: () -> Label
     @Environment(\.pane) private var pane
 
     var body: some View {
         if let pane {
-            PaneButton(pane: pane, id: id, destination: destination, label: label)
+            PaneButton(pane: pane, id: id, full: full, destination: destination, label: label)
         } else {
             NavigationLink(destination: destination, label: label)
         }
@@ -467,12 +469,15 @@ extension PaneLink where Destination == RoutePage {
 private struct PaneButton<Destination: View, Label: View>: View {
     let pane: Pane
     let id: String
+    let full: Bool
     let destination: () -> Destination
     let label: () -> Label
 
     var body: some View {
         let on = pane.id == id
-        Button { pane.open(id) { destination().readable() } } label: {
+        Button {
+            pane.open(id) { if full { destination() } else { destination().readable() } }
+        } label: {
             label()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())

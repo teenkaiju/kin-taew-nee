@@ -2,7 +2,7 @@ import Photos
 import PhotosUI
 import SwiftUI
 
-// ส่วนเสริมของหน้าออเดอร์ให้ตรงกับเว็บ (FEATURES.md): คืนเงิน · ข้อพิพาท · คิว · สลิปช้า · โทร/แชท · สั่งซ้ำ · โต๊ะ · ใบเสร็จ · บันทึก QR
+// ส่วนเสริมของหน้าออเดอร์ให้ตรงกับเว็บ (FEATURES.md): คืนเงิน · ข้อพิพาท · คิว · สลิปช้า · โทร/แชท · สั่งซ้ำ · โต๊ะ · บันทึก QR
 
 /// สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า
 private let slipSlowMin = 15
@@ -487,100 +487,4 @@ struct TableRoundsCard: View {
             .card()
         }
     }
-}
-
-// MARK: - ใบเสร็จ
-
-/// ใบเสร็จ: ดูในแอป · บันทึกเป็นรูป (วาดในเครื่อง) · แชร์
-struct ReceiptView: View {
-    let orderId: String
-    @State private var data: OrderDetail?
-    @State private var error: String?
-    @State private var image: UIImage?
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                ErrorBanner(message: error)
-                if let d = data {
-                    if d.order.hasReceipt {
-                        ReceiptPaper(detail: d).card()
-                        HStack(spacing: 8) {
-                            SaveImageButton(title: "บันทึกเป็นรูป") { image }
-                                .frame(maxWidth: .infinity)
-                            if let img = image {
-                                ShareLink(item: Image(uiImage: img), preview: SharePreview("ใบเสร็จ #\(d.order.code)", image: Image(uiImage: img))) {
-                                    Label("แชร์", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                                }
-                            }
-                        }
-                        Text("ใบเสร็จนี้ไม่ใช่ใบกำกับภาษี · ออกโดยแอปจากข้อมูลออเดอร์").font(.kFootnote).foregroundStyle(Theme.muted)
-                    } else {
-                        NoteBox(text: "ใบเสร็จออกได้หลังร้านยืนยันเงินเข้า")
-                    }
-                } else if error == nil {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
-                }
-            }
-            .padding()
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-        }
-        .background(Theme.bgSoft)
-        .navigationTitle(data.map { "ใบเสร็จ #\($0.order.code)" } ?? "ใบเสร็จ")
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do {
-                let d: OrderDetail = try await APIClient.shared.get("/orders/\(orderId)")
-                data = d
-                if d.order.hasReceipt { image = snapshot(ReceiptPaper(detail: d).padding(20).background(Color.white), width: 360) }
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-}
-
-/// เนื้อใบเสร็จ (ใช้ทั้งแสดงในแอปและวาดเป็นรูป · สีคงที่ให้รูปอ่านได้ทั้งโหมดสว่าง/มืด เมื่อวาดบนพื้นขาว)
-struct ReceiptPaper: View {
-    let detail: OrderDetail
-
-    private static func when(_ s: Int) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "th_TH")
-        f.dateFormat = "d MMM yyyy HH:mm"
-        return f.string(from: Date(timeIntervalSince1970: TimeInterval(s)))
-    }
-
-    var body: some View {
-        let o = detail.order
-        VStack(alignment: .leading, spacing: 6) {
-            Text(detail.shop.name).font(.kTitle3)
-            if let p = detail.shop.phone { Text(p).font(.kFootnote).foregroundStyle(Theme.muted) }
-            Divider()
-            ForEach(detail.items) { i in
-                HStack(alignment: .top) {
-                    Text("\(i.name)\(i.optionsText.map { $0.isEmpty ? "" : " (\($0))" } ?? "") ×\(i.qty)")
-                    Spacer()
-                    Text(baht(i.price * i.qty))
-                }
-                .font(.kCallout)
-            }
-            if let f = o.deliveryFee, f > 0 { row("ค่าส่ง", baht(f)) }
-            if let x = o.discount, x > 0 { row("ส่วนลดโค้ด", "−" + baht(x)) }
-            if let x = o.promoDiscount, x > 0 { row("ส่วนลดโปรโมชัน", "−" + baht(x)) }
-            Divider()
-            HStack { Text("รวม"); Spacer(); Text(baht(o.total)) }.font(.kHeadline)
-            Group {
-                Text((o.payMethod == "payshop" ? "จ่ายผ่านเป๋าตัง" : "จ่ายด้วยพร้อมเพย์") + " · ร้านยืนยันเงินเข้า " + Self.when(o.paidAt ?? 0))
-                Text(Labels.method(o.method) + ((o.queueNo ?? detail.queue?.no).map { " · คิว \(queueLabel($0))" } ?? "") + " · " + Labels.status(o.status))
-                if let r = detail.refund { Text("คืนเงิน \(baht(r.amount)) · " + (r.status == "done" ? "คืนแล้ว" : "กำลังดำเนินการ")) }
-                Text("สั่ง \(Self.when(o.createdAt))")
-                Text("ไม่ใช่ใบกำกับภาษี · ออกโดยแอปกินแถวนี้จากข้อมูลออเดอร์")
-            }
-            .font(.kFootnote)
-            .foregroundStyle(Theme.muted)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func row(_ a: String, _ b: String) -> some View { HStack { Text(a); Spacer(); Text(b) }.font(.kCallout) }
 }
