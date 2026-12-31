@@ -30,7 +30,9 @@ final class PhoneTests: XCTestCase {
 
     private func screen() -> String {
         func texts(_ s: XCUIElementSnapshot) -> [String] { (s.elementType == .staticText || s.elementType == .button ? [s.label] : []) + s.children.flatMap(texts) }
-        return ((try? app.snapshot()).map(texts) ?? []).prefix(60).joined(separator: " | ")
+        let all = (try? app.snapshot()).map(texts) ?? []
+        // หัวและท้ายจอ: แผ่นที่เปิดทับอยู่ท้ายรายการ
+        return (all.count <= 80 ? all : all.prefix(40) + ["…"] + all.suffix(40)).joined(separator: " | ")
     }
 
     @discardableResult
@@ -359,6 +361,9 @@ final class PhoneTests: XCTestCase {
         tap(app.buttons["ใส่ฟรี"].firstMatch, "ใส่ฟรี")
         let line = button("ใส่ในออเดอร์แล้ว: สวัสดีค่ะ")
         XCTAssertTrue(line.waitForExistence(timeout: 10), "ไม่มีบรรทัดในแชท")
+        // แผ่นใส่หมายเหตุต้องปิดสนิทก่อน ไม่อย่างนั้นการแตะไปโดนแผ่นที่กำลังปิด
+        for _ in 0 ..< 20 where app.buttons["ใส่ฟรี"].firstMatch.exists { usleep(250_000) }
+        XCTAssertFalse(app.buttons["ใส่ฟรี"].firstMatch.exists, "ใส่แล้วแผ่นต้องปิดเอง")
         shot("37r-note-line")
         tap(line, "บรรทัดหมายเหตุ")
         see("ลบออก")

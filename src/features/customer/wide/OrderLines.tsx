@@ -1,7 +1,7 @@
 import { baht } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
 import type { OrderData } from "@/features/customer/pages/OrderPage.tsx";
-import { noteText, type ShopNote } from "@/lib/order-notes.ts";
+import { noteText } from "@/lib/order-notes.ts";
 
 /** พิกัดร้านและจุดส่งของออเดอร์ */
 export function pointsOf({ order: o, shop }: OrderData) {

@@ -39,7 +39,11 @@ export function receiptOf(o: OrderFields, extras: ReceiptExtra[], refund: Receip
     ? sure
     : extras.filter((e) => e.status === "paid" || (e.status === "paid_review" && !notInRefund(refund, { ...e, in_refund: e.in_refund ?? null })));
   // เรื่องคืนเงินเก่าคืนแค่ยอดออเดอร์ ไม่รวมส่วนเพิ่ม · น้อยกว่ายอดออเดอร์ = ธนาคารยืนยันว่าโอนมาไม่ครบ
-  const order_paid = onlyExtras ? 0 : refund.amount === o.total ? o.total : Math.max(0, Math.min(o.total, refund.amount - sum(counted)));
+  const order_paid = onlyExtras
+    ? 0
+    : refund.amount === o.total
+      ? o.total
+      : Math.max(0, Math.min(o.total, refund.amount - sum(counted.filter((e) => e.in_refund !== 0))));
   const lines = linesOf(counted);
   const done = refund.status === "done";
   return {

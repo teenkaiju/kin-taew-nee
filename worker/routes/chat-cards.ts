@@ -31,7 +31,7 @@ import { outIngredients, stockItem } from "../services/stock.ts";
 import { endedExtra, inTotal } from "../services/chat-live.ts";
 import { addToRefund, canAddToRefund, notInRefund, refundOf } from "../services/refund-due.ts";
 import { chatGate } from "./engage.ts";
-import { deleteSlip, getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
+import { deleteSlip, getSlip, putSlip } from "../services/storage.ts";
 
 const chatCards = new Hono<AppEnv>();
 
