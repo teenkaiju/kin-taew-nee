@@ -49,7 +49,6 @@
 
 | งาน | แอป | ต้นแบบ iOS / เว็บ | API และข้อควรรู้ |
 |---|---|---|---|
-| **รูปในแชท: แถวเดียว ดูเต็มจอ ส่งครั้งละ 10** | ลูกค้า + ร้านค้า | `Views/ChatPhotos.swift` (ไฟล์เดียวกันทั้งสองแอป) · ใช้ใน `ChatView.swift` `TeamChatView.swift` (ลูกค้า) `ChatViews.swift` (ร้าน) | กติกาใน CHAT-UI.md ข้อ 7 · โหลดรูปเล็กด้วย `?s=1` · ตอนส่งเพิ่มช่อง `thumb` `w` `h` (ไม่ส่งก็ยังใช้ได้) |
 | **ตอบกลับ คัดลอก และยกเลิกข้อความ** | ลูกค้า + ร้านค้า | `Views/ChatMenu.swift` (ไฟล์เดียวกันทั้งสองแอป) · ใช้ในทุกห้อง: `ChatView.swift` `AskView.swift` `TeamChatView.swift` (ลูกค้า) `ChatViews.swift` `AskRoom.swift` `SupportPage.swift` (ร้าน) | กติกาใน CHAT-UI.md ข้อ 8 · ช่องใหม่ `reply` `unsend_until` ส่ง `reply_to` · ยกเลิกด้วย `DELETE …/messages/:mid` · ข้อความ `kind: "unsent"` ตอนนี้แสดง body ได้อยู่แล้ว |
 | **สติกเกอร์ปิ่นโต และข้อความด่วนตามสถานะ** | ลูกค้า + ร้านค้า | `Views/Stickers.swift` · `QuickChips` ใน `ChatBits.swift` (ทั้งสองแอป) · เว็บ `Stickers.tsx` | กติกาใน CHAT-UI.md ข้อ 9–10 · รูป SVG ที่ `src/assets/stickers/` (ตัวหนังสือเป็นเส้นแล้ว ไม่ต้องใช้ฟอนต์) · ส่ง `kind: "sticker"` + `sticker` · ข้อความด่วนใช้ช่อง `quick_now` |
 | **⚠️ ทำก่อน: หมายเหตุที่ร้านใส่จากแชท** | ร้านค้า + ลูกค้า | `Views/OrderNotes.swift` (ร้าน) · `NoteStrip` ใน `ChatCards.swift` · `noted` และ `shopNotes.line` ใน `Models.swift` | ครัวที่ใช้ Android ยังไม่เห็นหมายเหตุนี้บนการ์ดออเดอร์ · อย่างน้อยต้องอ่าน `shop_notes` แล้วต่อท้ายหมายเหตุเดิมทุกที่ก่อน · กติกาใน CHAT-UI.md ข้อ 11 · API `/orders/:id/notes` |
