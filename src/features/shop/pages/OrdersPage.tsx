@@ -150,9 +150,11 @@ export default function OrdersPage({
       () => {}
     );
   }, [role]);
+  // รอบอร์ดมาก่อนแล้วถามรอบเดียว · จำนวนออเดอร์เปลี่ยน = งานค้างของคนส่งอาจเปลี่ยน
+  const orderCount = orders?.length;
   useEffect(() => {
-    loadCouriers();
-  }, [loadCouriers, orders?.length]);
+    if (orderCount !== undefined) loadCouriers();
+  }, [loadCouriers, orderCount]);
   useShopPolling(loadCouriers, 30000, couriers.length > 0);
   // ร้านต้องเห็นออเดอร์ใหม่เร็ว: เช็กทุก 5 วินาที (หยุดเมื่อซ่อนแท็บ — Push แจ้งแทน)
   useShopPolling(() => load(), 5000);
