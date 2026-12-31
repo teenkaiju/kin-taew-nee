@@ -18,6 +18,8 @@ adb shell wm size 886x1920; adb shell wm density 363; sleep 2; adb shell wm size
 bad() { echo "::error::$1"; FAIL=1; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; adb shell pidof $PKG > /dev/null || bad "แอปปิดเองที่ $1"; }
 launch() {
+  # เครื่องจำลองดับกลางทาง: จบเลย ไม่งั้นรอเครื่องจนครบ 40 นาที
+  [ "$(adb get-state 2> /dev/null)" = device ] || { echo "::error::เครื่องจำลองดับ รันงานนี้ใหม่"; exit 1; }
   adb shell am force-stop $PKG
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 --ez ktn.skip_welcome true "$@" > /dev/null || bad "เปิดแอปไม่ได้"
   sleep 7
