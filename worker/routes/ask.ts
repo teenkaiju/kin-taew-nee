@@ -1,9 +1,9 @@
 /**
  * ลูกค้าทักร้านก่อนสั่ง (docs/PRODUCT-RULES.md หัวข้อแชท)
- * ลูกค้า: GET/POST /shops/:id/ask · POST /shops/:id/ask/report   รายการมากับ GET /chats ช่อง asks
- * ร้าน:   GET /shop/asks/:id · POST …/messages · POST …/block (เจ้าของ) · POST …/report   รายการมากับ GET /shop/orders ช่อง asks
+ * ลูกค้า: GET/POST /shops/:id/ask · DELETE …/messages/:mid (ยกเลิกข้อความ) · POST …/report   รายการมากับ GET /chats ช่อง asks
+ * ร้าน:   GET /shop/asks/:id · POST …/messages · DELETE …/messages/:mid · POST …/block (เจ้าของ) · POST …/report   รายการมากับ GET /shop/orders ช่อง asks
  */
-import { askRoom, openRoom } from "../services/live-room.ts";
+import { askRoom, openRoom, shopChanged } from "../services/live-room.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Shop } from "../types.ts";
 import { now, requireUser } from "../services/auth.ts";
@@ -14,16 +14,31 @@ import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { notifyShopTeam, staffContext } from "../services/staff.ts";
 import { postTeamMessage } from "../services/team-chat.ts";
-import { ASK_KEEP_SEC, askMessages, askOf, clearAsk, markAskSeen, postAsk, shopAsk } from "../services/ask.ts";
+import {
+  ASK_KEEP_SEC,
+  askMessages,
+  askOf,
+  clearAsk,
+  markAskSeen,
+  mayUnsendAsk,
+  postAsk,
+  shopAsk,
+  type AskChat,
+  type AskSender,
+  type AskViewer,
+} from "../services/ask.ts";
+import { readReplyTo } from "../services/chat-reply.ts";
+import { readSaid } from "../services/stickers.ts";
+import { chatSignal } from "../lib/chat-signal.ts";
+import { openChat } from "../lib/chat-crypt.ts";
+import { dropChatNotes, unsendRow } from "../services/unsend.ts";
 import { postSupport } from "./support.ts";
 import { shortName } from "./engage.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 
-const textOf = async (c: Context<AppEnv>, key: "body" | "reason") => {
-  const b = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
-  const v = b[key];
-  return typeof v === "string" ? v.trim().slice(0, 500) : "";
-};
+const inputOf = async (c: Context<AppEnv>) => (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
+const clean = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 500) : "");
+const textOf = async (c: Context<AppEnv>, key: "body" | "reason") => clean((await inputOf(c))[key]);
 const preview = (b: string) => (b.length > 80 ? `${b.slice(0, 80)}…` : b);
 /** 20 ข้อความล่าสุดเป็นหลักฐาน (ผู้แจ้งเป็นคนในห้อง) */
 const excerpt = (msgs: { sender: string; body: string }[]) =>
@@ -50,7 +65,7 @@ ask.get("/shops/:id/ask", requireUser, async (c) => {
   const uid = c.var.user!.id;
   const t = now();
   const [chat, blocked] = await Promise.all([askOf(c.env, s.id, uid, t), isShopBlocked(c.env, uid, s.id)]);
-  const messages = chat ? await askMessages(c.env, chat, "customer") : [];
+  const messages = chat ? await askMessages(c.env, chat, "customer", { user: uid, owner: false }) : [];
   if (chat && chat.seen_customer < chat.last_at) {
     await markAskSeen(c.env, chat, "customer");
     c.executionCtx.waitUntil(readNotes(c, `/s/${s.id}/ask`));
@@ -79,10 +94,21 @@ ask.post("/shops/:id/ask", requireUser, async (c) => {
   if (s.owner_id === user.id) return c.json({ error: "นี่คือร้านของคุณเอง" }, 409);
   if (await isCustomerBlocked(c.env, s.id, user.id)) return c.json({ error: "ร้านนี้ไม่รับข้อความจากบัญชีของคุณ", code: "blocked_by_shop" }, 403);
   if (await isShopBlocked(c.env, user.id, s.id)) return c.json({ error: "คุณบล็อกร้านนี้อยู่ ยกเลิกบล็อกก่อนส่งข้อความ", code: "blocked" }, 403);
-  const body = await textOf(c, "body");
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
+  const input = await inputOf(c);
+  const said = readSaid(input, clean, "พิมพ์ข้อความก่อน");
+  if ("error" in said) return c.json(said, 400);
+  const { body, sticker } = said;
   const t = now();
-  const r = await postAsk(c.env, s.id, user.id, "customer", body, t, isShopOpen(s, t) ? null : s.chat_auto_reply?.trim(), c.var.sendId);
+  const chat = input.reply_to ? await askOf(c.env, s.id, user.id, t) : null;
+  const reply = await readReplyTo(c.env, { table: "ask_messages", col: "chat_id", id: chat?.id ?? "" }, input.reply_to);
+  if ("error" in reply) return c.json(reply, 400);
+  const r = await postAsk(c.env, s.id, user.id, "customer", body, t, {
+    auto: isShopOpen(s, t) ? null : s.chat_auto_reply?.trim(),
+    id: c.var.sendId,
+    author: user.id,
+    reply_to: reply.id,
+    sticker,
+  });
   const name = user.nickname?.trim() || shortName(user.name);
   if (r.first)
     c.executionCtx.waitUntil(
@@ -94,6 +120,37 @@ ask.post("/shops/:id/ask", requireUser, async (c) => {
       })
     );
   return c.json({ id: r.id, created_at: r.created_at });
+});
+
+/** ยกเลิกข้อความของตัวเองภายใน 15 นาที (services/unsend.ts) · notes = คนที่ได้แจ้งเตือนข้อความนี้ */
+async function unsend(c: Context<AppEnv>, chat: AskChat, side: AskSender, me: AskViewer, notes: () => Promise<{ users: string[]; url: string }>) {
+  const row = await c.env.DB.prepare("SELECT id, sender, body, kind, author_id, created_at FROM ask_messages WHERE id = ? AND chat_id = ?")
+    .bind(c.req.param("mid") ?? "", chat.id)
+    .first<{ id: string; sender: AskSender; body: string; kind: string; author_id: string | null; created_at: number }>();
+  if (!row) return c.json({ error: "ไม่พบข้อความนี้" }, 404);
+  if (row.sender !== side) return c.json({ error: "ยกเลิกได้เฉพาะข้อความที่คุณส่ง" }, 403);
+  const r = await unsendRow(c.env, "ask_messages", row, mayUnsendAsk(row, side, me));
+  if ("error" in r) return c.json({ error: r.error, code: r.code }, r.status);
+  c.executionCtx.waitUntil(
+    Promise.all([
+      chatSignal(c.env, askRoom(chat.shop_id, chat.customer_id), { t: "changed" }),
+      shopChanged(c.env, chat.shop_id),
+      Promise.all([notes(), openChat(c.env, row.body)]).then(([n, body]) => dropChatNotes(c.env, n.users, n.url, row.created_at, preview(body))),
+    ])
+  );
+  return c.json({ ok: true });
+}
+
+ask.delete("/shops/:id/ask/messages/:mid", requireUser, async (c) => {
+  const uid = c.var.user!.id;
+  const chat = await askOf(c.env, c.req.param("id"), uid, now());
+  if (!chat) return c.json({ error: "ไม่พบแชท" }, 404);
+  return unsend(c, chat, "customer", { user: uid, owner: false }, async () => {
+    const { results } = await c.env.DB.prepare("SELECT owner_id AS id FROM shops WHERE id = ?1 UNION SELECT user_id FROM shop_staff WHERE shop_id = ?1")
+      .bind(chat.shop_id)
+      .all<{ id: string }>();
+    return { users: results.map((r) => r.id), url: `/shop/chat?ask=${chat.id}` };
+  });
 });
 
 /** ลบแชทฝั่งลูกค้า (ร้านยังเห็นจนครบ 3 วัน) */
@@ -146,7 +203,7 @@ shopAskRoutes.get("/asks/:id", async (c) => {
   if (!r) return c.json({ error: "ไม่พบแชท" }, 404);
   const { chat } = r;
   const [messages, u, blocked, mine] = await Promise.all([
-    askMessages(c.env, chat, "shop"),
+    askMessages(c.env, chat, "shop", { user: c.var.user!.id, owner: r.ctx.role === "owner" }),
     c.env.DB.prepare("SELECT name, nickname FROM users WHERE id = ?").bind(chat.customer_id).first<{ name: string; nickname: string | null }>(),
     isShopBlocked(c.env, chat.customer_id, chat.shop_id),
     isCustomerBlocked(c.env, chat.shop_id, chat.customer_id),
@@ -173,9 +230,18 @@ shopAskRoutes.post("/asks/:id/messages", async (c) => {
   const { chat } = r;
   if (await isShopBlocked(c.env, chat.customer_id, chat.shop_id)) return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
   if (await isCustomerBlocked(c.env, chat.shop_id, chat.customer_id)) return c.json({ error: "ร้านบล็อกลูกค้าคนนี้อยู่" }, 403);
-  const body = await textOf(c, "body");
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
-  const sent = await postAsk(c.env, chat.shop_id, chat.customer_id, "shop", body, now(), null, c.var.sendId);
+  const input = await inputOf(c);
+  const said = readSaid(input, clean, "พิมพ์ข้อความก่อน");
+  if ("error" in said) return c.json(said, 400);
+  const { body, sticker } = said;
+  const reply = await readReplyTo(c.env, { table: "ask_messages", col: "chat_id", id: chat.id }, input.reply_to);
+  if ("error" in reply) return c.json(reply, 400);
+  const sent = await postAsk(c.env, chat.shop_id, chat.customer_id, "shop", body, now(), {
+    id: c.var.sendId,
+    author: c.var.user!.id,
+    reply_to: reply.id,
+    sticker,
+  });
   if (sent.first) {
     const s = await c.env.DB.prepare("SELECT name FROM shops WHERE id = ?").bind(chat.shop_id).first<{ name: string }>();
     c.executionCtx.waitUntil(
@@ -188,6 +254,16 @@ shopAskRoutes.post("/asks/:id/messages", async (c) => {
     );
   }
   return c.json({ id: sent.id, created_at: sent.created_at });
+});
+
+shopAskRoutes.delete("/asks/:id/messages/:mid", async (c) => {
+  const r = await room(c);
+  if (!r) return c.json({ error: "ไม่พบแชท" }, 404);
+  const { chat } = r;
+  return unsend(c, chat, "shop", { user: c.var.user!.id, owner: r.ctx.role === "owner" }, async () => ({
+    users: [chat.customer_id],
+    url: `/s/${chat.shop_id}/ask`,
+  }));
 });
 
 /** ลบแชทฝั่งร้าน (ทั้งทีม · ลูกค้ายังเห็นจนครบ 3 วัน) */

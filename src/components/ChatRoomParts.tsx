@@ -1,6 +1,7 @@
 /** ชิ้นส่วนของห้องแชททุกห้อง (ออเดอร์ ถามก่อนสั่ง ทีมงาน แอดมิน): ช่องพิมพ์ ข้อความรอส่ง ลิงก์ในข้อความ และปุ่มไปข้อความล่าสุด */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { kcIcon } from "@/components/kc-icons.tsx";
+import { Sticker, stickerOf } from "@/components/Stickers.tsx";
 import type { OutItem } from "@/lib/outbox.ts";
 import { t } from "@/lib/i18n.ts";
 
@@ -48,6 +49,7 @@ export function ChatInput({
   max,
   onFocus,
   inputRef,
+  tail,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -57,6 +59,8 @@ export function ChatInput({
   max: number;
   onFocus?: () => void;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
+  /** ปุ่มท้ายช่องพิมพ์ (สติกเกอร์) */
+  tail?: ReactNode;
 }) {
   const own = useRef<HTMLTextAreaElement>(null);
   const ref = inputRef ?? own;
@@ -68,7 +72,7 @@ export function ChatInput({
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [value, ref]);
   const onTouch = touch();
-  return (
+  const box = (
     <textarea
       ref={ref as Ref<HTMLTextAreaElement>}
       className="kc-input"
@@ -88,6 +92,14 @@ export function ChatInput({
       aria-label={label}
     />
   );
+  return tail ? (
+    <div className="kc-box">
+      {box}
+      {tail}
+    </div>
+  ) : (
+    box
+  );
 }
 
 /** ปุ่มส่ง · กดแล้วแป้นพิมพ์ไม่หุบ พิมพ์ข้อความถัดไปต่อได้เลย */
@@ -105,7 +117,9 @@ type PendingProps = {
   onRetry: (key: string) => void;
   onDrop: (key: string) => void;
   /** เอาข้อความกลับไปแก้ในช่องพิมพ์ */
-  onEdit: (body: string) => void;
+  onEdit: (body: string, item: OutItem) => void;
+  /** ข้อความเดิมที่กำลังตอบ */
+  quote?: ReactNode;
 };
 export function PendingNote({ item, next, onRetry, onDrop, onEdit }: PendingProps) {
   // กำลังส่งเรียงคิวอยู่ ถือว่าสถานะเดียวกัน
@@ -119,9 +133,9 @@ export function PendingNote({ item, next, onRetry, onDrop, onEdit }: PendingProp
   return (
     <span className="kc-fail" role="alert">
       <span>{item.error ? t(item.error) : item.file ? t("ส่งรูปไม่สำเร็จ") : t("ส่งไม่สำเร็จ")}</span>
-      {item.error && !item.file ? (
+      {item.error && !item.file && !item.json?.sticker ? (
         // เซิร์ฟเวอร์ไม่รับข้อความนี้: ส่งซ้ำก็ไม่ผ่าน ให้แก้ก่อน
-        <button type="button" onClick={() => (onDrop(item.key), onEdit(item.body))}>
+        <button type="button" onClick={() => (onDrop(item.key), onEdit(item.body, item))}>
           {t("แก้ข้อความ")}
         </button>
       ) : (
@@ -136,18 +150,30 @@ export function PendingNote({ item, next, onRetry, onDrop, onEdit }: PendingProp
   );
 }
 
+/** ข้อความรอส่งที่เป็นสติกเกอร์ */
+export const pendingSticker = (p: OutItem) => stickerOf((p.json as { kind?: string; sticker?: string } | undefined) ?? {});
+
 /** ข้อความรอส่งในห้องแบบ kc-msg (ลูกค้า ร้าน ถามก่อนสั่ง ทีมงาน) */
 export function PendingMsg(p: PendingProps) {
   const { item } = p;
+  const code = pendingSticker(item);
   const joined = item.state !== "failed" && !!p.next && p.next.state !== "failed";
   return (
-    <div className={`kc-msg mine pending${item.state === "failed" ? " failed" : ""}${joined ? " joined" : ""}`}>
+    <div className={`kc-msg mine pending${item.state === "failed" ? " failed" : ""}${joined ? " joined" : ""}`} data-mid={`wait:${item.key}`}>
       {item.preview ? (
         <span className="kc-photo">
           <img src={item.preview} alt={t("รูปที่กำลังส่ง")} />
         </span>
+      ) : code ? (
+        <>
+          {p.quote}
+          <Sticker code={code} />
+        </>
       ) : (
-        <span className="kc-bub">{item.body}</span>
+        <span className="kc-bub">
+          {p.quote}
+          {item.body}
+        </span>
       )}
       <PendingNote {...p} />
     </div>

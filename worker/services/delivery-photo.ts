@@ -2,7 +2,8 @@ import type { Env, Order } from "../types.ts";
 import { chatInsert } from "../routes/chat-cards.ts";
 import { chatSignal } from "../lib/chat-signal.ts";
 import { newId } from "./auth.ts";
-import { deleteSlip, maxSlipBytes, putSlip } from "./storage.ts";
+import { PHOTO_EXT, putChatPhoto } from "./chat-photo.ts";
+import { deleteImage, maxSlipBytes } from "./storage.ts";
 
 /**
  * รูปตอนส่งถึง (เจ้าของสั่ง 28 ธ.ค. 2569): คนส่งถ่ายหรือเลือกรูปตอนกด "ส่งถึงแล้ว"
@@ -10,25 +11,24 @@ import { deleteSlip, maxSlipBytes, putSlip } from "./storage.ts";
  */
 export const DELIVERY_PHOTO_TEXT = "รูปตอนส่งถึง";
 export const deliveryPhotoBytes = (env: Env) => Math.min(3 * 1024 * 1024, maxSlipBytes(env));
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-export type DeliveryPhoto = { id: ReturnType<typeof newId>; file: string; key: string };
+export type DeliveryPhoto = { id: ReturnType<typeof newId>; file: string; key: string; meta: Record<string, unknown> };
 
 /** เก็บไฟล์ก่อน แล้วค่อยบันทึกออเดอร์ (บันทึกไม่สำเร็จ = เรียก dropDeliveryPhoto) */
-export async function storeDeliveryPhoto(env: Env, orderId: string, up: { buf: ArrayBuffer; type: string }): Promise<DeliveryPhoto> {
+export async function storeDeliveryPhoto(env: Env, orderId: string, up: Parameters<typeof putChatPhoto>[3]): Promise<DeliveryPhoto> {
   const id = newId();
-  const file = `${id}.${EXT[up.type]}`;
+  const file = `${id}.${PHOTO_EXT[up.type]}`;
   const key = `chat/${orderId}/${file}`;
-  await putSlip(env, key, up.buf, up.type);
-  return { id, file, key };
+  const meta = await putChatPhoto(env, `chat/${orderId}`, file, up);
+  return { id, file, key, meta };
 }
-export const dropDeliveryPhoto = (env: Env, p: DeliveryPhoto | null) => deleteSlip(env, p?.key);
+export const dropDeliveryPhoto = (env: Env, p: DeliveryPhoto | null) => deleteImage(env, p?.key);
 
 /** ใส่รูปลงแชทของออเดอร์ */
 export async function postDeliveryPhoto(env: Env, order: Order, p: DeliveryPhoto, t: number) {
   // ข้อความใหม่ต้องมาหลังเวลาที่แต่ละฝั่งลบแชทไว้ ไม่งั้นไม่ขึ้น
   const at = Math.max(t, Math.max(order.chat_cleared_customer ?? 0, order.chat_cleared_shop ?? 0) + 1);
-  await (await chatInsert(env, order.id, "shop", "image", DELIVERY_PHOTO_TEXT, { photo: p.file, proof: true }, at, p.id, order.courier_id ?? null)).run();
+  await (await chatInsert(env, order.id, "shop", "image", DELIVERY_PHOTO_TEXT, { ...p.meta, proof: true }, at, p.id, order.courier_id ?? null)).run();
 }
 
 export const tellRoom = (env: Env, orderId: string) => chatSignal(env, orderId, { t: "changed" });

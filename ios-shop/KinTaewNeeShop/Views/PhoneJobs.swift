@@ -196,7 +196,7 @@ struct JobStep: View {
     private var out: some View {
         ActButton(title: "ออกไปส่ง", look: .dark, height: height, size: height > 55 ? 20 : 16, radius: 16) {
             do {
-                try await APIClient.shared.run("POST", "/shop/deliveries/\(job.id)/out")
+                try await job.goOut()
                 Haptic.success()
                 Chime.shared.play(.done)
                 return true
