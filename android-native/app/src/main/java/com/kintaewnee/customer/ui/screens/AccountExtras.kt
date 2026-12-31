@@ -44,6 +44,8 @@ import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.semibold
 import kotlinx.coroutines.launch
+import com.kintaewnee.customer.ui.Labels
+import com.kintaewnee.customer.ui.withThaiYear
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -53,16 +55,14 @@ private val TH = Locale("th", "TH")
 
 private fun monthName(m: String, short: Boolean = false): String {
     val d = runCatching { SimpleDateFormat("yyyy-MM", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(m) }.getOrNull() ?: return m
-    return SimpleDateFormat(if (short) "MMM yy" else "MMMM yyyy", TH).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(d)
+    return withThaiYear(d, if (short) "MMM" else "MMMM", TimeZone.getTimeZone("UTC"), short)
 }
 
 private fun payTag(o: PaymentsHistory.Row): String = when {
     o.refundStatus == "done" -> "คืนเงินแล้ว"
     o.refundStatus != null -> "กำลังคืนเงิน"
     o.status == "rejected" || o.status == "cancelled" -> "ยกเลิก"
-    o.status == "completed" -> "สำเร็จ"
-    o.paidAt == null -> "รอร้านยืนยัน"
-    else -> "กำลังทำ"
+    else -> Labels.status(o.status)
 }
 
 /** ประวัติการจ่ายรายเดือน (เหมือน PaymentsPage บนเว็บ) · แตะดูใบเสร็จ */

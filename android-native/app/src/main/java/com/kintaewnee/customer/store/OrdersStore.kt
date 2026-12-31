@@ -78,6 +78,8 @@ object OrderWords {
         "preparing" -> "กำลังทำ"
         "ready" -> if (method == "pickup") "พร้อมรับ" else "อาหารพร้อมแล้ว"
         "delivering" -> "กำลังไปส่ง"
+        "delivered" -> "ส่งถึงแล้ว"
+        "served" -> "เสิร์ฟแล้ว"
         else -> Labels.status(status)
     }
 

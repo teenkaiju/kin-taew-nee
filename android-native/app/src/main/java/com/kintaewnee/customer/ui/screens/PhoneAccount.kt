@@ -181,7 +181,7 @@ private fun ProfileCard(u: Me.User, s: EatSummary?, favorites: Int) {
     Sheet18(radius = 20.dp, spacing = 14.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!u.avatarUrl.isNullOrEmpty()) Avatar(u.avatarUrl, u.name, 58.dp)
-            else Box(Modifier.size(58.dp).clip(CircleShape).background(c.brand), Alignment.Center) { Text(name.take(1), style = KType.title2, color = Color.White, modifier = Modifier.clearAndSetSemantics {}) }
+            else Box(Modifier.size(58.dp).clip(CircleShape).background(c.brand), Alignment.Center) { Text(name.initial, style = KType.title2, color = Color.White, modifier = Modifier.clearAndSetSemantics {}) }
             Column(Modifier.weight(1f)) {
                 Text(name, style = KType.title3, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(VIA[u.via]?.takeIf { u.via != "email" }?.let { "เข้าด้วย $it" } ?: u.email, style = KType.subheadline, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -229,7 +229,6 @@ fun PhoneSettings() {
     val sound by AppPrefs.sound.collectAsState()
     val allowed by Push.allowed.collectAsState()
     val u = me?.user
-    var notify by remember { mutableStateOf<NotifyPrefs?>(null) }
     var blocked by remember { mutableStateOf<Int?>(null) }
     var refund by remember { mutableStateOf<SavedRefundAccount?>(null) }
     var ask by remember { mutableStateOf<String?>(null) }
@@ -239,14 +238,8 @@ fun PhoneSettings() {
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(u?.id) {
         if (u == null) return@LaunchedEffect
-        launch { notify = runCatching { Api.get<NotifyPrefsResponse>("/account/notify-prefs").prefs }.getOrNull() }
         launch { blocked = runCatching { Api.get<BlocksResponse>("/blocks").shopIds.size }.getOrNull() }
         launch { refund = runCatching { Api.get<SavedRefundResponse>("/account/refund-account").saved }.getOrNull() }
-    }
-    fun save(next: NotifyPrefs) {
-        val old = notify
-        notify = next
-        scope.launch { try { Api.putJson("/account/notify-prefs", next.toMap()); error = null } catch (e: Exception) { notify = old; error = e.message } }
     }
     @Composable fun toggle(icon: ImageVector, title: String, on: Boolean, set: (Boolean) -> Unit) =
         SpringToggle(on, set, Modifier.heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 7.dp)) { InfoLabel(title, icon) }
@@ -257,17 +250,8 @@ fun PhoneSettings() {
             ErrorBanner(error)
             GroupLabel(if (u != null) "แจ้งเตือน" else "เสียง")
             RowGroup {
-                if (u != null && !allowed) { PushSettingRow(); RowLine() }
-                notify?.takeIf { u != null }?.let { p ->
-                    toggle(Icons.Outlined.NotificationsNone, "สถานะออเดอร์", p.order) { save(p.copy(order = it)) }
-                    RowLine()
-                    toggle(Icons.AutoMirrored.Outlined.Chat, "แชทจากร้าน", p.chat) { save(p.copy(chat = it)) }
-                    RowLine()
-                    toggle(Icons.Outlined.LocalOffer, "โปรโมชัน", p.promo) { save(p.copy(promo = it)) }
-                    RowLine()
-                }
+                if (u != null) { Go(Icons.Outlined.NotificationsNone, "การแจ้งเตือน", Routes.ACCT_NOTIFY, if (allowed) "เปิด" else "ปิดในเครื่องนี้"); RowLine() }
                 toggle(Icons.AutoMirrored.Outlined.VolumeUp, "เสียงในแอป", sound) { AppPrefs.setSound(it); if (it) Sounds.play(Sounds.Name.Chat) }
-                if (u != null) { RowLine(); Go(Icons.Outlined.MoreHoriz, "แจ้งเตือนเรื่องอื่น", Routes.ACCT_NOTIFY) }
             }
             GroupLabel("หน้าจอ")
             Segments(listOf("system" to "ตามเครื่อง", "light" to "สว่าง", "dark" to "มืด"), theme, { AppPrefs.setTheme(it) })

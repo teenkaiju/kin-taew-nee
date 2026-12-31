@@ -218,6 +218,7 @@ private fun Menu(
             }
         }
         shop.closure?.let { item("closure", full) { ClosureBox(it) } }
+        if (shop.closure?.now != true) shop.closurePart?.let { item("closure-part", full) { PartClosureBox(it) } }
         if (!shop.isOpen && shop.closure?.now != true) item("closed", full) { NoteBox(openLine(shop) + " ดูเมนูได้ แต่ยังสั่งไม่ได้", Tone.Warn) }
         if (error != null) item("error", full) { ErrorBanner(error) }
         val promos = d.promos.orEmpty()

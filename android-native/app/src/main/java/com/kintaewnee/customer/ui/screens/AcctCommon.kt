@@ -41,7 +41,7 @@ internal val BKK: TimeZone = TimeZone.getTimeZone("Asia/Bangkok")
 /** "ธันวาคม 2569" จาก "2026-12" */
 internal fun monthTitle(m: String): String {
     val d = runCatching { SimpleDateFormat("yyyy-MM", Locale.US).apply { timeZone = BKK }.parse(m) }.getOrNull() ?: return m
-    return SimpleDateFormat("MMMM yyyy", THAI).apply { timeZone = BKK }.format(d)
+    return com.kintaewnee.customer.ui.withThaiYear(d, "MMMM", BKK)
 }
 
 /** "ธันวาคม" จาก "2026-12" */
