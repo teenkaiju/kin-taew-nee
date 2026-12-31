@@ -129,6 +129,7 @@ if [ "$WHAT" != shop ] && build ios/KinTaewNee.xcodeproj KinTaewNee ios && backe
   xcrun simctl erase "$IPHONE" "$IPAD"
   run "แอปลูกค้า iPad" "$IPAD" bash ios/ci-tablet.sh iPad
   seed seed-ci-customer-phone
+  node scripts/ci-chat-photos.mjs shop2 ci-p2 4 || { note "ไม่ผ่าน   ใส่รูปตัวอย่างในแชท"; FAILED=1; }
   run "แอปลูกค้า iPhone" "$IPHONE" bash ios/ci-tablet.sh iPhone
   mkdir -p "$OUT/shots/customer" && cp -R shots/. "$OUT/shots/customer/" 2> /dev/null
 fi

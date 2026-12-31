@@ -1,7 +1,3 @@
-import CoreImage.CIFilterBuiltins
-import CoreLocation
-import Photos
-import PhotosUI
 import SwiftUI
 
 /// แชทกับร้านในออเดอร์ (ตามแคนวาส): หัวการ์ดออเดอร์ · ข้อความด่วน · แผง + (ส่งออเดอร์ ขอเพิ่มเมนู ถึงร้านแล้ว จุดรับของ)
@@ -35,6 +31,9 @@ struct ChatView: View {
     @State private var text = ""
     @State private var error: String?
     @State private var showAttach = false
+    /// แผงสติกเกอร์เปิดอยู่
+    @State private var stickers = false
+    @State private var quickNow: [String] = []
     @State private var sheet: ChatSheet?
     @State private var sending = false
     @State private var swapping = false
@@ -43,9 +42,10 @@ struct ChatView: View {
     @State private var paidCount: Int?
     @State private var paidPing = 0
     @State private var showPhotoPicker = false
-    @State private var photoItem: PhotosPickerItem?
     @State private var showCamera = false
-    @State private var viewing: ChatMessage?
+    @State private var viewing: PhotoStart?
+    @StateObject private var actions = ChatActions()
+    @State private var allPhotos = false
     @State private var peerSeen = 0
     @State private var peerTyping = false
     @State private var muted = false
@@ -77,7 +77,7 @@ struct ChatView: View {
         var id: String {
             switch self {
             case .msg(let m): m.id
-            case .event(let e): "e\(e.at)\(e.text)"
+            case .event(let e): e.noteId ?? "e\(e.at)\(e.text)"
             case .placed: "placed"
             case .refund: "refund"
             }
@@ -100,15 +100,6 @@ struct ChatView: View {
         return all.enumerated().sorted { a, b in
             a.element.at != b.element.at ? a.element.at < b.element.at : a.offset < b.offset
         }.map(\.element)
-    }
-
-    /// ข้อความด่วนตามวิธีรับ (ชุดเดียวกับ ChatPanel.tsx) · ร้านส่ง: ลูกค้ารออยู่ที่ห้อง ไม่ได้มาหน้าร้าน
-    private var quickReplies: [String] {
-        switch info?.method {
-        case "delivery": ["ลงไปรับแล้ว", "วางหน้าห้องได้เลย", "รอแป๊บนึง", "ขอบคุณ", "ขอช้อนส้อม"]
-        case "dinein": ["ขอน้ำเปล่า", "ขอช้อนส้อม", "ขอไม่ใส่ผัก", "ขอบคุณ"]
-        default: ["ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"]
-        }
     }
 
     /// เบอร์ร้าน (แชทไม่ส่งมา ดึงจากออเดอร์ครั้งเดียว)
@@ -138,7 +129,7 @@ struct ChatView: View {
 
     private var options: some View {
         Menu {
-            Button("รูปและออเดอร์ในแชทนี้", systemImage: "photo.on.rectangle") { sheet = .media }
+            Button("รูปในแชท", systemImage: "photo.on.rectangle") { allPhotos = true }
             if open {
                 Button(muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้", systemImage: muted ? "bell" : "bell.slash") {
                     Task { await setMuted(!muted) }
@@ -152,9 +143,10 @@ struct ChatView: View {
                 Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
             }
         } label: {
-            Image(systemName: pushed ? "ellipsis" : "ellipsis.circle").foregroundStyle(pushed || order != nil ? Theme.ink : Theme.brand)
+            // Label ไม่ใช่ Image: เมนูในแถบหัวใช้ชื่อจากป้ายนี้ ไม่งั้นโปรแกรมอ่านจอเรียกตามชื่อไอคอน
+            Label("ตัวเลือกแชท", systemImage: pushed ? "ellipsis" : "ellipsis.circle").labelStyle(.iconOnly)
+                .foregroundStyle(pushed || order != nil ? Theme.ink : Theme.brand)
         }
-        .accessibilityLabel("ตัวเลือกแชท")
     }
 
     /// จำนวนแถวในห้อง (ข้อความ + รอส่ง + กำลังพิมพ์)
@@ -174,6 +166,7 @@ struct ChatView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(FollowChat(proxy: proxy, count: rowCount, newest: newestFromShop, pending: pending.count, focused: typing, atEnd: $atEnd))
+            .jumps(actions, proxy, row: rowOf)
         }
     }
 
@@ -200,6 +193,7 @@ struct ChatView: View {
         let list: [Item] = items
         let news = events.last { ChatNews.title($0.key) != nil }
         let marks: [String: Bool] = receiptMarks(messages, mine: \.mine) { peerSeen > $0.createdAt }
+        let runs = PhotoRuns(list, photo: photoKey)
         ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
             if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
             switch it {
@@ -207,16 +201,90 @@ struct ChatView: View {
             case .refund(_, let r): auto { RefundCard(refund: r) { t in openOrder { Text(t) }.buttonStyle(CardButtonStyle(main: true)) } }
             case .event(let e):
                 if e == news, let t = ChatNews.title(e.key) { auto { DoneCard(title: t, time: clock(e.at)) } } else { eventLine(e) }
-            case .msg(let m): messageLine(m, mark: marks[m.id], joined: isJoined(list, i, marks))
+            case .msg(let m):
+                if let n = runs.starts[i] { photoLine(list, i, n, marks) } else if !runs.inside.contains(i) { messageLine(m, mark: marks[m.id], joined: isJoined(list, i, marks)) }
             }
         }
     }
 
     @ViewBuilder private var waiting: some View {
-        let list: [Outbox.Item] = pending
+        let queue = WaitingPhotos(pending)
+        if !photosJoin { SendingPhotos(waiting: queue) }
+        let list: [Outbox.Item] = queue.rest
         ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
             pendingRow(p, next: i + 1 < list.count ? list[i + 1] : nil)
         }
+    }
+
+    /// รูปทุกรูปในห้อง
+    private var photos: [ChatPic] { messages.filter { $0.kind == "image" }.map(pic) }
+    private func pic(_ m: ChatMessage) -> ChatPic {
+        ChatPic(id: m.id, path: "\(path)/\(m.id)/photo", who: m.mine ? "คุณ" : m.by?.role == "courier" ? "คนส่ง" : shopName, at: m.createdAt, w: m.meta?.w, h: m.meta?.h)
+    }
+
+    /// ข้อความนี้อยู่แถวไหน: รูปหลายใบอยู่แถวของรูปใบแรก
+    private func rowOf(_ id: String) -> String? {
+        let list = items
+        guard let i = list.firstIndex(where: { if case .msg(let m) = $0 { m.id == id } else { false } }) else { return nil }
+        return list[PhotoRuns(list, photo: photoKey).row(i)].id
+    }
+
+    // MARK: - ตอบกลับและยกเลิกข้อความ
+
+    /// ชื่อคนพิมพ์ข้อความเดิม
+    private func quoteWho(_ q: ChatQuote) -> String { q.mine ? "คุณ" : q.by?.role == "courier" ? "คนส่ง" : shopName }
+
+    private func menu(_ m: ChatMessage) -> MessageMenu? {
+        if m.kind == "unsent" { return nil }
+        let report = MessageMenu.Extra(title: "แจ้งข้อความนี้", icon: "exclamationmark.bubble") { reporting = m }
+        return MessageMenu(actions: actions, quote: m.quote, open: open && !blocked, extra: m.mine ? [] : [report], copy: (m.kind ?? "text") == "text" ? m.body : nil, unsendUntil: m.unsendUntil)
+    }
+
+    private func photoMenu(_ p: ChatPic) -> MessageMenu? { messages.first { $0.id == p.id }.flatMap(menu) }
+
+    @ViewBuilder private func quoteBox(_ q: ChatQuote?, mine: Bool) -> some View {
+        if let q { QuoteBox(quote: q, who: quoteWho(q), tint: mine ? mineInk : nil, actions: actions) }
+    }
+
+    private func photoKey(_ it: Item) -> (who: String, at: Int)? {
+        guard case .msg(let m) = it, m.kind == "image" else { return nil }
+        return (m.mine ? "me" : m.who, m.createdAt)
+    }
+
+    /// รูปที่กำลังส่งต่อท้ายแถวรูปล่าสุดของเรา
+    private var photosJoin: Bool {
+        guard let last = items.last, case .msg(let m) = last, m.mine, m.kind == "image", let first = pending.first, box.image(first.id) != nil else { return false }
+        return first.at - m.createdAt <= photoGap
+    }
+
+    /// รูปติดกันของคนเดียวกันอยู่แถวเดียว
+    private func photoLine(_ list: [Item], _ i: Int, _ n: Int, _ marks: [String: Bool]) -> some View {
+        let run: [ChatMessage] = list[i..<(i + n)].compactMap { it -> ChatMessage? in
+            if case .msg(let m) = it { return m }
+            return nil
+        }
+        let last = run[run.count - 1]
+        let queue: WaitingPhotos? = i + n == list.count && photosJoin ? WaitingPhotos(pending) : nil
+        let joined = isJoined(list, i + n - 1, marks)
+        return HStack(alignment: .bottom) {
+            if last.mine { Spacer(minLength: 48) }
+            VStack(alignment: last.mine ? .trailing : .leading, spacing: 4) {
+                PhotoRow(pics: run.map(pic) + (queue?.pics ?? []), menu: photoMenu) { viewing = PhotoStart(pics: photos, first: $0.id) }
+                if let queue { PhotoSendNote(items: queue.photos) } else if !joined { caption(last, marks[last.id]) }
+            }
+            if !last.mine { Spacer(minLength: 48) }
+        }
+        .hitGlow(actions.hit == run[0].id)
+        .padding(.bottom, joined ? -8 : 0)
+        .id(run[0].id)
+    }
+
+    private func caption(_ m: ChatMessage, _ mark: Bool?) -> some View {
+        HStack(spacing: 6) {
+            Text((m.mine || (pushed && m.by?.role != "courier") ? "" : "\(m.who) · ") + clock(m.createdAt)).foregroundStyle(Theme.muted)
+            if let mark { Receipt(read: mark) }
+        }
+        .font(.kCaption)
     }
 
     private func auto<C: View>(@ViewBuilder _ card: () -> C) -> some View {
@@ -256,7 +324,7 @@ struct ChatView: View {
     }
 
     private func eventLine(_ e: ChatEvent) -> some View {
-        Text("\(clock(e.at)) · \(e.text)")
+        (e.key == "note" ? Text("\(Image(systemName: "note.text")) \(e.text) · \(clock(e.at))") : Text("\(clock(e.at)) · \(e.text)"))
             .font(.kCaption).foregroundStyle(Theme.muted)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
@@ -334,17 +402,12 @@ struct ChatView: View {
             ReportChatView(orderId: orderId, messageId: nil, quoted: nil, onBlock: blocked ? nil : { Task { await setBlocked(true) } })
         }
         .sheet(item: $sheet) { s in sheetView(s) }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            Task { await sendPicked(item) }
-        }
+        .chatPhotos(photos, viewing: $viewing, all: $allPhotos, picking: $showPhotoPicker, menu: photoMenu) { sendPhotos($0, $1) }
+        .unsending(actions, path: path, note: "ร้านอาจอ่านไปแล้ว") { await loadSoon() } fail: { error = $0 }
+        .onChange(of: actions.reply) { _, q in if q != nil { typing = true } }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { image in sendPhoto(image) }
+            CameraPicker { image in sendPhotos([image], "") }
                 .ignoresSafeArea()
-        }
-        .fullScreenCover(item: $viewing) { m in
-            PhotoViewer(orderId: orderId, messageId: m.id)
         }
     }
 
@@ -458,24 +521,10 @@ struct ChatView: View {
             HStack(alignment: .bottom) {
                 if m.mine { Spacer(minLength: 48) }
                 VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
-                    bubble(m)
-                    if !joined {
-                        HStack(spacing: 6) {
-                            Text((m.mine || (pushed && m.by?.role != "courier") ? "" : "\(m.who) · ") + clock(m.createdAt)).foregroundStyle(Theme.muted)
-                            if let mark { Receipt(read: mark) }
-                        }
-                        .font(.kCaption)
-                    }
+                    bubble(m).messageMenu(menu(m)).hitGlow(actions.hit == m.id)
+                    if !joined { caption(m, mark) }
                 }
                 if !m.mine { Spacer(minLength: 48) }
-            }
-            .contextMenu {
-                if !m.mine { Button("แจ้งข้อความนี้", systemImage: "exclamationmark.bubble") { reporting = m } }
-                if m.kind == "image" {
-                    Button("ดูรูปเต็ม", systemImage: "arrow.up.left.and.arrow.down.right") { viewing = m }
-                } else {
-                    Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body }
-                }
             }
         }
     }
@@ -489,16 +538,23 @@ struct ChatView: View {
     @ViewBuilder
     private func bubble(_ m: ChatMessage) -> some View {
         switch m.kind ?? "text" {
-        case "image":
-            Button { viewing = m } label: { ChatPhotoBubble(orderId: orderId, messageId: m.id) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(m.mine ? "รูปที่คุณส่ง" : "รูปจาก\(shopName)")
-                .accessibilityHint("แตะเพื่อดูรูปเต็ม")
         case "order": OrderCardBubble(meta: m.meta)
         case "arrived": DoneCard(title: "บอกร้านแล้วว่าคุณมาถึง")
+        case "unsent": UnsentBubble(who: m.mine ? nil : quoteWho(m.quote))
+        case "sticker":
+            if let s = Sticker(m.sticker) {
+                VStack(alignment: m.mine ? .trailing : .leading, spacing: 6) {
+                    quoteBox(m.reply, mine: false)
+                    StickerView(sticker: s)
+                }
+            } else { textBubble(m) }
         case "pickup": PickupCardBubble(meta: m.meta)
         case "problem": ProblemCardBubble(message: m)
         case "swap": SwapCardBubble(meta: m.meta, orderStatus: info?.status ?? "", busy: swapping) { yes in Task { await answerSwap(m.id, yes) } }
+        case "charge":
+            if let ex = extras.first(where: { $0.id == m.meta?.extraId }) {
+                ChargeCardBubble(orderId: orderId, extra: ex, shopName: shopName) { await load() }
+            } else { textBubble(m) }
         case "extra":
             if let ex = extras.first(where: { $0.id == m.meta?.extraId }) {
                 ExtraCardBubble(extra: ex, mine: m.mine) { action in
@@ -519,8 +575,10 @@ struct ChatView: View {
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: 18, bottomLeadingRadius: m.mine ? 18 : 4, bottomTrailingRadius: m.mine ? 4 : 18, topTrailingRadius: 18, style: .continuous
         )
-        return Text(richText(m.body))
-            .font(.kBody)
+        return VStack(alignment: .leading, spacing: 6) {
+            quoteBox(m.reply, mine: m.mine)
+            Text(richText(m.body)).font(.kBody)
+        }
             .tint(m.mine ? mineInk : Theme.ink)
             .padding(.horizontal, 14).padding(.vertical, 10)
             .foregroundStyle(m.mine ? mineInk : Theme.ink)
@@ -617,24 +675,12 @@ struct ChatView: View {
         VStack(spacing: 8) {
             ErrorBanner(message: error)
             if let leftText { Text(leftText).font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
-            if open && !blocked && deletesAt == nil && text.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(quickReplies, id: \.self) { q in
-                            Button(q) { sendText(q) }
-                                .font(.kSubheadline)
-                                .padding(.horizontal, 16).frame(height: 40)
-                                .foregroundStyle(Theme.ink)
-                                .background(Theme.surface, in: Capsule())
-                                .overlay(Capsule().stroke(Theme.line))
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-            }
+            if open, !blocked, !stickers, !showAttach, text.isEmpty, !quickNow.isEmpty { QuickChips(list: quickNow) { sendText($0) } }
+            ReplyBar(actions: actions, who: quoteWho)
             HStack(spacing: 10) {
                 Button {
                     typing = false
+                    stickers = false
                     withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { showAttach.toggle() }
                 } label: {
                     Image(systemName: "plus")
@@ -650,11 +696,21 @@ struct ChatView: View {
                 TextField(open ? "พิมพ์ข้อความถึงร้าน" : "แชทปิดแล้ว", text: $text, axis: .vertical)
                     .font(.kBody)
                     .lineLimit(1...4)
-                    .padding(.horizontal, 16).padding(.vertical, 13)
+                    .padding(.leading, 16).padding(.trailing, 46).padding(.vertical, 13)
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .focused($typing)
                     .disabled(!open)
-                    .onChange(of: typing) { _, on in if on { withAnimation { showAttach = false } } }
+                    .overlay(alignment: .bottomTrailing) {
+                        if open {
+                            StickerButton(open: $stickers) {
+                                typing = false
+                                showAttach = false
+                            }
+                        }
+                    }
+                    .onChange(of: typing) { _, on in
+                        if on { withAnimation { showAttach = false; stickers = false } }
+                    }
                     .onChange(of: text) { _, v in pingTyping(v) }
                 Button {
                     let body = text
@@ -671,6 +727,7 @@ struct ChatView: View {
                 .accessibilityLabel("ส่ง")
             }
             .padding(.horizontal)
+            if stickers, open { StickerPanel { box.send(path, $0.text, replyTo: actions.take(), sticker: $0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
             if showAttach { attachPanel.transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .padding(.vertical, 8)
@@ -708,13 +765,12 @@ struct ChatView: View {
     // MARK: - แผ่นล่าง
 
     enum ChatSheet: Identifiable {
-        case pickOrder, addMenu, pickupPoint, media, payExtra(OrderExtra)
+        case pickOrder, addMenu, pickupPoint, payExtra(OrderExtra)
         var id: String {
             switch self {
             case .pickOrder: "order"
             case .addMenu: "menu"
             case .pickupPoint: "pickup"
-            case .media: "media"
             case .payExtra(let e): "pay-\(e.id)"
             }
         }
@@ -733,12 +789,6 @@ struct ChatView: View {
             PickupPointSheet { note, coord in
                 Task { await send(["kind": "pickup", "note": note, "lat": coord?.latitude, "lng": coord?.longitude]) }
             }
-        case .media:
-            ChatMediaSheet(
-                orderId: orderId,
-                photos: messages.filter { $0.kind == "image" },
-                messages: messages.filter { ["order", "arrived", "pickup", "extra", "swap"].contains($0.kind ?? "") }
-            )
         case .payExtra(let ex):
             PayExtraSheet(orderId: orderId, extra: ex) { Task { await load() } }
         }
@@ -787,13 +837,14 @@ struct ChatView: View {
         muted = r.muted ?? false
         events = r.events ?? []
         deletesAt = r.deletesAt
+        quickNow = r.quickNow ?? []
     }
 
     /// ส่งข้อความพิมพ์/ข้อความด่วน: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (Store/Outbox.swift)
     private func sendText(_ body: String) {
         error = nil
         withAnimation { showAttach = false }
-        box.send(path, body)
+        box.send(path, body, replyTo: actions.take())
     }
 
     private func pendingRow(_ p: Outbox.Item, next: Outbox.Item?) -> some View {
@@ -802,18 +853,25 @@ struct ChatView: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Group {
                     if let img = box.image(p.id) {
-                        Image(uiImage: img).resizable().scaledToFill().frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .accessibilityLabel("รูปที่กำลังส่ง")
+                        PhotoRow(pics: [ChatPic(p, image: img)]) { _ in }
+                    } else if let s = Sticker(p.sticker) {
+                        StickerView(sticker: s)
                     } else {
-                        Text(p.body)
-                            .font(.kBody)
+                        VStack(alignment: .leading, spacing: 6) {
+                            quoteBox(messages.first { $0.id == p.replyTo }?.quote, mine: true)
+                            Text(p.body).font(.kBody)
+                        }
                             .padding(.horizontal, 14).padding(.vertical, 10)
                             .foregroundStyle(mineInk)
                             .background(mineBack, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
                 }
                 .opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
-                PendingNote(item: p, next: next) { text = $0 }
+                .contextMenu { PendingMenu(item: p) }
+                PendingNote(item: p, next: next) {
+                    text = $0
+                    actions.reply = messages.first { $0.id == p.replyTo }?.quote
+                }
             }
         }
     }
@@ -853,20 +911,12 @@ struct ChatView: View {
         }
     }
 
-    private func sendPicked(_ item: PhotosPickerItem) async {
-        defer { photoItem = nil }
-        guard let raw = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
-            error = "เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น"
-            return
-        }
-        sendPhoto(image)
-    }
-
-    /// ย่อเป็น WebP แล้วส่งขึ้นแชทผ่านคิวเดียวกับข้อความ
-    private func sendPhoto(_ image: UIImage) {
+    /// ย่อเป็น WebP แล้วส่งขึ้นแชทผ่านคิวเดียวกับข้อความ · รูปไปก่อน แล้วตามด้วยข้อความ
+    private func sendPhotos(_ images: [UIImage], _ body: String) {
         error = nil
         withAnimation { showAttach = false }
-        box.send(path, "รูปภาพ", image: image)
+        for image in images { box.send(path, "รูปภาพ", image: image) }
+        if !body.isEmpty { box.send(path, body, replyTo: actions.take()) }
     }
 
     private func cancelExtra(_ ex: OrderExtra) async {
@@ -899,606 +949,6 @@ struct ChatView: View {
             error = nil
         } catch {
             self.error = error.localizedDescription
-        }
-    }
-}
-
-// MARK: - ปุ่มในแผง +
-
-private struct AttachTile: View {
-    let title: String
-    let icon: String
-    let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
-    @State private var taps = 0
-
-    var body: some View {
-        Button {
-            taps += 1
-            action()
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.title3)
-                    .frame(width: 52, height: 52)
-                    .foregroundStyle(enabled ? Theme.ink : Theme.muted)
-                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                Text(title).font(.kCaption).foregroundStyle(enabled ? Theme.ink : Theme.muted)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.plain)
-        .opacity(enabled ? 1 : 0.5)
-        .sensoryFeedback(.selection, trigger: taps)
-    }
-}
-
-// MARK: - เลือกออเดอร์ที่จะส่ง
-
-private struct OrderPickerSheet: View {
-    let orderId: String
-    let onPick: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var orders: [ShareableOrder]?
-    @State private var picked: String?
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    if let orders {
-                        ForEach(orders) { o in
-                            Button { picked = o.id } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("#\(o.code) · \(Labels.status(o.status))").font(.kSubheadline.weight(.semibold))
-                                        if let s = o.itemSummary { Text(s).font(.kCaption).foregroundStyle(Theme.muted).lineLimit(1) }
-                                    }
-                                    Spacer()
-                                    Text(baht(o.total)).font(.kSubheadline)
-                                    Image(systemName: picked == o.id ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(picked == o.id ? Theme.brand : Theme.line)
-                                }
-                            }
-                            .foregroundStyle(Theme.ink)
-                        }
-                    } else if error == nil {
-                        ProgressView()
-                    }
-                } footer: {
-                    Text("ร้านจะเห็นรายการ ยอดเงิน สถานะ และรหัสรับ ไม่เห็นเบอร์โทรหรือข้อมูลอื่นของคุณ")
-                }
-                ErrorBanner(message: error)
-            }
-            .navigationTitle("ส่งออเดอร์")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ยกเลิก") { dismiss() } } }
-            .safeAreaInset(edge: .bottom) {
-                Button("ส่งเข้าแชท") {
-                    if let picked { onPick(picked) }
-                    dismiss()
-                }
-                .buttonStyle(PrimaryButtonStyle(orange: true))
-                .disabled(picked == nil)
-                .padding()
-            }
-            .task {
-                do {
-                    let r = try await APIClient.shared.get("/orders/\(orderId)/chat/shareable", as: ShareableResponse.self)
-                    orders = r.orders
-                    picked = r.orders.first(where: { $0.id == orderId })?.id ?? r.orders.first?.id
-                } catch {
-                    self.error = error.localizedDescription
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .solidSheet()
-    }
-}
-
-// MARK: - ขอเพิ่มเมนู
-
-private struct AddMenuSheet: View {
-    let orderId: String
-    let shopId: String
-    let onSent: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var items: [MenuItem]?
-    @State private var qty: [String: Int] = [:]
-    @State private var note = ""
-    @State private var busy = false
-    @State private var error: String?
-
-    private var total: Int { (items ?? []).reduce(0) { $0 + $1.price * (qty[$1.id] ?? 0) } }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    if let items {
-                        ForEach(items.filter(\.isAvailable)) { it in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(it.name).font(.kSubheadline)
-                                    Text(baht(it.price)).font(.kCaption).foregroundStyle(Theme.muted)
-                                }
-                                Spacer()
-                                Stepper(value: Binding(get: { qty[it.id] ?? 0 }, set: { qty[it.id] = $0 }), in: 0...20) {
-                                    Text("\(qty[it.id] ?? 0)").font(.kSubheadline.monospacedDigit())
-                                }
-                                .fixedSize()
-                                .sensoryFeedback(.impact(weight: .light), trigger: qty[it.id] ?? 0)
-                            }
-                        }
-                    } else if error == nil {
-                        ProgressView()
-                    }
-                } footer: {
-                    Text("ตัวเลือกพิเศษ เช่น ไม่ใส่ผัก พิมพ์ในหมายเหตุ ร้านจะตอบรับก่อน แล้วคุณค่อยสแกนจ่ายส่วนเพิ่มเข้าพร้อมเพย์ของร้าน")
-                }
-                Section("หมายเหตุถึงร้าน") {
-                    TextField("เช่น ไข่ดาวไม่สุก", text: $note).font(.kBody)
-                }
-                ErrorBanner(message: error)
-            }
-            .navigationTitle("ขอเพิ่มเมนู")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ยกเลิก") { dismiss() } } }
-            .safeAreaInset(edge: .bottom) {
-                Button(busy ? "กำลังส่ง…" : (total > 0 ? "ส่งคำขอ · \(baht(total))" : "เลือกเมนูก่อน")) { Task { await submit() } }
-                    .buttonStyle(PrimaryButtonStyle(orange: true))
-                    .disabled(total == 0 || busy)
-                    .padding()
-            }
-            .task {
-                do {
-                    let d: ShopDetail = try await APIClient.shared.get("/shops/\(shopId)")
-                    items = d.items
-                } catch {
-                    self.error = error.localizedDescription
-                }
-            }
-        }
-        .presentationDetents([.large])
-        .solidSheet()
-    }
-
-    private func submit() async {
-        busy = true
-        defer { busy = false }
-        let lines = qty.filter { $0.value > 0 }.map { ["item_id": $0.key, "qty": $0.value] as [String: Any] }
-        do {
-            let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/extras", json: ["items": lines, "note": note])
-            onSent()
-            dismiss()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-}
-
-// MARK: - จุดรับของ (ร้านส่ง)
-
-private struct PickupPointSheet: View {
-    let onSend: (String, CLLocationCoordinate2D?) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @StateObject private var loc = LocationProvider()
-    @State private var note = ""
-    @State private var withLocation = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("เช่น หน้าตึก 81 ประตูฝั่งลานจอด", text: $note, axis: .vertical).font(.kBody)
-                } header: {
-                    Text("บอกจุดรับของให้ร้าน")
-                }
-                Section {
-                    Toggle("แนบตำแหน่งปัจจุบัน", isOn: $withLocation)
-                        .tint(Theme.brand)
-                        .onChange(of: withLocation) { _, on in if on { loc.request() } }
-                    if withLocation {
-                        if let e = loc.error {
-                            Text(e).font(.kCaption).foregroundStyle(Theme.warn)
-                            if loc.isDenied { SettingsLinkButton() }
-                        } else if loc.location == nil {
-                            HStack { ProgressView(); Text("กำลังหาตำแหน่ง…").font(.kCaption) }
-                        } else {
-                            Text(loc.placeName ?? "ได้ตำแหน่งแล้ว").font(.kCaption).foregroundStyle(Theme.muted)
-                        }
-                    }
-                } footer: {
-                    Text("ร้านจะเห็นตำแหน่งนี้ในแชทของออเดอร์นี้เท่านั้น และแชทจะถูกลบ 24 ชั่วโมงหลังออเดอร์จบ")
-                }
-            }
-            .navigationTitle("ส่งจุดรับของ")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ยกเลิก") { dismiss() } } }
-            .safeAreaInset(edge: .bottom) {
-                Button("ส่งเข้าแชท") {
-                    onSend(note.trimmingCharacters(in: .whitespacesAndNewlines), withLocation ? loc.location?.coordinate : nil)
-                    dismiss()
-                }
-                .buttonStyle(PrimaryButtonStyle(orange: true))
-                .disabled(note.trimmingCharacters(in: .whitespaces).isEmpty && !(withLocation && loc.location != nil))
-                .padding()
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .solidSheet()
-    }
-}
-
-// MARK: - รูปและออเดอร์ในแชทนี้
-
-private struct ChatMediaSheet: View {
-    let orderId: String
-    let photos: [ChatMessage]
-    let messages: [ChatMessage]
-    @Environment(\.dismiss) private var dismiss
-    @State private var viewing: ChatMessage?
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("รูป") {
-                    if photos.isEmpty {
-                        Text("ยังไม่มีรูปในแชทนี้").font(.kSubheadline).foregroundStyle(Theme.muted)
-                    } else {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                            ForEach(photos.reversed()) { m in
-                                Button { viewing = m } label: {
-                                    ChatPhotoBubble(orderId: orderId, messageId: m.id, side: 100)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("รูปเวลา \(timeText(m.createdAt))")
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-                Section("ออเดอร์และการ์ด") {
-                    if messages.isEmpty {
-                        Text("ยังไม่มี").font(.kSubheadline).foregroundStyle(Theme.muted)
-                    }
-                    ForEach(messages.reversed()) { m in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(m.body).font(.kSubheadline)
-                            Text(timeText(m.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
-                        }
-                    }
-                }
-            }
-            .fullScreenCover(item: $viewing) { m in PhotoViewer(orderId: orderId, messageId: m.id) }
-            .navigationTitle("รูปและออเดอร์ในแชทนี้")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("เสร็จ") { dismiss() } } }
-        }
-    }
-}
-
-// MARK: - จ่ายส่วนเพิ่ม
-
-private struct PayExtraSheet: View {
-    let orderId: String
-    let extra: OrderExtra
-    let onDone: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var qr: UIImage?
-    @State private var name: String?
-    @State private var pick: PhotosPickerItem?
-    @State private var busy: String?
-    @State private var error: String?
-    @State private var saved = false
-    @State private var photoDenied = false
-
-    /// ออเดอร์จบแล้ว: ไม่มี QR ให้จ่าย มีแต่แนบสลิปของที่โอนไปแล้ว
-    private var late: Bool { extra.canSlip == true }
-
-    private struct QRResponse: Decodable { let payload: String; let amount: Int; let promptpayName: String? }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    Text(baht(extra.amount)).font(.kLargeTitle.monospacedDigit())
-                    if late {
-                        NoteBox(text: "ออเดอร์จบแล้ว แนบสลิปเฉพาะที่โอนไปแล้ว ถ้ายังไม่ได้โอน ไม่ต้องจ่ายเพิ่ม")
-                    } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(.white)
-                        if let qr {
-                            Image(uiImage: qr).interpolation(.none).resizable().scaledToFit().padding(16)
-                                .accessibilityLabel("QR พร้อมเพย์ของร้าน ยอด \(baht(extra.amount))")
-                        } else if error == nil {
-                            ProgressView()
-                        }
-                    }
-                    .frame(width: 250, height: 250)
-                    if let name { Text("ชื่อบัญชี: \(name)").font(.kSubheadline) }
-                    }
-                    if saved { Label("บันทึก QR ลงคลังรูปแล้ว", systemImage: "checkmark.circle.fill").font(.kFootnote).foregroundStyle(Theme.ok) }
-                    if photoDenied {
-                        NoteBox(text: "แอปยังไม่ได้รับอนุญาตให้บันทึกรูป เปิดได้ที่ การตั้งค่า > กินแถวนี้ > รูปภาพ หรือแคปหน้าจอแทนได้", tone: .warn)
-                        SettingsLinkButton()
-                    }
-                    ErrorBanner(message: error)
-                }
-                .padding()
-            }
-            .background(Theme.bgSoft)
-            .navigationTitle(late ? "แนบสลิปส่วนเพิ่ม" : "จ่ายส่วนเพิ่ม")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
-            .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 10) {
-                    if !late {
-                        Button { Task { await saveQR() } } label: { Label("บันทึก QR", systemImage: "square.and.arrow.down") }
-                            .buttonStyle(PrimaryButtonStyle())
-                            .disabled(qr == nil)
-                    }
-                    PhotosPicker(selection: $pick, matching: .images) {
-                        Label(busy ?? "แนบสลิป", systemImage: "paperclip").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(PrimaryButtonStyle(orange: true))
-                    .disabled(busy != nil)
-                }
-                .padding()
-                .background(.bar)
-            }
-            .sensoryFeedback(.success, trigger: saved) { _, now in now }
-            .onChange(of: pick) { _, item in
-                guard let item else { return }
-                Task { await upload(item) }
-            }
-            .task { if !late { await loadQR() } }
-        }
-        .solidSheet()
-    }
-
-    private func loadQR() async {
-        do {
-            let r = try await APIClient.shared.get("/orders/\(orderId)/extras/\(extra.id)/qr", as: QRResponse.self)
-            name = r.promptpayName
-            qr = PayQR.image(r.payload)
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    /// บันทึก QR ลงคลังรูป (ขอสิทธิ์แบบเพิ่มรูปอย่างเดียว ไม่อ่านรูปอื่นในเครื่อง)
-    private func saveQR() async {
-        guard let qr else { return }
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else { photoDenied = true; return }
-        do {
-            try await PHPhotoLibrary.shared().performChanges { _ = PHAssetChangeRequest.creationRequestForAsset(from: qr) }
-            saved = true
-            photoDenied = false
-        } catch {
-            self.error = "บันทึกรูปไม่สำเร็จ ลองแคปหน้าจอแทน"
-        }
-    }
-
-    private func upload(_ item: PhotosPickerItem) async {
-        error = nil
-        busy = "กำลังอ่านสลิป…"
-        defer { busy = nil; pick = nil }
-        do {
-            guard let raw = try await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
-                throw APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false)
-            }
-            guard let code = SlipReader.readQR(image) else {
-                throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
-            }
-            busy = "กำลังส่งสลิป…"
-            try await APIClient.shared.uploadSlip(path: "/orders/\(orderId)/extras/\(extra.id)/slip", image: ImageEncoder.slip(image), qr: code)
-            onDone()
-            dismiss()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-}
-
-/// วาด QR พร้อมเพย์จากข้อความที่เซิร์ฟเวอร์ส่งมา (ส่วนเพิ่มในแชท และส่วนที่โอนขาด)
-enum PayQR {
-    static func image(_ text: String) -> UIImage? {
-        let f = CIFilter.qrCodeGenerator()
-        f.message = Data(text.utf8)
-        f.correctionLevel = "M"
-        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 12, y: 12)),
-              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
-        // ใส่ขอบขาวรอบ QR ให้แอปธนาคารสแกนง่าย
-        let pad: CGFloat = 48
-        let size = CGSize(width: out.extent.width + pad * 2, height: out.extent.height + pad * 2)
-        return UIGraphicsImageRenderer(size: size).image { ctx in
-            UIColor.white.setFill()
-            ctx.fill(CGRect(origin: .zero, size: size))
-            UIImage(cgImage: cg).draw(in: CGRect(x: pad, y: pad, width: out.extent.width, height: out.extent.height))
-        }
-    }
-}
-
-/// ปุ่มเปิดหน้าตั้งค่าของแอป (เมื่อผู้ใช้เคยปฏิเสธสิทธิ์)
-struct SettingsLinkButton: View {
-    var body: some View {
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            Link("เปิดการตั้งค่า", destination: url).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-        }
-    }
-}
-
-// MARK: - รูปในแชท
-
-/// โหลดรูปแชทพร้อม token แล้วเก็บไว้ในหน่วยความจำ (รูปไม่เปลี่ยน ใช้ซ้ำได้ทั้งในแชทและหน้ารวมรูป)
-enum ChatPhotoCache {
-    private static let cache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        c.countLimit = 60
-        return c
-    }()
-
-    static func cached(_ orderId: String, _ messageId: String) -> UIImage? {
-        cache.object(forKey: "\(orderId)/\(messageId)" as NSString)
-    }
-
-    static func load(_ orderId: String, _ messageId: String) async -> UIImage? {
-        if let hit = cached(orderId, messageId) { return hit }
-        guard let r = try? await APIClient.shared.raw(orderId == teamRoom ? "/team-chat/photos/\(messageId)" : "/orders/\(orderId)/messages/\(messageId)/photo"),
-              let image = UIImage(data: r.0) else { return nil }
-        cache.setObject(image, forKey: "\(orderId)/\(messageId)" as NSString)
-        return image
-    }
-}
-
-/// รูปในห้องทีมงาน (/team-chat) ใช้ตัวโหลดและหน้าดูรูปเดียวกับแชทออเดอร์
-let teamRoom = "team"
-
-struct ChatPhotoBubble: View {
-    let orderId: String
-    let messageId: String
-    /// ด้านยาวในแชท (หน้ารวมรูปใช้สี่เหลี่ยมจัตุรัสเล็ก)
-    var side: CGFloat = 220
-    @State private var image: UIImage?
-    @State private var failed = false
-
-    /// ในแชทเห็นเต็มรูปทั้งแนวตั้งและแนวนอน ไม่ตัดขอบ (ไม่เกิน 220×300)
-    private var box: CGSize {
-        guard side == 220 else { return CGSize(width: side, height: side) }
-        guard let s = image?.size, s.width > 0, s.height > 0 else { return CGSize(width: 220, height: 220) }
-        let k = min(220 / s.width, 300 / s.height)
-        return CGSize(width: max(80, s.width * k), height: max(60, s.height * k))
-    }
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.fill)
-            if let image, side == 220 {
-                Image(uiImage: image).resizable().scaledToFit()
-            } else if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else if failed {
-                Image(systemName: "photo").foregroundStyle(Theme.muted)
-            } else {
-                ProgressView()
-            }
-        }
-        .frame(width: box.width, height: box.height)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .task(id: messageId) {
-            image = ChatPhotoCache.cached(orderId, messageId)
-            if image == nil {
-                image = await ChatPhotoCache.load(orderId, messageId)
-                failed = image == nil
-            }
-        }
-    }
-}
-
-/// ดูรูปเต็มจอ: ซูมด้วยสองนิ้ว · แตะสองครั้งซูม/คืน
-struct PhotoViewer: View {
-    let orderId: String
-    let messageId: String
-    @Environment(\.dismiss) private var dismiss
-    @State private var image: UIImage?
-    @State private var zoom: CGFloat = 1
-    @State private var base: CGFloat = 1
-    @State private var saved = false
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .scaleEffect(zoom)
-                    .gesture(
-                        MagnifyGesture()
-                            .onChanged { zoom = min(4, max(1, base * $0.magnification)) }
-                            .onEnded { _ in base = zoom }
-                    )
-                    .onTapGesture(count: 2) {
-                        withAnimation(.spring(duration: 0.25)) { zoom = zoom > 1 ? 1 : 2; base = zoom }
-                    }
-                    .accessibilityLabel("รูปในแชท")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.headline)
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(.white)
-                    .background(.white.opacity(0.18), in: Circle())
-            }
-            .accessibilityLabel("ปิด")
-            .padding()
-        }
-        .safeAreaInset(edge: .bottom) {
-            if image != nil {
-                VStack(spacing: 10) {
-                    Text(saved ? "บันทึกรูปแล้ว" : "รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้")
-                        .font(.kCaption).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
-                    Button(saved ? "บันทึกแล้ว" : "บันทึกรูปลงเครื่อง") { Task { await save() } }
-                        .font(.kSubheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(.white)
-                        .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .disabled(saved)
-                }
-                .padding()
-            }
-        }
-        .sensoryFeedback(.success, trigger: saved)
-        .task { image = await ChatPhotoCache.load(orderId, messageId) }
-    }
-
-    /// บันทึกลงคลังรูป (สิทธิ์เพิ่มรูปอย่างเดียว เหมือนบันทึก QR)
-    private func save() async {
-        guard let image else { return }
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else { return }
-        do {
-            try await PHPhotoLibrary.shared().performChanges { _ = PHAssetChangeRequest.creationRequestForAsset(from: image) }
-            saved = true
-        } catch {
-            saved = false
-        }
-    }
-}
-
-/// กล้องถ่ายรูป (UIImagePickerController) · ขอสิทธิ์กล้องตอนเปิดครั้งแรกโดยระบบ
-struct CameraPicker: UIViewControllerRepresentable {
-    let onPick: (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let parent: CameraPicker
-        init(_ parent: CameraPicker) { self.parent = parent }
-
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.originalImage] as? UIImage { parent.onPick(image) }
-            parent.dismiss()
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            parent.dismiss()
         }
     }
 }

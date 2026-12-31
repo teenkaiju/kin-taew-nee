@@ -16,6 +16,7 @@ import { locale, t } from "@/lib/i18n.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { PhoneOrders } from "@/features/customer/phone/PhoneLists.tsx";
 import { initialOf } from "@/lib/initial.ts";
+import { noteText, type ShopNote } from "@/lib/order-notes.ts";
 
 type Row = {
   id: string;
@@ -47,7 +48,9 @@ type Detail = {
     slip_check?: { auto_passed?: boolean } | null;
   };
   queue: { no: number; ahead: number; wait_min: number; calling: number | null; slip_wait_min?: number | null } | null;
-  items: { id: string; name: string; price: number; qty: number; options_text?: string | null; note?: string | null }[];
+  items: { id: string; name: string; price: number; qty: number; options_text?: string | null; note?: string | null; shop_notes?: ShopNote[] }[];
+  /** ร้านใส่หมายเหตุให้ทั้งออเดอร์จากแชท */
+  shop_notes?: ShopNote[];
   chat_unread: number;
   extras_total?: number;
 };
@@ -265,13 +268,18 @@ function WideOrders() {
                   <span className="qty">{i.qty}×</span>
                   <span className="name">
                     <span>{i.name}</span>
-                    {(i.options_text || i.note) && (
-                      <span className="opt">{[i.options_text, i.note && t("หมายเหตุ: {0}", { 0: i.note })].filter(Boolean).join(" · ")}</span>
+                    {(i.options_text || noteText(i)) && (
+                      <span className="opt">{[i.options_text, noteText(i) && t("หมายเหตุ: {0}", { 0: noteText(i) })].filter(Boolean).join(" · ")}</span>
                     )}
                   </span>
                   <span>{baht(i.price * i.qty)}</span>
                 </div>
               ))}
+              {!!d.shop_notes?.length && (
+                <div className="ord-item sub">
+                  <span className="name">{t("หมายเหตุ: {0}", { 0: noteText(d) })}</span>
+                </div>
+              )}
               {d.order.method === "delivery" && d.order.delivery_fee > 0 && (
                 <div className="ord-item sub">
                   <span className="name">{t("ค่าส่ง")}</span>
