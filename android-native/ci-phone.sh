@@ -109,7 +109,8 @@ part3() {
   login --es url /shops/demo-shop-4; tap "ถามร้าน"; sees "วันนี้เปิดถึงกี่โมง" "ห้องถามร้านที่ยังว่าง"; shot 39-ask-empty; back; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
   tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
-  tap "ร้านส่ง"; shot 46-cart-delivery; tap "ใส่เบอร์"; sleep 5; shot 47-address
+  # ภาพแผนที่เล็กต้องวาดเสร็จก่อนเปิดแผนที่จริง: สองตัวพร้อมกันทำเครื่องจำลองดับ (เครื่องจริงไม่เป็น)
+  tap "ร้านส่ง"; shot 46-cart-delivery; sleep 8; tap "ใส่เบอร์"; sleep 5; shot 47-address
   part_places
   adb shell pm clear $PKG > /dev/null
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 > /dev/null; sleep 8; sees "เข้าด้วย Google" "หน้าแรกสุด"; shot 50-welcome
@@ -197,7 +198,7 @@ part_places() {
   # เลื่อนจากหัวข้อ ไม่ใช่บนแผนที่ (ลากแผนที่ = ย้ายหมุดไปที่อื่น)
   local t; dump; t=$(at "ที่นี่คือที่ไหน"); [ -n "$t" ] && adb shell input swipe $t ${t% *} 160 300; sleep 1
   tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
-  login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 2; shot 49-cart-saved
+  login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 10; shot 49-cart-saved
   tap "ใส่"; sleep 4; sees "ชื่อหอ ตึก หรือสถานที่" "หน้าปักหมุด"; shot 49a-address-saved; adb shell input swipe 443 500 300 420 300; sleep 5; sees "ใกล้หมุด" "ชื่อใกล้หมุดหลังลากแผนที่"; shot 49b-address-near
 }
 if [ "$PART" = all ]; then part1; part2; part3; else "part$PART"; fi
