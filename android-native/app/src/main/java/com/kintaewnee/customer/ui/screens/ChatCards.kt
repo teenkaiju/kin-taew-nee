@@ -78,11 +78,21 @@ internal fun ChatCard(title: String, status: Pair<String, Color>? = null, conten
     content()
 }
 
-/** จบเรื่องแล้ว: แถบเดียว */
+/** จบเรื่องแล้ว: แถบเดียว · link = ลิงก์ท้ายแถบ (เช่น ดูใบเสร็จ) ไม่พอบรรทัดก็ลงบรรทัดใหม่ */
 @Composable
-internal fun DoneCard(title: String, ok: Boolean = true, time: String? = null) = Row(
-    Modifier.cardBack().semantics(mergeDescendants = true) {}.padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-) {
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+internal fun DoneCard(title: String, ok: Boolean = true, time: String? = null, link: Pair<String, () -> Unit>? = null) {
+    if (link == null) return DoneHead(title, ok, time, Modifier.cardBack().padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp))
+    FlowRow(Modifier.cardBack().padding(start = 14.dp, end = 6.dp)) {
+        DoneHead(title, ok, time, Modifier.heightIn(min = 44.dp).padding(end = 4.dp))
+        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = link.second).padding(horizontal = 10.dp), Alignment.Center) {
+            Text(link.first, style = KType.subheadline.semibold(), color = if (K.colors.dark) K.colors.brandDark else K.colors.brand)
+        }
+    }
+}
+
+@Composable
+private fun DoneHead(title: String, ok: Boolean, time: String?, modifier: Modifier) = Row(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Icon(if (ok) Icons.Filled.Check else Icons.Filled.Close, null, Modifier.size(16.dp), tint = if (ok) K.colors.ok else K.colors.muted)
     Text(title, style = KType.subheadline.semibold(), color = K.colors.ink, modifier = Modifier.weight(1f, fill = false))
     if (time != null) Text(time, style = KType.footnote, color = K.colors.muted)
@@ -130,12 +140,13 @@ private fun statusColor(s: String): Color = when (s) {
     else -> K.colors.warn
 }
 
-/** ออเดอร์ขึ้นเองเมื่อจ่ายแล้ว และเปลี่ยนตามสถานะ · แตะแล้วเปิดหน้าออเดอร์ */
+/** ออเดอร์ขึ้นเองเมื่อจ่ายแล้ว และเปลี่ยนตามสถานะ · แตะแล้วเปิดหน้าออเดอร์ · จบแล้วและมีใบเสร็จ = ลิงก์ "ดูใบเสร็จ" */
 @Composable
-internal fun PlacedCard(o: ChatResponse.OrderInfo, onOpen: () -> Unit) = Column(Modifier.clickable(onClickLabel = "ดูออเดอร์", onClick = onOpen), Arrangement.spacedBy(4.dp)) {
-    if (o.status == "completed") return@Column DoneCard("ออเดอร์ #${o.code} ${Labels.status(o.status)}")
+internal fun PlacedCard(o: ChatResponse.OrderInfo, onReceipt: () -> Unit, onOpen: () -> Unit) = Column(Modifier.clickable(onClickLabel = "ดูออเดอร์", onClick = onOpen), Arrangement.spacedBy(4.dp)) {
+    val link = if (o.receipt == true) "ดูใบเสร็จ" to onReceipt else null
+    if (o.status == "completed") return@Column DoneCard("ออเดอร์ #${o.code} ${Labels.status(o.status)}", link = link)
     if (o.status == "cancelled" || o.status == "rejected") {
-        DoneCard("ออเดอร์ #${o.code} ${Labels.status(o.status)}", ok = false)
+        DoneCard("ออเดอร์ #${o.code} ${Labels.status(o.status)}", ok = false, link = link)
         if (!o.reason.isNullOrEmpty()) Text(o.reason, style = KType.caption, color = K.colors.muted)
         return@Column
     }

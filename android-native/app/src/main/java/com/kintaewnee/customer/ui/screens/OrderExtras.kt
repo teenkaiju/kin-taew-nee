@@ -3,8 +3,6 @@ package com.kintaewnee.customer.ui.screens
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,14 +12,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -63,17 +57,11 @@ import com.kintaewnee.customer.ui.components.NoteBox
 import com.kintaewnee.customer.ui.components.PrimaryButton
 import com.kintaewnee.customer.ui.components.SecondaryButton
 import com.kintaewnee.customer.ui.components.Tone
-import com.kintaewnee.customer.ui.components.TopBar
-import com.kintaewnee.customer.ui.components.backAction
 import com.kintaewnee.customer.ui.nowSec
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.semibold
-import com.kintaewnee.customer.ui.timeText
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -85,7 +73,7 @@ import com.kintaewnee.customer.api.RestQr
 import com.kintaewnee.customer.store.QrImage
 import com.kintaewnee.customer.store.SlipAsk
 
-// ส่วนเสริมของหน้าออเดอร์ให้ตรงกับเว็บ (FEATURES.md): คืนเงิน · ข้อพิพาท · คิว · สลิปช้า · โทร/แชท · สั่งซ้ำ · โต๊ะ · ใบเสร็จ
+// ส่วนเสริมของหน้าออเดอร์ให้ตรงกับเว็บ (FEATURES.md): คืนเงิน · ข้อพิพาท · คิว · สลิปช้า · โทร/แชท · สั่งซ้ำ · โต๊ะ
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 private const val SLIP_SLOW_MIN = 15
@@ -498,123 +486,4 @@ fun TableRoundsCard(d: OrderDetail) {
             if (!d.isTerminal) PrimaryButton("สั่งเพิ่ม", onClick = { nav.navigate(Routes.shop(d.shop.id)) })
         }
     }
-}
-
-/** ใบเสร็จ: ดูในแอป · บันทึกเป็นรูป (วาดในเครื่อง) · แชร์ */
-@Composable
-fun ReceiptScreen(orderId: String) {
-    val c = K.colors
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var d by remember { mutableStateOf<OrderDetail?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var note by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(orderId) { try { d = Api.get("/orders/$orderId") } catch (e: Exception) { error = e.message } }
-    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
-        TopBar(title = d?.let { "ใบเสร็จ #${it.order.code}" } ?: "ใบเสร็จ", onBack = backAction())
-        val x = d
-        if (x == null) { if (error != null) ErrorBanner(error, Modifier.padding(16.dp)) else Loading(); return@Column }
-        val o = x.order
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!o.hasReceipt) { NoteBox("ใบเสร็จออกได้หลังร้านยืนยันเงินเข้า", Tone.Info); return@Column }
-            val lines = receiptLines(x)
-            val meta = receiptMeta(x)
-            Card {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(x.shop.name, style = KType.title3.semibold(), color = c.ink)
-                    x.shop.phone?.let { Text(it, style = KType.footnote, color = c.muted) }
-                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(c.line).heightIn(min = 1.dp, max = 1.dp))
-                    lines.forEach { (a, b) -> Row { Text(a, style = KType.callout, color = c.ink, modifier = Modifier.weight(1f)); Text(b, style = KType.callout, color = c.ink) } }
-                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(c.line).heightIn(min = 1.dp, max = 1.dp))
-                    Row { Text("รวม", style = KType.headline, color = c.ink, modifier = Modifier.weight(1f)); Text(baht(o.total), style = KType.headline, color = c.ink) }
-                    meta.forEach { Text(it, style = KType.footnote, color = c.muted) }
-                    Text("สั่ง ${receiptWhen(o.createdAt)}", style = KType.footnote, color = c.muted)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton("บันทึกเป็นรูป", modifier = Modifier.weight(1f), onClick = {
-                    scope.launch { note = if (saveToGallery(ctx, drawReceipt(x), "receipt-${o.code}")) "บันทึกรูปใบเสร็จแล้ว" else "บันทึกไม่สำเร็จ แคปหน้าจอแทนได้" }
-                })
-                SecondaryButton("แชร์", modifier = Modifier.weight(1f), onClick = { scope.launch { shareReceipt(ctx, drawReceipt(x), o.code) } })
-            }
-            note?.let { NoteBox(it, Tone.Ok) }
-            Text("ใบเสร็จนี้ไม่ใช่ใบกำกับภาษี · ออกโดยแอปจากข้อมูลออเดอร์", style = KType.footnote, color = c.muted)
-        }
-    }
-}
-
-private fun receiptWhen(s: Long) = com.kintaewnee.customer.ui.withThaiYear(Date(s * 1000), "d MMM", java.util.TimeZone.getDefault()) + " " + SimpleDateFormat("HH:mm", Locale("th", "TH")).format(Date(s * 1000))
-
-private fun receiptLines(d: OrderDetail): List<Pair<String, String>> {
-    val o = d.order
-    return buildList {
-        d.items.forEach { add("${it.name}${it.optionsText?.takeIf { s -> s.isNotBlank() }?.let { s -> " ($s)" } ?: ""} ×${it.qty}" to baht(it.price * it.qty)) }
-        o.deliveryFee?.takeIf { it > 0 }?.let { add("ค่าส่ง" to baht(it)) }
-        o.discount?.takeIf { it > 0 }?.let { add("ส่วนลดโค้ด" to "−" + baht(it)) }
-        o.promoDiscount?.takeIf { it > 0 }?.let { add("ส่วนลดโปรโมชัน" to "−" + baht(it)) }
-    }
-}
-
-private fun receiptMeta(d: OrderDetail): List<String> {
-    val o = d.order
-    return buildList {
-        add((if (o.payMethod == "payshop") "จ่ายผ่านเป๋าตัง" else "จ่ายด้วยพร้อมเพย์") + " · ร้านยืนยันเงินเข้า " + receiptWhen(o.paidAt ?: 0))
-        add(Labels.method(o.method) + ((o.queueNo ?: d.queue?.no)?.let { " · คิว ${queueLabel(it)}" } ?: "") + " · " + Labels.status(o.status))
-        d.refund?.let { add("คืนเงิน ${baht(it.amount)} · " + if (it.status == "done") "คืนแล้ว" else "กำลังดำเนินการ") }
-    }
-}
-
-/** วาดใบเสร็จเป็นรูป (ไม่ส่งข้อมูลออกนอกเครื่อง) */
-private fun drawReceipt(d: OrderDetail): Bitmap {
-    val scale = 3f
-    val w = 360
-    val pad = 20f
-    val lines = receiptLines(d)
-    val meta = receiptMeta(d) + "ไม่ใช่ใบกำกับภาษี · ออกโดยแอปกินแถวนี้จากข้อมูลออเดอร์"
-    val h = (pad * 2 + (7 + lines.size + meta.size) * 26 + 40).toInt()
-    val bmp = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
-    val g = android.graphics.Canvas(bmp)
-    g.scale(scale, scale)
-    g.drawColor(android.graphics.Color.WHITE)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111827.toInt() }
-    var y = pad + 20
-    fun center(s: String, px: Float, bold: Boolean = false) {
-        paint.textSize = px; paint.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT; paint.textAlign = Paint.Align.CENTER
-        g.drawText(s, w / 2f, y, paint); y += px + 10
-    }
-    fun both(a: String, b: String, px: Float = 14f, bold: Boolean = false) {
-        paint.textSize = px; paint.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        val max = w - pad * 2 - paint.measureText(b) - 12
-        var s = a
-        while (s.length > 1 && paint.measureText(s) > max) s = s.dropLast(2) + "…"
-        paint.textAlign = Paint.Align.LEFT; g.drawText(s, pad, y, paint)
-        paint.textAlign = Paint.Align.RIGHT; g.drawText(b, w - pad, y, paint)
-        y += px + 12
-    }
-    fun rule() {
-        val p = Paint().apply { color = 0xFFD1D5DB.toInt(); strokeWidth = 1f; pathEffect = android.graphics.DashPathEffect(floatArrayOf(5f, 4f), 0f) }
-        g.drawLine(pad, y - 8, w - pad, y - 8, p); y += 6
-    }
-    center(d.shop.name, 18f, true)
-    center("ใบเสร็จ #${d.order.code}" + (d.shop.phone?.let { " · $it" } ?: ""), 12f)
-    rule()
-    lines.forEach { (a, b) -> both(a, b) }
-    rule()
-    both("รวม", baht(d.order.total), 16f, true)
-    paint.color = 0xFF6B7280.toInt(); paint.textSize = 11f; paint.typeface = Typeface.DEFAULT; paint.textAlign = Paint.Align.LEFT
-    meta.forEach { g.drawText(it, pad, y, paint); y += 20 }
-    return bmp
-}
-
-private suspend fun shareReceipt(ctx: android.content.Context, bmp: Bitmap, code: String) {
-    val uri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val dir = java.io.File(ctx.cacheDir, "share").apply { mkdirs() }
-        val f = java.io.File(dir, "receipt-$code.png")
-        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-    }
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "image/png"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    runCatching { ctx.startActivity(Intent.createChooser(send, "แชร์ใบเสร็จ #$code")) }
 }

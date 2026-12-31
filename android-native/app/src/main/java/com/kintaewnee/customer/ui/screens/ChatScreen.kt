@@ -453,7 +453,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
             list.forEachIndexed { i, it ->
                 if (i == 0 || !sameDay(list[i - 1].at, it.at)) gap("d-${it.key}") { DayDivider(it.at) }
                 when (it) {
-                    is ChatItem.Placed -> gap(it.key) { info?.let { o -> PlacedCard(o, openOrder) } }
+                    is ChatItem.Placed -> gap(it.key) { info?.let { o -> PlacedCard(o, { nav.navigate(Routes.receipt(id)) }, openOrder) } }
                     is ChatItem.Refund -> gap(it.key) { RefundCard(it.r, openOrder) }
                     is ChatItem.Event -> gap(it.key) {
                         val title = chatNews(it.e.key).takeIf { _ -> it.e == news }

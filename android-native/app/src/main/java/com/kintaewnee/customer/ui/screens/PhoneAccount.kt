@@ -155,7 +155,7 @@ internal fun PhoneAccount(u: Me.User?, x: AcctExtras, favorites: Int, reload: su
                     InfoRow("โค้ดส่วนลด", icon = Icons.Outlined.ConfirmationNumber, onClick = { nav.navigate(Routes.ACCT_CODES) }) { if (n > 0) StatePill("ใช้ได้ $n", PillTone.Brand) else RowNext() }
                     RowLine()
                 }
-                Go(Icons.Outlined.CreditCard, "ประวัติการจ่าย", Routes.PAYMENTS)
+                Go(Icons.Outlined.ReceiptLong, "ใบเสร็จ", Routes.PAYMENTS)
                 RowLine()
                 Go(Icons.Outlined.History, "ประวัติการสั่ง", Routes.ACCT_HISTORY)
             }

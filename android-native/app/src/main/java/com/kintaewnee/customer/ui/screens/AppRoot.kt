@@ -253,7 +253,7 @@ private fun NavGraphBuilder.pages() {
     composable(Routes.LOGIN) { Readable(640.dp) { LoginScreen() } }
     composable(Routes.SUPPORT) { Readable { SupportScreen() } }
     composable(Routes.BLOCKED) { Readable { BlockedShopsScreen() } }
-    composable(Routes.PAYMENTS) { Readable { PaymentsScreen() } }
+    composable(Routes.PAYMENTS) { ReceiptsScreen() }
     composable(Routes.PROFILE) { Readable { ProfileEditScreen(required = false) } }
     composable(Routes.SEARCH) { SearchScreen() }
     composable(Routes.SPIN) { Readable(640.dp) { SpinScreen(pushed = true) } }

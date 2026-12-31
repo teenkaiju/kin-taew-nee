@@ -54,14 +54,13 @@ internal fun monthKey(sec: Long): String = SimpleDateFormat("yyyy-MM", Locale.US
 
 /** "วันนี้ 12:10" · "เมื่อวาน" · "13 ธ.ค." */
 internal fun dayText(sec: Long, withTime: Boolean = false): String {
-    val cal = Calendar.getInstance(BKK)
-    val today = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
-    cal.timeInMillis = sec * 1000
-    val day = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+    val key = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = BKK }
+    val now = System.currentTimeMillis()
+    val day = key.format(Date(sec * 1000))
     val time = SimpleDateFormat("HH:mm", THAI).apply { timeZone = BKK }.format(Date(sec * 1000))
-    val base = when (today - day) {
-        0 -> "วันนี้"
-        1 -> "เมื่อวาน"
+    val base = when (day) {
+        key.format(Date(now)) -> "วันนี้"
+        key.format(Date(now - 86_400_000)) -> "เมื่อวาน"
         else -> SimpleDateFormat("d MMM", THAI).apply { timeZone = BKK }.format(Date(sec * 1000))
     }
     return if (withTime) "$base $time" else base

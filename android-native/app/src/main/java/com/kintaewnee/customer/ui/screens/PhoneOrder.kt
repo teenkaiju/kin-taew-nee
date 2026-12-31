@@ -194,7 +194,7 @@ private fun ColumnScope.Track(d: OrderDetail, id: String, now: Long, error: Stri
             // แถวอื่น ๆ ของออเดอร์: แชท ใบเสร็จ โทร นำทาง แจ้งปัญหา
             RowGroup {
                 if (d.isTerminal) { InfoRow("แชทกับร้าน", icon = Icons.AutoMirrored.Outlined.Chat, onClick = { nav.navigate(Routes.chat(id)) }) { RowNext() }; RowLine() }
-                if (o.hasReceipt) { InfoRow("ดูใบเสร็จ", icon = Icons.Outlined.ReceiptLong, onClick = { nav.navigate(Routes.receipt(id)) }) { RowNext() }; RowLine() }
+                if (d.receipt != null) { InfoRow("ดูใบเสร็จ", icon = Icons.Outlined.ReceiptLong, onClick = { nav.navigate(Routes.receipt(id)) }) { RowNext() }; RowLine() }
                 d.shop.phone?.takeIf { it.isNotBlank() }?.let { p ->
                     InfoRow("โทรหาร้าน", icon = Icons.Outlined.Phone, onClick = { dial(ctx, p) }) { RowNext(p) }
                     RowLine()

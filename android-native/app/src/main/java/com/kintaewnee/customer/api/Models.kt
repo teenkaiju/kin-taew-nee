@@ -212,6 +212,10 @@ data class OrderDetail(
     val refund: Refund? = null,
     /** กินที่ร้าน: ทุกรอบของโต๊ะนี้ */
     val rounds: List<Round>? = null,
+    /** ใบเสร็จ (หลังบ้านคิดยอดให้ ใช้ชุดเดียวกับเว็บ) · null = ร้านยังไม่ยืนยันเงิน หรือไม่เคยได้รับเงิน */
+    val receipt: OrderReceipt? = null,
+    /** คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว: ยังบอกยอดส่วนเพิ่มไม่ได้ */
+    val receiptDown: Boolean? = null,
 ) {
     @Serializable
     data class Order(
@@ -255,8 +259,6 @@ data class OrderDetail(
     ) {
         /** ยอด 0 บาท: ไม่ต้องจ่าย ไม่มีสลิป */
         val free: Boolean get() = total == 0
-        /** ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า) */
-        val hasReceipt: Boolean get() = paidAt != null && status !in setOf("pending_payment", "awaiting_slip")
     }
 
     @Serializable data class SlipCheck(val autoPassed: Boolean? = null, val amountRead: Int? = null, val amountMatch: Boolean? = null, val rest: Rest? = null) {
@@ -457,6 +459,8 @@ data class ChatResponse(
         val ahead: Int? = null,
         val reason: String? = null,
         val refund: Refund? = null,
+        /** ออเดอร์จบแล้วและมีใบเสร็จ */
+        val receipt: Boolean? = null,
     )
     @Serializable data class Line(val name: String, val qty: Int, val note: String? = null)
     @Serializable data class Refund(val amount: Int, val status: String)
@@ -606,7 +610,26 @@ data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
 }
 @Serializable data class AgainResponse(val orders: List<AgainOrder> = emptyList())
 
-/** ประวัติการจ่ายรายเดือน (/orders/history?month=YYYY-MM) */
+/** ใบเสร็จ 1 ใบ (shared/receipt.ts) · ยอดเป็นสตางค์ */
+@Serializable data class OrderReceipt(
+    /** paid · free (0 บาท) · refunding · refunded */
+    val state: String,
+    /** จ่ายจริงทั้งหมด รวมส่วนเพิ่มในแชท · orderPaid = เฉพาะออเดอร์ */
+    val paid: Int,
+    val orderPaid: Int = 0,
+    val extras: List<Line> = emptyList(),
+    val paidAt: Long,
+    /** น้อยกว่า paid = คืนบางส่วน */
+    val refundAmount: Int? = null,
+    val refundedAt: Long? = null,
+    /** shop · customer · null = ไม่ได้ยกเลิก */
+    val cancelledBy: String? = null,
+    val reason: String? = null,
+) {
+    @Serializable data class Line(val name: String, val qty: Int = 1, val price: Int = 0)
+}
+
+/** ใบเสร็จรายเดือน (/orders/history?month=YYYY-MM) */
 @Serializable data class PaymentsHistory(
     val month: String,
     val months: List<String> = emptyList(),
@@ -614,10 +637,14 @@ data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
     val paid: Int = 0,
     val refunded: Int = 0,
     val spent: Int = 0,
+    /** คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว: ใบเก่าและยอดยังไม่ครบ */
+    val partial: Boolean? = null,
 ) {
     @Serializable data class Row(
         val id: String, val code: String, val status: String, val total: Int, val createdAt: Long,
         val paidAt: Long? = null, val shopName: String = "", val refundStatus: String? = null, val refundAmount: Int? = null,
+        /** เวลาที่จ่าย ยอดที่จ่ายจริง และสถานะใบเสร็จ (null = ยังไม่มีใบเสร็จ) */
+        val payAt: Long? = null, val paidTotal: Int? = null, val receiptState: String? = null,
     )
 }
 

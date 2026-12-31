@@ -206,7 +206,7 @@ fun OrderScreen(id: String, plain: Boolean = false) {
             }
             if (o.status == "preparing") Text("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน", style = KType.footnote, color = c.muted)
             ItemsCard(d)
-            if (o.hasReceipt) {
+            if (d.receipt != null) {
                 TextButton(onClick = { nav.navigate(Routes.receipt(id)) }) { Text("ดูใบเสร็จ", color = c.brand, style = KType.callout) }
             }
             TableRoundsCard(d)
