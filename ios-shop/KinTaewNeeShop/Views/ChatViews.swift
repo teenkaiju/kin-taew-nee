@@ -724,7 +724,7 @@ struct ChatRoom: View {
         }
     }
 
-    /// เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (Store/Outbox.swift) · ส่งจากแผงเมนู = พับแผง
+    /// เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (ios-shared/Outbox.swift) · ส่งจากแผงเมนู = พับแผง
     private func send(_ body: String, _ image: UIImage?) {
         error = nil
         withAnimation(Motion.move) { plus = false }

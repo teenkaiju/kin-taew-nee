@@ -142,6 +142,8 @@ function apiList() {
 
 // ---------- คำสั่งที่แอปมือถือเรียก ----------
 const APPS = ["ios", "ios-shop", "android-native", "android-shop-native"];
+/** โค้ดที่แอป iOS สองตัวใช้ร่วมกัน นับเป็นของทั้งสองแอป */
+const SHARED = { ios: "ios-shared", "ios-shop": "ios-shared" };
 
 /** ไฟล์โค้ดของแอป (ไม่รวมชุดทดสอบและของที่ build แล้ว) */
 function appFiles(dir) {
@@ -203,7 +205,7 @@ function appCommands(list) {
   const used = new Map();
   const missing = [];
   for (const app of APPS)
-    for (const file of appFiles(app)) {
+    for (const file of [...appFiles(app), ...(SHARED[app] ? appFiles(SHARED[app]) : [])]) {
       read(file)
         .split("\n")
         .forEach((line, i) => {

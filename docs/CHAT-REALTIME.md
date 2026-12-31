@@ -69,7 +69,7 @@ Upgrade: websocket
 - เซิร์ฟเวอร์คิดรหัสข้อความจาก บัญชี + ที่อยู่ + รหัสของแอป (`shared/send-id.ts`) คนอื่นเดาหรือทับไม่ได้
 - ครั้งที่ 2 ขึ้นไป: มีข้อความนี้แล้ว = ตอบ `{ok, id, created_at}` เหมือนส่งสำเร็จ ไม่บันทึกและไม่แจ้งเตือนซ้ำ (`worker/lib/send-once.ts`)
 
-**คิวในเครื่อง** เว็บ `src/lib/outbox-core.ts` · iOS `Store/Outbox.swift` · Android `store/Outbox.kt`
+**คิวในเครื่อง** เว็บ `src/lib/outbox-core.ts` · iOS `ios-shared/Outbox.swift` · Android `store/Outbox.kt`
 
 1. กดส่งแล้วข้อความขึ้นในห้องทันที และเข้าคิวของห้องนั้น
 2. ส่งทีละข้อความตามลำดับที่กด ข้อความหน้ายังไม่ถึง ข้อความหลังรอก่อน

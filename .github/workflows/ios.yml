@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "ios/**"
+      - "ios-shared/**"
       - "scripts/ios-test.sh"
       - "scripts/db/seed-ci-customer.sql"
       - "scripts/db/seed-ci-customer-phone.sql"
@@ -15,6 +16,7 @@ on:
     branches: [main]
     paths:
       - "ios/**"
+      - "ios-shared/**"
       - "scripts/ios-test.sh"
       - ".github/workflows/ios.yml"
 

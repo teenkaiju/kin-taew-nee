@@ -16,7 +16,7 @@
 | แพลตฟอร์ม | ไฟล์ |
 |---|---|
 | เว็บ | `src/features/auth/kit/AuthKit.tsx` + `src/styles/auth-kit.css` |
-| iOS | `ios/KinTaewNee/App/AuthKit.swift` และ `ios-shop/KinTaewNeeShop/Views/AuthKit.swift` (เหมือนกัน ต่างแค่ `authShop`) · กดดูใน Preview ของ Xcode ได้ |
+| iOS | `ios-shared/AuthKit.swift` ใช้ทั้งสองแอป (ส่วนที่ต่างดูจาก `authShop` ใน `App/AppKind.swift`) · กดดูใน Preview ของ Xcode ได้ |
 | Android | [`kit/AuthKit.kt`](kit/AuthKit.kt) ก๊อปไปไว้ที่ `ui/components/AuthKit.kt` ของแต่ละแอป วิธีแก้ 3 จุดของแอปร้านค้าอยู่หัวไฟล์ |
 
 | ชิ้น | ใช้ทำอะไร |

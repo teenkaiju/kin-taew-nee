@@ -3,7 +3,7 @@ import Security
 
 /// เก็บ refresh token ใน Keychain (access token อยู่ในหน่วยความจำเท่านั้น)
 enum Keychain {
-    private static let service = "com.kintaewnee.customer"
+    private static let service = keychainService
 
     static func set(_ value: String?, for key: String) {
         let base: [String: Any] = [

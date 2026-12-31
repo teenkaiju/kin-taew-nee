@@ -69,6 +69,12 @@
 			path = LiveShared;
 			sourceTree = "<group>";
 		};
+		5C2B00000000000000000080 /* ios-shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = "ios-shared";
+			path = "../ios-shared";
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -104,6 +110,7 @@
 				5C2B00000000000000000032 /* KinTaewNeeShopUITests */,
 				5C2B00000000000000000062 /* KinTaewNeeShopLive */,
 				5C2B00000000000000000063 /* LiveShared */,
+				5C2B00000000000000000080 /* ios-shared */,
 				5C2B00000000000000000002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -138,6 +145,7 @@
 			fileSystemSynchronizedGroups = (
 				5C2B00000000000000000004 /* KinTaewNeeShop */,
 				5C2B00000000000000000063 /* LiveShared */,
+				5C2B00000000000000000080 /* ios-shared */,
 			);
 			name = KinTaewNeeShop;
 			packageProductDependencies = (
