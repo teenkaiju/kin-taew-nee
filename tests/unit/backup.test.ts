@@ -234,3 +234,21 @@ test("กู้ลงฐานใหม่ในวันเดียวกั�
   assert.deepEqual([...r2.store], [["2026-12-12/manifest.json", "ของเดิม"]]);
   assert.equal((raw.prepare("SELECT status FROM backup_runs").get() as { status: string }).status, "done");
 });
+
+test("ลบชุดเก่าไม่สำเร็จ: ชุดใหม่ยังนับว่าเสร็จ และไม่แจ้งใคร", async () => {
+  const { d1, raw } = makeD1();
+  admins(raw);
+  const r2 = fakeR2();
+  r2.list = async () => {
+    throw new Error("list down");
+  };
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    await finishBackup({ DB: d1, BACKUPS: r2 } as unknown as Env);
+  } finally {
+    console.error = quiet;
+  }
+  assert.equal((raw.prepare("SELECT status FROM backup_runs").get() as { status: string }).status, "done");
+  assert.deepEqual(alerts(raw), []);
+});

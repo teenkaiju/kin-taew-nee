@@ -171,7 +171,11 @@ async function finish(env: Env, bucket: R2Bucket, run: Run, tables: string[], co
   };
   await bucket.put(manifestKey(run.day), JSON.stringify(manifest), { httpMetadata: { contentType: "application/json" } });
   await env.DB.prepare("UPDATE backup_runs SET status = 'done', finished_at = ? WHERE day = ?").bind(t, run.day).run();
-  const pruned = await prune(env, bucket, bkkDay(t));
+  // ลบชุดเก่าพลาดไม่ทำให้ชุดใหม่นับว่าล้ม · คืนถัดไปลบซ้ำเอง
+  const pruned = await prune(env, bucket, bkkDay(t)).catch((e) => {
+    console.error("backup prune failed", e);
+    return -1;
+  });
   return { day: run.day, done: true, rows, bytes, pruned };
 }
 
