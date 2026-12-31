@@ -9,6 +9,8 @@ import { PhotoButton } from "@/components/PhotoViewer.tsx";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { DeliverSheet } from "@/features/shop/components/DeliverSheet.tsx";
 import { JOBS_PATH, jobPhoto, type Job, type Jobs } from "@/features/shop/jobs.ts";
+import { BOARD_EVENT } from "@/features/shop/components/WalkinPanel.tsx";
+import { hold, stepBody } from "@/features/shop/undo.ts";
 import { t } from "@/lib/i18n.ts";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { DutySwitch, dutyStamp, type Duty } from "@/features/shop/components/DutySwitch.tsx";
@@ -98,11 +100,16 @@ export default function DeliveriesPage({ duty, onJobs }: { duty: Duty; onJobs: (
     load();
   }, [load]);
   useShopPolling(load, 10000);
+  useEffect(() => {
+    window.addEventListener(BOARD_EVENT, load);
+    return () => window.removeEventListener(BOARD_EVENT, load);
+  }, [load]);
 
   async function step(j: Job, s: "out" | "here") {
     setBusy(j.id);
     try {
-      await api(`/shop/deliveries/${j.id}/${s}`, { method: "POST", json: {} });
+      const r = await api(`/shop/deliveries/${j.id}/${s}`, { method: "POST", json: s === "out" ? stepBody(j.status) : {} });
+      hold(j, r, `/shop/deliveries/${j.id}/undo`);
       await load();
     } catch (e: any) {
       setError(e.message);

@@ -1,0 +1,135 @@
+/* สติกเกอร์ปิ่นโตในแชท (แคนวาส "สติกเกอร์" · docs/CHAT-UI.md ข้อ 9) */
+.kc-sticker {
+  display: block;
+  width: 116px;
+  height: auto;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.18));
+}
+.kc-sticker.small {
+  flex: none;
+  width: 32px;
+  filter: none;
+}
+/* สติกเกอร์ไม่มีกรอบข้อความ */
+.kc-bare {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+  max-width: 100%;
+}
+.bubble.bare:not(#_) {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--kc-muted);
+}
+:is(.kc-bare, .bubble.bare) .kc-quote,
+.pending > .kc-quote {
+  margin: 0 0 6px;
+  background: #fff;
+  color: var(--kc-muted);
+}
+:is(.kc-bare, .bubble.bare) .kc-quote b {
+  color: var(--brand);
+}
+.kc-msg.pending .kc-sticker,
+.bubble-wait .kc-sticker {
+  opacity: 0.6;
+}
+/* ปุ่มหน้ายิ้มท้ายช่องพิมพ์ */
+.kc-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.kc-box .kc-input {
+  padding-right: 48px;
+}
+.kc-smile {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  color: var(--kc-muted);
+  cursor: pointer;
+}
+.chat .kc-smile {
+  bottom: 0;
+}
+.kc-smile.on {
+  color: var(--brand);
+}
+/* แผงสติกเกอร์แทนแป้นพิมพ์ */
+.kc-stickers {
+  flex: none;
+  max-height: 44vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 8px max(12px, env(safe-area-inset-bottom));
+  background: #fff;
+}
+.kc-stickers .tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: inherit;
+}
+.kc-stickers .tabs button {
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--kc-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kc-stickers .tabs button.on {
+  background: #fff3e8;
+  color: var(--brand);
+}
+.kc-stickers .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 4px;
+}
+.kc-stickers .grid button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  cursor: pointer;
+}
+.kc-stickers .kc-sticker {
+  width: 68px;
+}
+.kc-stickers .grid button:active {
+  background: var(--kc-soft);
+}
+@media (hover: hover) {
+  .kc-stickers .grid button:hover {
+    background: var(--kc-soft);
+  }
+}
+.kc-stickers :focus-visible {
+  outline: 2px solid #fb923c;
+  outline-offset: -2px;
+}

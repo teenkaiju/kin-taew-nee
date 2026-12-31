@@ -116,7 +116,7 @@ struct SlipScreen: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(i.name).font(.b(17, .semibold))
                                 if let t = i.optionsText, !t.isEmpty { Text(t).font(.b(14)).foregroundStyle(Theme.muted) }
-                                if let n = i.note, !n.isEmpty { NoteTag(text: n) }
+                                if let n = i.noted { NoteTag(text: n) }
                             }
                             .padding(.top, 5)
                             if let p = i.price {

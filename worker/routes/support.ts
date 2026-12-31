@@ -1,6 +1,8 @@
 import { loadOrderItems } from "../services/orders.ts";
 import { names, pick } from "../services/pick.ts";
 import { openChat, openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
+import { readReplyTo, withReplies } from "../services/chat-reply.ts";
+import { readSaid, saidMeta } from "../services/stickers.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Env } from "../types.ts";
 import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -24,7 +26,8 @@ import {
   touchCase,
   clearOwnChat,
 } from "../services/cases.ts";
-import { deleteSlip, getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { PHOTO_EXT, photoFile, putChatPhoto, sendChatPhoto } from "../services/chat-photo.ts";
+import { deleteImage, maxSlipBytes, readImageUpload } from "../services/storage.ts";
 import { ADMIN_INBOX, openRoom, roomSeen, supportRoom, teamRoomChanged } from "../services/live-room.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { liveOrderCards } from "../services/chat-live.ts";
@@ -44,32 +47,49 @@ type Msg = {
   created_at: number;
 };
 
-/** after = ทีมงานลบแชทไว้ถึงเมื่อไร (เฉพาะฝั่งแอดมิน) */
-async function messages(env: Env, shopId: string, after = 0) {
+type Shape = (m: { sender: string; kind: string; author_name: string | null }) => { author_name: string | null; mine: boolean };
+/** ร้านเห็นแค่ "แอดมิน" (หลายคนช่วยกันตอบ) ชื่อจริงอยู่เฉพาะฝั่งแอดมิน */
+const forShop: Shape = (m) => ({ author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "shop" });
+const forTeam: Shape = (m) => ({
+  author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null,
+  mine: m.sender === "team" || m.kind === "grant",
+});
+
+/** after = ทีมงานลบแชทไว้ถึงเมื่อไร (เฉพาะฝั่งแอดมิน) · shape = ฝั่งไหนเปิดอ่าน */
+async function messages(env: Env, shopId: string, shape: Shape, after = 0) {
+  const cols = "id, sender, author_id, body, kind, meta, created_at";
+  const view = async (rows: Omit<Msg, "author_name">[]) => {
+    const who = await names(
+      env,
+      "users",
+      rows.map((m) => m.author_id)
+    );
+    return Promise.all(
+      (await openChatRows(env, rows, "body")).map(async (m) => ({
+        ...m,
+        meta: (await openMeta(env, m.meta)) as Record<string, any> | null,
+        ...shape({ ...m, author_name: who.get(m.author_id ?? "") ?? null }),
+      }))
+    );
+  };
   const { results } = await env.DB.prepare(
-    `SELECT m.id, m.sender, m.author_id, m.body, m.kind, m.meta, m.created_at FROM support_messages m
-     WHERE m.shop_id = ? AND m.created_at > ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ${CHAT_SHOW}`
+    `SELECT ${cols} FROM support_messages WHERE shop_id = ? AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT ${CHAT_SHOW}`
   )
     .bind(shopId, after)
     .all<Omit<Msg, "author_name">>();
-  const who = await names(
-    env,
-    "users",
-    results.map((m) => m.author_id)
-  );
-  const rows = await openChatRows(
-    env,
-    results.map((m) => ({ ...m, author_name: who.get(m.author_id ?? "") ?? null }) as Msg),
-    "body"
-  );
-  const list = await Promise.all(rows.reverse().map(async (m) => ({ ...m, meta: (await openMeta(env, m.meta)) as Record<string, any> | null })));
+  const older = (ids: string[]) =>
+    env.DB.prepare(`SELECT ${cols} FROM support_messages WHERE shop_id = ? AND created_at > ? AND id IN (SELECT value FROM json_each(?))`)
+      .bind(shopId, after, JSON.stringify(ids))
+      .all<Omit<Msg, "author_name">>()
+      .then((r) => view(r.results));
+  const list = await withReplies(await view(results.reverse()), (m) => ({ author_name: m.author_name }), older);
   const asks = await grantCards(
     env,
     list.flatMap((m) => (m.kind === "grant" && m.meta?.grant ? [String(m.meta.grant)] : []))
   );
   return setupSteps(await liveOrderCards(env, list, "order"), asks).map((m) => {
     // ชื่อไฟล์รูปไม่ต้องออกไปนอกเซิร์ฟเวอร์ (ดูรูปผ่านทางของมันเอง)
-    if (m.kind === "image") return { ...m, meta: null };
+    if (m.kind === "image") return { ...m, meta: m.meta?.w ? { w: m.meta.w, h: m.meta.h } : null };
     if (m.kind === "grant") return { ...m, meta: asks.get(String(m.meta?.grant)) ?? null };
     return m;
   });
@@ -182,7 +202,10 @@ export async function postSupport(env: Env, shopId: string, sender: Msg["sender"
   const told = teamRoomChanged(
     env,
     supportRoom(shopId),
-    (opt.kind ?? "text") === "text" && sender !== "system" ? { id, body, created_at: t, from: sender } : undefined
+    // ข้อความและสติกเกอร์เท่านั้น: meta มีแค่รหัสสติกเกอร์และรหัสข้อความที่ตอบ (saidMeta)
+    ["text", "sticker"].includes(opt.kind ?? "text") && sender !== "system"
+      ? { id, body, created_at: t, from: sender, ...(opt.meta as object | undefined) }
+      : undefined
   );
   if (opt.later) opt.later(told);
   else await told;
@@ -232,15 +255,14 @@ shopSupport.get("/support", async (c) => {
     .bind(s.id)
     .first<{ seen_team: number; cleared_shop: number }>();
   const [msgs, grant, log, state] = await Promise.all([
-    messages(c.env, s.id, th?.cleared_shop),
+    messages(c.env, s.id, forShop, th?.cleared_shop),
     currentGrant(c.env, s.id),
     edits(c.env, s.id),
     caseState(c.env, "shop", s.id),
   ]);
   await markSeen(c, s.id, "shop");
   return c.json({
-    // ร้านเห็นแค่ "แอดมิน" (หลายคนช่วยกันตอบ) ชื่อจริงอยู่เฉพาะฝั่งแอดมิน
-    messages: msgs.map((m) => ({ ...m, author_id: null, author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "shop" })),
+    messages: msgs.map((m) => ({ ...m, author_id: null })),
     peer_seen_at: th?.seen_team ?? 0,
     grant: grantView(grant),
     edits: log.map((e) => ({ ...e, admin_name: "แอดมิน" })),
@@ -263,16 +285,15 @@ shopSupport.get("/support/ws", async (c) => {
 });
 
 /** แผงเมนูในห้องแอดมิน: การ์ดที่ร้านส่งได้ · คืนข้อความสั้น (แอปรุ่นเก่าและแจ้งเตือนเห็นแค่นี้) กับรายละเอียดในการ์ด */
-type Card = { kind: string; body: string; meta?: Record<string, unknown>; topic?: string };
+type Card = { kind: string; body: string; meta?: Record<string, unknown>; topic?: string; sticker?: string };
 const CALL_TIMES = ["โทรได้เลย", "ช่วงเช้า 9:00–12:00", "ช่วงบ่าย 13:00–17:00", "ช่วงเย็น 17:00–21:00"];
 
 async function readCard(c: Context<AppEnv>, shopId: string, input: Record<string, unknown>): Promise<Card | { error: string }> {
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 500) : "";
   switch (input.kind ?? "text") {
-    case "text": {
-      const body = cleanBody(input.body);
-      return body ? { kind: "text", body } : { error: "พิมพ์ข้อความก่อนส่ง" };
-    }
+    case "text":
+    case "sticker":
+      return readSaid(input, cleanBody, "พิมพ์ข้อความก่อนส่ง");
     case "order": {
       // ออเดอร์ของร้านตัวเองเท่านั้น · ไม่ใส่ยอดเงิน ชื่อ เบอร์ หรือที่อยู่ลูกค้า (แอดมินไม่เห็นข้อมูลชุดนี้ตามกฎ)
       const o = await c.env.DB.prepare("SELECT id, code, method, status, created_at FROM orders WHERE id = ? AND shop_id = ?")
@@ -335,12 +356,15 @@ shopSupport.post("/support/messages", async (c) => {
   const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const card = await readCard(c, s.id, input);
   if ("error" in card) return c.json({ error: card.error }, 400);
+  const chatted = card.kind === "text" || card.kind === "sticker";
+  const reply = await readReplyTo(c.env, { table: "support_messages", col: "shop_id", id: s.id }, chatted ? input.reply_to : null);
+  if ("error" in reply) return c.json(reply, 400);
   const waiting = await teamWaiting(c.env, s.id);
   const sent = await postSupport(c.env, s.id, "shop", c.var.user!.id, card.body, {
     id: c.var.sendId,
     later: (p) => c.executionCtx.waitUntil(p),
     kind: card.kind,
-    meta: card.meta,
+    meta: chatted ? saidMeta(card.sticker, reply.id) : card.meta,
     topic: input.kind === "problem" ? card.topic : (input.topic ?? card.topic),
   });
   // ขอให้โทรกลับต้องถึงแอดมินทุกครั้ง แม้มีข้อความค้างอ่านอยู่
@@ -349,7 +373,6 @@ shopSupport.post("/support/messages", async (c) => {
 });
 
 /** รูปในห้องแอดมิน: เก็บแบบเข้ารหัสใน support/{shopId}/ ลบพร้อมข้อความเมื่อครบ 90 วัน */
-const PHOTO_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 shopSupport.post("/support/photo", async (c) => {
   const s = await ownShop(c);
@@ -359,8 +382,8 @@ shopSupport.post("/support/photo", async (c) => {
   const id = c.var.sendId ?? newId();
   const file = `${id}.${PHOTO_EXT[up.type]}`;
   const waiting = await teamWaiting(c.env, s.id);
-  await putSlip(c.env, `support/${s.id}/${file}`, up.buf, up.type);
-  await postSupport(c.env, s.id, "shop", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta: { photo: file }, topic: c.req.query("topic") });
+  const meta = await putChatPhoto(c.env, `support/${s.id}`, file, up);
+  await postSupport(c.env, s.id, "shop", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta, topic: c.req.query("topic") });
   if (!waiting) tellAdmins(c, s.id, "ส่งรูป");
   return c.json({ ok: true, id });
 });
@@ -369,11 +392,8 @@ async function sendPhoto(c: Context<AppEnv>, shopId: string) {
   const m = await c.env.DB.prepare("SELECT meta FROM support_messages WHERE id = ? AND shop_id = ? AND kind = 'image'")
     .bind(c.req.param("mid"), shopId)
     .first<{ meta: string | null }>();
-  const file = ((await openMeta(c.env, m?.meta ?? null)) as { photo?: unknown } | null)?.photo;
-  if (typeof file !== "string" || !/^[\w-]+\.(jpg|png|webp)$/.test(file)) return c.text("not found", 404);
-  const obj = await getSlip(c.env, `support/${shopId}/${file}`);
-  if (!obj) return c.text("not found", 404);
-  return c.body(obj.body as ArrayBuffer, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=3600" });
+  const file = photoFile(await openMeta(c.env, m?.meta ?? null));
+  return file ? sendChatPhoto(c, `support/${shopId}/${file}`) : c.text("not found", 404);
 }
 
 shopSupport.get("/support/photos/:mid", async (c) => {
@@ -495,7 +515,7 @@ adminSupport.get("/support/:shopId", async (c) => {
   ]);
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
   const [msgs, grant, log, last] = await Promise.all([
-    messages(c.env, shopId, th?.cleared_team),
+    messages(c.env, shopId, forTeam, th?.cleared_team),
     currentGrant(c.env, shopId),
     edits(c.env, shopId),
     lastCase(c.env, "shop", shopId),
@@ -503,11 +523,7 @@ adminSupport.get("/support/:shopId", async (c) => {
   await markSeen(c, shopId, "team");
   return c.json({
     shop,
-    messages: msgs.map((m) => ({
-      ...m,
-      author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null,
-      mine: m.sender === "team" || m.kind === "grant",
-    })),
+    messages: msgs,
     peer_seen_at: th?.seen_shop ?? 0,
     grant: grantView(grant),
     edits: log,
@@ -518,11 +534,20 @@ adminSupport.get("/support/:shopId", async (c) => {
 
 adminSupport.post("/support/:shopId/messages", async (c) => {
   const shopId = c.req.param("shopId");
-  const body = cleanBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
+  const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const said = readSaid(input, cleanBody, "พิมพ์ข้อความก่อนส่ง");
+  if ("error" in said) return c.json(said, 400);
+  const { body } = said;
   const shop = await c.env.DB.prepare("SELECT id, name, owner_id FROM shops WHERE id = ?").bind(shopId).first<{ id: string; name: string; owner_id: string }>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  const sent = await postSupport(c.env, shopId, "team", c.var.user!.id, body, { id: c.var.sendId, later: (p) => c.executionCtx.waitUntil(p) });
+  const reply = await readReplyTo(c.env, { table: "support_messages", col: "shop_id", id: shopId }, input.reply_to);
+  if ("error" in reply) return c.json(reply, 400);
+  const sent = await postSupport(c.env, shopId, "team", c.var.user!.id, body, {
+    id: c.var.sendId,
+    kind: said.kind,
+    meta: saidMeta(said.sticker, reply.id),
+    later: (p) => c.executionCtx.waitUntil(p),
+  });
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ตอบร้าน" });
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
@@ -543,8 +568,8 @@ adminSupport.post("/support/:shopId/photo", async (c) => {
   if ("error" in up) return c.json({ error: up.error }, 400);
   const id = c.var.sendId ?? newId();
   const file = `${id}.${PHOTO_EXT[up.type]}`;
-  await putSlip(c.env, `support/${shopId}/${file}`, up.buf, up.type);
-  await postSupport(c.env, shopId, "team", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta: { photo: file } });
+  const meta = await putChatPhoto(c.env, `support/${shopId}`, file, up);
+  await postSupport(c.env, shopId, "team", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta });
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ส่งรูปให้ร้าน" });
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
@@ -615,7 +640,7 @@ adminSupport.delete("/support/:shopId/messages/:mid", async (c) => {
     .bind(await sealChat(c.env, UNSENT_TEXT), mid)
     .run();
   const file = m.kind === "image" ? ((await openMeta(c.env, m.meta)) as { photo?: string } | null)?.photo : null;
-  if (file) c.executionCtx.waitUntil(deleteSlip(c.env, `support/${shopId}/${file}`));
+  if (file) c.executionCtx.waitUntil(deleteImage(c.env, `support/${shopId}/${file}`));
   const shop = await c.env.DB.prepare("SELECT owner_id FROM shops WHERE id = ?").bind(shopId).first<{ owner_id: string }>();
   if (shop) c.executionCtx.waitUntil(dropNote(c.env, shop.owner_id, "support", m.created_at));
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ยกเลิกข้อความ" });
