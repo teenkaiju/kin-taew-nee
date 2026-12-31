@@ -1,5 +1,5 @@
 import { waitText } from "@/lib/duration.ts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { BOARD_MS, fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
@@ -190,6 +190,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   ];
   const onRoom = useCallback((r: ChatResp) => setRoom(r), []);
   useEffect(() => (setRoom(null), setAskData(null)), [open]);
+  const photosRef = useRef<(() => void) | null>(null);
   const next = cur ? NEXT_LABEL[cur.method]?.[cur.status] : undefined;
 
   const closed = () => {
@@ -336,10 +337,11 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             name={cur.customer_name}
             owner={owner}
             chat={`/orders/${cur.id}/chat`}
+            onPhotos={() => photosRef.current?.()}
             onDeleted={closed}
           />
         </div>
-        <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} onData={onRoom} />
+        <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} onData={onRoom} photosRef={photosRef} />
       </>
     ) : null;
 

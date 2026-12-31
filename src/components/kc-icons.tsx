@@ -36,6 +36,8 @@ export const KC_ICON = {
   swap: "M4 8h14l-3-3M20 16H6l3 3",
   bell: "M6 9a6 6 0 1 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21a2 2 0 0 0 4 0",
   bellOff: "M6 9a6 6 0 0 1 .5-2.4M9.5 3.6A6 6 0 0 1 18 9c0 6 3 8 3 8H8M3 17h2M10 21a2 2 0 0 0 4 0M3 3l18 18",
+  next: "M9 5l7 7-7 7",
+  again: "M20 11a8 8 0 1 0-2 6M20 5v6h-6",
 };
 export const kcIcon = (name: keyof typeof KC_ICON, size = 22) => svg(KC_ICON[name], size);
 export type KcIcon = keyof typeof KC_ICON;

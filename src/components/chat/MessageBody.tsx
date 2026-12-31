@@ -1,6 +1,7 @@
 /**
  * เนื้อหาของข้อความแต่ละแบบในห้องออเดอร์
- * เพิ่มการ์ดแบบใหม่: ใส่ใน CARDS · เพิ่มแบบที่ไม่ใช่การ์ด (รูป สติกเกอร์): ใส่ใน PLAIN · ชื่อ = kind ที่เซิร์ฟเวอร์ส่งมา
+ * เพิ่มการ์ดแบบใหม่: ใส่ใน CARDS · เพิ่มแบบที่ไม่ใช่การ์ด (สติกเกอร์): ใส่ใน PLAIN · ชื่อ = kind ที่เซิร์ฟเวอร์ส่งมา
+ * รูปรวมเป็นแถว จึงวาดที่ ChatRows.tsx (PhotoRow)
  * แบบที่ไม่รู้จักแสดงเป็นข้อความธรรมดา
  */
 import type { ReactNode } from "react";
@@ -8,8 +9,6 @@ import type { Msg } from "@/components/chat/types.ts";
 import type { OrderRoom } from "@/components/chat/useOrderRoom.ts";
 import { Rich } from "@/components/ChatRoomParts.tsx";
 import { ArrivedCard, ExtraCard, ProblemCard, SharedOrderCard, SpotCard, SwapCard } from "@/components/OrderRoomCards.tsx";
-import { ChatPhoto } from "@/components/PhotoViewer.tsx";
-import { t } from "@/lib/i18n.ts";
 
 type Draw = (p: { m: Msg; meta: any; room: OrderRoom; peerName: string }) => ReactNode;
 
@@ -25,16 +24,7 @@ const CARDS: Record<string, Draw> = {
     return ex ? <ExtraCard c={room.ctx} ex={ex} /> : null;
   },
 };
-const PLAIN: Record<string, Draw> = {
-  image: ({ m, room, peerName }) => (
-    <ChatPhoto
-      src={`/api/orders/${room.ctx.orderId}/messages/${m.id}/photo`}
-      at={m.created_at}
-      title={m.mine ? t("คุณ") : peerName}
-      note={t("รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้")}
-    />
-  ),
-};
+const PLAIN: Record<string, Draw> = {};
 
 export function messageBody(m: Msg, room: OrderRoom, peerName: string): { content: ReactNode; wide: boolean } {
   const p = { m, meta: m.meta ?? {}, room, peerName };
