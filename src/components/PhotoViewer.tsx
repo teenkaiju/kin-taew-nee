@@ -7,6 +7,20 @@ import { dayLabel } from "./ChatBits.tsx";
 
 export type Photo = { src: string; alt: string; title: string; at?: number | null; note?: string };
 
+/** บันทึกรูปลงเครื่อง (iPhone = แผ่นแชร์ "บันทึกรูปภาพ" · อื่น ๆ = ดาวน์โหลด) · คืนข้อความที่จะบอก หรือ null */
+export async function savePhoto(src: string, at?: number | null): Promise<string | null> {
+  try {
+    const res = await fetch(src, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(String(res.status));
+    const blob = await res.blob();
+    const ext = blob.type.includes("png") ? "png" : blob.type.includes("jpeg") ? "jpg" : "webp";
+    const name = `kintaewnee-${at ?? Math.floor(Date.now() / 1000)}.${ext}`;
+    return (await saveImageFile(new File([blob], name, { type: blob.type || "image/webp" }))) === "downloaded" ? t("บันทึกรูปแล้ว") : null;
+  } catch {
+    return t("บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง");
+  }
+}
+
 /** หน้าต่างดูรูป + บันทึกลงเครื่อง (iPhone = แผ่นแชร์ "บันทึกรูปภาพ" · อื่น ๆ = ดาวน์โหลด) · ปิดด้วยปุ่ม Esc หรือกดนอกรูป */
 function PhotoViewer({ src, alt, title, at, note, onClose }: Photo & { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
@@ -18,18 +32,8 @@ function PhotoViewer({ src, alt, title, at, note, onClose }: Photo & { onClose: 
   async function save() {
     setSaving(true);
     setMsg(null);
-    try {
-      const res = await fetch(src, { credentials: "same-origin" });
-      if (!res.ok) throw new Error(String(res.status));
-      const blob = await res.blob();
-      const ext = blob.type.includes("png") ? "png" : blob.type.includes("jpeg") ? "jpg" : "webp";
-      const name = `kintaewnee-${at ?? Math.floor(Date.now() / 1000)}.${ext}`;
-      if ((await saveImageFile(new File([blob], name, { type: blob.type || "image/webp" }))) === "downloaded") setMsg(t("บันทึกรูปแล้ว"));
-    } catch {
-      setMsg(t("บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง"));
-    } finally {
-      setSaving(false);
-    }
+    setMsg(await savePhoto(src, at));
+    setSaving(false);
   }
   return (
     <dialog ref={box} className="kc-viewer" aria-label={alt} onClose={onClose} onClick={(e) => e.target === e.currentTarget && box.current?.close()}>
@@ -72,23 +76,5 @@ export function PhotoButton({ children, className, label, ...photo }: Photo & { 
       </button>
       {open && <PhotoViewer {...photo} onClose={() => setOpen(false)} />}
     </>
-  );
-}
-
-/** รูปในกล่องแชท: เห็นเต็มรูปทั้งแนวตั้งและแนวนอน */
-export function ChatPhoto({ src, title, at, note }: Omit<Photo, "alt">) {
-  return (
-    <PhotoButton className="kc-photo" src={src} alt={t("รูปในแชท")} title={title} at={at} note={note} label={t("เปิดรูปในแชท")}>
-      <img
-        src={src}
-        alt={t("รูปในแชท")}
-        onLoad={(e) => {
-          // ความสูงรูปรู้ตอนโหลดเสร็จ: อยู่ท้ายห้องอยู่แล้วต้องเห็นท้ายห้องเหมือนเดิม
-          const img = e.currentTarget;
-          const list = img.closest<HTMLElement>('[role="log"]');
-          if (list && list.scrollHeight - list.scrollTop - list.clientHeight < img.offsetHeight + 160) list.scrollTop = list.scrollHeight;
-        }}
-      />
-    </PhotoButton>
   );
 }

@@ -1,0 +1,135 @@
+/* ย้อนกลับสถานะใน 10 วินาที (#214 แคนวาส "ย้อนกลับ") */
+.kc-undo {
+  flex: none;
+  box-sizing: border-box;
+  margin: 8px 12px;
+  padding: 12px 10px 12px 16px;
+  border-radius: 18px;
+  background: #1c1917;
+  color: #fff;
+}
+.kc-undo .top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.kc-undo .tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  color: #d6d3d1;
+}
+.kc-undo .tx b {
+  font-size: 15px;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.kc-undo .back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  color: #1c1917;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kc-undo i {
+  position: relative;
+  display: block;
+  height: 4px;
+  margin: 8px 6px 0 0;
+  border-radius: 2px;
+  background: linear-gradient(#fdba74, #fdba74) left / 100% 100% no-repeat #57534e;
+  animation: kc-undo-left 10s linear forwards;
+}
+@keyframes kc-undo-left {
+  to {
+    background-size: 0 100%;
+  }
+}
+.kc-undo .more {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.kc-undo ul {
+  max-height: 34vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.kc-undo li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+.kc-undo li .back {
+  min-height: 44px;
+  background: #44403c;
+  color: #fff;
+}
+.kc-undo button:focus-visible {
+  outline: 2px solid #fdba74;
+  outline-offset: 2px;
+}
+.kc-undo-float {
+  position: fixed;
+  z-index: 60;
+  left: 0;
+  right: 0;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 4px);
+  width: min(100%, 460px);
+  margin: 0 auto;
+}
+.sa-m .kc-undo-float {
+  bottom: calc(72px + env(safe-area-inset-bottom));
+}
+.kc-undo-float .kc-undo {
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.28);
+}
+.kc-undone {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px 16px;
+  color: var(--kc-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.kc-ask .calm {
+  color: var(--kc-ink);
+}
+/* กดขั้นถัดไปได้ แต่ขั้นนี้ยังไม่แจ้งลูกค้า */
+.sa-go.soft,
+.kc-btn.next.soft {
+  background: var(--sa-fill, #f1f0ef);
+  border-color: transparent;
+  color: #57534e;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kc-undo i {
+    animation: none;
+  }
+}

@@ -48,3 +48,10 @@ jobs:
           name: e2e-shots
           path: shots/e2e
           retention-days: 7
+      - name: เก็บภาพแชททุกขนาดจอ
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-shots
+          path: shots/chat
+          retention-days: 7
