@@ -28,6 +28,8 @@ export type ShopOrder = {
   total: number;
   /** จ่ายเพิ่มในแชทแล้ว: ร้านยกเลิกต้องคืนรวมยอดนี้ */
   extras_paid?: number;
+  /** ร้านแจ้งว่าไม่ได้รับเงินแล้ว: open = รอแอดมินตรวจ · closed = แอดมินปิดเรื่องแล้ว แจ้งซ้ำไม่ได้ */
+  not_paid_report?: "open" | "closed" | null;
   discount?: number;
   discount_code?: string | null;
   promo_discount?: number;

@@ -4,11 +4,6 @@
   align-items: center;
   justify-content: space-between;
 }
-.brand-title {
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--brand);
-}
 .icon-circle {
   width: 44px;
   height: 44px;
@@ -268,19 +263,6 @@
   text-align: center;
   font-weight: 600;
 }
-.nav-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 18px;
-  border: 1px solid var(--brand);
-  color: var(--brand-dark);
-  font-size: 14px;
-  font-weight: 500;
-  background: #fff;
-}
 .cat-row {
   display: flex;
   gap: 8px;
@@ -493,21 +475,8 @@
   cursor: pointer;
 }
 .fav-btn.on,
-.fav-inline.on,
 .fav-menu.on {
   color: var(--brand);
-}
-.fav-inline {
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: #fff;
-  color: #9ca3af;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  flex-shrink: 0;
 }
 /* หัวใจเมนูโปรดในแถวเมนูหน้าร้าน (ล็อกอินแล้วเท่านั้น) */
 .fav-menu {
@@ -581,21 +550,6 @@
 .queue-tag.free {
   background: var(--ok-bg);
   color: var(--ok);
-}
-.queue-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  background: var(--brand-tint);
-  border: 1px solid #fed7aa;
-  border-radius: 14px;
-  padding: 12px 14px;
-}
-.queue-card .n {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--brand-dark);
 }
 .queue-hero {
   background: var(--brand);
@@ -691,10 +645,6 @@
   display: grid;
   place-items: center;
 }
-.q-no {
-  font-weight: 700;
-  color: var(--brand-dark);
-}
 
 /* ---------- พนักงานและรหัสเชิญ ---------- */
 .invite-code {
@@ -703,13 +653,6 @@
   letter-spacing: 0.25em;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--brand);
-}
-.avatar-ph {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-  background: var(--line-soft);
-  flex: none;
 }
 .perm-tbl td:not(:first-child),
 .perm-tbl th:not(:first-child) {
@@ -856,26 +799,8 @@
   align-items: center;
   justify-content: center;
 }
-.reason-list label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.reason-list label:has(input:checked) {
-  border-color: var(--brand);
-  background: var(--brand-tint);
-}
 
 /* ---------- เข้าสู่ระบบ ข้อกำหนด กรอกข้อมูลครั้งแรก (ระบบเข้าสู่ระบบใหม่) ---------- */
-.brand-word {
-  font-size: 26px;
-  font-weight: 700;
-  color: var(--brand);
-}
 .notice.grey {
   background: var(--bg-soft);
   color: var(--ink);
@@ -961,20 +886,6 @@
   text-decoration: underline;
   cursor: pointer;
 }
-.spinner {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 3px solid var(--brand-tint);
-  border-top-color: var(--brand);
-  align-self: center;
-  animation: an-spin 800ms linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 2400ms;
-  }
-}
 .field-error {
   font-size: 13px;
   color: var(--bad);
@@ -988,86 +899,6 @@
 }
 
 /* หน้าเข้าสู่ระบบร้านค้า / แอดมิน: จอใหญ่แบ่งซ้ายขวา · มือถือเรียงลง */
-.entry-desk {
-  min-height: 100vh;
-  display: flex;
-  flex-wrap: wrap;
-}
-.entry-side {
-  flex: 1 1 320px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 12px;
-  padding: 32px;
-  background: var(--brand-tint);
-  color: var(--brand-dark);
-  font-size: 17px;
-}
-.entry-desk.admin .entry-side {
-  background: var(--ink);
-  color: #fff;
-}
-.entry-desk.admin .brand-word {
-  color: #fff;
-}
-.entry-main {
-  flex: 1 1 360px;
-  max-width: 520px;
-  margin: 0 auto;
-  justify-content: center;
-  padding: 32px 24px;
-  gap: 14px;
-}
-@media (max-width: 720px) {
-  .entry-side {
-    flex-basis: 100%;
-    padding: 24px;
-    gap: 8px;
-  }
-}
-.choose-card {
-  color: var(--ink);
-  border: 1px solid var(--line);
-}
-.choose-card:hover {
-  border-color: var(--brand);
-}
-.desk-lang {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 14px 10px 6px;
-  border-top: 1px solid var(--line);
-}
-.desk-lang > span {
-  font-size: 13px;
-  color: var(--muted);
-}
-.desk-lang + .desk-logout {
-  margin-top: 0;
-}
-@media (max-width: 640px) {
-  .desk-lang {
-    width: 100%;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-}
-.desk-logout {
-  margin-top: auto;
-  border: 0;
-  background: none;
-  text-align: left;
-  padding: 11px 10px;
-  font: inherit;
-  font-size: 14px;
-  color: var(--muted);
-  cursor: pointer;
-}
 
 /* ---------- แอดมิน: เช็กลิสต์ก่อนเปิด · ต้องจัดการ · ค้นหาออเดอร์ · แจ้งเตือน ---------- */
 .launch-card {
@@ -1194,28 +1025,6 @@
   border: 1px solid #fde68a;
   border-radius: 14px;
   padding: 12px 14px;
-}
-.slip-alert {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  background: var(--bad);
-  color: #fff;
-  border: 0;
-  border-radius: 14px;
-  padding: 12px 14px;
-  text-align: left;
-  cursor: pointer;
-  width: 100%;
-}
-.slip-alert .go {
-  background: #fff;
-  color: var(--bad);
-  font-weight: 600;
-  border-radius: 10px;
-  padding: 8px 12px;
-  white-space: nowrap;
 }
 .again-row {
   display: grid;

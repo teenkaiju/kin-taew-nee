@@ -18,7 +18,7 @@ import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
 import { ORDER_MOVED } from "../services/orders.ts";
 import { myShop, withOrder, withShop } from "../services/shop-access.ts";
 import { sendRefundSlip } from "../services/refund-slip.ts";
-import { acceptOrder, advanceOrder, rejectOrder, reportNotPaid } from "../services/order-moves.ts";
+import { acceptOrder, advanceOrder, moneyWasConfirmed, rejectOrder, reportNotPaid } from "../services/order-moves.ts";
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.ts";
 import { shopAskUnread, shopAsks } from "../services/ask.ts";
@@ -1006,6 +1006,7 @@ shop.post("/orders/:id/reject", withOrder, async (c) => {
   const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
   // "ไม่พบเงินเข้า": ตอนรอตรวจสลิป หรือหลังสลิปผ่านอัตโนมัติ (ร้านยังไม่ได้เช็กยอดเอง)
   const notPaid = body.not_paid === true && o.total > 0 && (o.status === "slip_review" || (o.status === "preparing" && autoPassed(o)));
+  if (notPaid && (await moneyWasConfirmed(c.env, o))) return c.json({ error: "ทีมงานตรวจแล้วว่าเงินเข้าร้าน ถ้าทำออเดอร์นี้ไม่ได้ ให้เลือกคืนเงินลูกค้า" }, 409);
   const reason = str(body.reason, 120) || (notPaid ? "ร้านตรวจแล้วไม่พบเงินเข้า" : "ร้านปฏิเสธออเดอร์");
   const t = now();
   // ของหมด: ปิดขายเมนูที่เลือกให้เลย (เฉพาะเมนูของร้านนี้)
@@ -1025,9 +1026,10 @@ shop.post("/orders/:id/not-paid", withOrder, async (c) => {
   if (!o.paid_at) return c.json({ error: "ออเดอร์นี้ยังไม่ได้ยืนยันเงินเข้า" }, 409);
   if (now() - o.paid_at > 7 * 86400) return c.json({ error: "แจ้งได้ภายใน 7 วันหลังยืนยัน" }, 409);
   const note = str(((await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>).note, 200);
+  const { opened, closed } = await reportNotPaid(c.env, s, o, note || null, now());
+  if (closed) return c.json({ error: "ทีมงานตรวจเรื่องนี้และปิดแล้ว แจ้งซ้ำไม่ได้ ถ้ายังมีปัญหา ทักทีมงานในแชทได้เลย" }, 409);
   // กดซ้ำ = เรื่องเดิม ไม่แจ้งแอดมินอีก
-  if (await reportNotPaid(c.env, s, o, note || null, now()))
-    c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", o.code), { shopId: s.id }));
+  if (opened) c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", o.code), { shopId: s.id }));
   return c.json({ ok: true });
 });
 

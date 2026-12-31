@@ -93,8 +93,8 @@ export function PhoneAccount({ user, me, summary, invite, counts, problemHref, r
             <PhRow icon={<AcctIcon name="ticket" />} label={t("โค้ดส่วนลด")} href="/account/codes">
               {counts.codes ? <span className="ph-pill brand">{t("ใช้ได้ {0}", { 0: counts.codes })}</span> : undefined}
             </PhRow>
-            {!user.is_demo && <PhRow icon={<AcctIcon name="wallet" />} label={t("ประวัติการจ่าย")} href="/account/payments" />}
-            <PhRow icon={<AcctIcon name="receipt" />} label={t("ประวัติการสั่ง")} href="/account/history" />
+            {!user.is_demo && <PhRow icon={<AcctIcon name="receipt" />} label={t("ใบเสร็จ")} href="/account/payments" />}
+            <PhRow icon={<AcctIcon name="doc" />} label={t("ประวัติการสั่ง")} href="/account/history" />
           </div>
           <div className="ph-group">
             {me.staff ? (
