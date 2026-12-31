@@ -75,6 +75,7 @@ export default function OrdersPage({
   const [tab, setTab] = useState<ColKey>("new");
   const narrow = !useWide();
   const [showDone, setShowDone] = useState(false);
+  const [doneRound, setDoneRound] = useState(0);
   const acting = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const nowS = useNow();
@@ -215,7 +216,7 @@ export default function OrdersPage({
     return () => {
       live = false;
     };
-  }, [ready, showsDone, newestDone, day, role]);
+  }, [ready, showsDone, newestDone, day, role, doneRound]);
   const done = [...new Map([...(doneToday ?? []), ...recentDone].map((o) => [o.id, o])).values()].sort((a, b) => b.updated_at - a.updated_at);
   type Item = { at: number; order?: ShopOrder; walkin?: Walkin };
   /** ออเดอร์ออนไลน์กับคิวหน้าร้านอยู่ช่องเดียวกัน รอนานสุดก่อน */
@@ -282,7 +283,9 @@ export default function OrdersPage({
       reason: { label: t("รายละเอียด (ถ้ามี)") },
       ok: t("แจ้งแอดมิน"),
     });
-    if (r) act(o.id, "not-paid", { note: r.reason });
+    if (!r) return;
+    await act(o.id, "not-paid", { note: r.reason });
+    setDoneRound((n) => n + 1); // ออเดอร์ที่ปิดนานแล้วมาจากรายการทั้งวัน ไม่ได้มากับหน้าออเดอร์
   }
 
   const doneList =
@@ -299,10 +302,11 @@ export default function OrdersPage({
               </span>
               <span className={`sub${o.status === "rejected" ? " bad" : ""}`}>
                 {STATUS_TH[o.status]} {timeTH(o.updated_at)}
+                {isOwner && o.not_paid_report && ` · ${o.not_paid_report === "open" ? t("แจ้งแอดมินแล้ว") : t("แอดมินตรวจแล้ว")}`}
               </span>
             </span>
             {isOwner && <span className={`sum${o.status === "rejected" ? " off" : ""}`}>{baht(o.total)}</span>}
-            {isOwner && o.paid_at && o.status === "completed" && (
+            {isOwner && o.paid_at && o.status === "completed" && !o.not_paid_report && (
               <button
                 className="sv2-btn sm"
                 onClick={() => {

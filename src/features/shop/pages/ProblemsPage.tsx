@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useOnShopLive } from "@/features/shop/live.ts";
-import { api, timeTH } from "@/lib/api.ts";
+import { timeTH } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
