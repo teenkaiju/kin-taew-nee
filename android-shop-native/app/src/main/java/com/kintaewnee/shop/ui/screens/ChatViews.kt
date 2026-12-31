@@ -629,7 +629,7 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, tex
     val context = LocalContext.current
     var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
     var plus by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
+    val keys = LocalFocusManager.current
     // ส่งจากแผงเมนู แล้วพับแผง
     fun send(body: String, shots: List<Uri> = emptyList()) {
         plus = false
@@ -652,7 +652,7 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, tex
     ReplyBar(talk.actions, who = talk.who)
     Row(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
         PlusButton(plus) {
-            focus.clearFocus()
+            keys.clearFocus()
             plus = !plus
         }
         MessageField(text, { v -> onText(v.take(500)); room.typed(v) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.weight(1f).focusRequester(focus).heightIn(min = 46.dp).onFocusChanged { if (it.isFocused) plus = false })
