@@ -32,7 +32,12 @@ export type ArchivedExtra = {
   created_at: number;
   updated_at: number;
 };
-export type ArchiveDetail = { items: ArchivedItem[]; extras: ArchivedExtra[] };
+/** shop_notes = หมายเหตุที่ร้านใส่จากแชท (คลังที่ย้ายก่อน 31 ธ.ค. 2569 ไม่มี) */
+export type ArchiveDetail = {
+  items: ArchivedItem[];
+  extras: ArchivedExtra[];
+  shop_notes?: { id: string; item_id: string | null; body: string; created_at: number }[];
+};
 
 export async function archivedDetail(env: Env, orderId: string): Promise<ArchiveDetail | null> {
   // คลังล่ม: ออเดอร์เก่ายังเปิดดูได้ แค่ไม่เห็นรายการอาหาร
@@ -61,14 +66,16 @@ export async function archiveBatch(env: Env, t: number, limit = BATCH) {
     .all<{ id: string }>();
   if (!ready.length) return { moved: 0, bad: 0 };
   const json = JSON.stringify(ready.map((r) => r.id));
-  const [orders, items, extras] = await env.DB.batch<any>([
+  const [orders, items, extras, notes] = await env.DB.batch<any>([
     env.DB.prepare(`SELECT id, shop_id, created_at FROM orders WHERE id IN ${IDS}`).bind(json),
     env.DB.prepare(`SELECT * FROM order_items WHERE order_id IN ${IDS} ORDER BY rowid`).bind(json),
     env.DB.prepare(`SELECT * FROM order_extras WHERE order_id IN ${IDS} ORDER BY created_at, rowid`).bind(json),
+    env.DB.prepare(`SELECT id, order_id, item_id, body, created_at FROM order_shop_notes WHERE order_id IN ${IDS} ORDER BY created_at, rowid`).bind(json),
   ]);
   const detail = new Map<string, ArchiveDetail>(ready.map((r) => [r.id, { items: [], extras: [] }]));
   for (const { order_id, ...i } of items.results) detail.get(order_id)!.items.push(i);
   for (const { order_id, ...e } of extras.results) detail.get(order_id)!.extras.push(e);
+  for (const { order_id, ...n } of notes.results) (detail.get(order_id)!.shop_notes ??= []).push(n);
   const rows = orders.results.map((o: { id: string; shop_id: string; created_at: number }) => {
     const d = detail.get(o.id)!;
     return {
@@ -123,6 +130,7 @@ export async function archiveBatch(env: Env, t: number, limit = BATCH) {
       ).bind(t, good),
       env.DB.prepare(`DELETE FROM order_items WHERE order_id IN ${IDS}`).bind(good),
       env.DB.prepare(`DELETE FROM order_extras WHERE order_id IN ${IDS}`).bind(good),
+      env.DB.prepare(`DELETE FROM order_shop_notes WHERE order_id IN ${IDS}`).bind(good),
     ]);
   return { moved: ok.length, bad: ready.length - ok.length };
 }

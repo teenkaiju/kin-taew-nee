@@ -7,6 +7,7 @@ import type { MessageActions } from "@/components/useMessageActions.tsx";
 import type { ChatEvent, Msg } from "@/components/chat/types.ts";
 import type { OrderRoom } from "@/components/chat/useOrderRoom.ts";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
 import { PhotoNote, PhotoRow, waiting, type Pic } from "@/components/ChatPhotos.tsx";
 import { PendingMsg } from "@/components/ChatRoomParts.tsx";
 import { NEWS, NewsCard, PlacedCard, RefundCard } from "@/components/OrderRoomCards.tsx";
@@ -34,6 +35,25 @@ function whoSaid(m: Msg, me: OrderRoom["me"], peerName: string) {
 
 /** คนละคนในร้านพิมพ์ติดกัน: แยกกลุ่ม จะได้เห็นชื่อครบ */
 const authorKey = (m?: Msg) => (m?.by ? (m.by.name ?? m.by.role) : "");
+
+/** ร้านใส่หมายเหตุในออเดอร์แล้ว · ร้านแตะเพื่อแก้หรือลบ */
+function NoteRow({ ev, shop, onEdit }: { ev: ChatEvent; shop: boolean; onEdit?: (id: string) => void }) {
+  const inside = (
+    <>
+      {kcIcon("note", 16)}
+      <span>
+        {shop ? t("ใส่ในออเดอร์แล้ว: {0}", { 0: ev.note ?? "" }) : t("ร้านใส่ในออเดอร์แล้ว: {0}", { 0: ev.note ?? "" })} · {timeTH(ev.at)}
+      </span>
+    </>
+  );
+  return onEdit && ev.note_id ? (
+    <button type="button" className="kc-sys" aria-haspopup="dialog" onClick={() => onEdit(ev.note_id!)}>
+      {inside}
+    </button>
+  ) : (
+    <div className="kc-sys">{inside}</div>
+  );
+}
 
 function EventRow({ ev, room, news }: { ev: ChatEvent; room: OrderRoom; news?: ChatEvent }) {
   const card =
@@ -113,8 +133,14 @@ function photosFirst(pending: OutItem[]) {
   return end < 0 ? pending : pending.slice(0, end);
 }
 
-type RowsProps = { room: OrderRoom; peerName: string; onPhoto: (id: string) => void; actions: MessageActions };
-export function ChatRows({ room, peerName, onPhoto, actions }: RowsProps) {
+type RowsProps = {
+  room: OrderRoom;
+  peerName: string;
+  onPhoto: (id: string) => void;
+  actions: MessageActions;
+  /** ร้าน: แก้หมายเหตุที่ใส่ในออเดอร์ */ onNote?: (id: string) => void;
+};
+export function ChatRows({ room, peerName, onPhoto, actions, onNote }: RowsProps) {
   const { me, msgs, events, pending } = room;
   const items = msgs === null ? [] : roomItems(room);
   // ลูกค้า: ข่าวล่าสุดของออเดอร์เป็นการ์ด ข่าวก่อนหน้าเป็นบรรทัดเล็ก
@@ -142,7 +168,8 @@ export function ChatRows({ room, peerName, onPhoto, actions }: RowsProps) {
   for (const [n, { at, m: first, ev }] of items.entries()) {
     if (n < skipTo) continue;
     divider(at);
-    if (ev) rows.push(<EventRow key={`e-${ev.at}-${ev.key}-${ev.text}`} ev={ev} room={room} news={news} />);
+    if (ev?.key === "note") rows.push(<NoteRow key={`n-${ev.note_id}`} ev={ev} shop={me === "shop"} onEdit={onNote} />);
+    else if (ev) rows.push(<EventRow key={`e-${ev.at}-${ev.key}-${ev.text}`} ev={ev} room={room} news={news} />);
     if (!first) continue;
     // รูปติดกันของคนเดียวกันอยู่แถวเดียว · รูปที่กำลังส่งต่อท้ายแถวของตัวเอง
     const run = photoRun(list, n, authorKey);

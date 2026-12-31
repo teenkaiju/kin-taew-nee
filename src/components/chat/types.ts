@@ -19,7 +19,14 @@ export type Msg = {
   unsend_until?: number;
 };
 /** บรรทัดสถานะออเดอร์ในแชท */
-export type ChatEvent = { at: number; text: string; key?: string };
+export type ChatEvent = {
+  at: number;
+  text: string;
+  key?: string;
+  /** key = note: หมายเหตุที่ร้านใส่ในออเดอร์ */
+  note_id?: string;
+  note?: string;
+};
 /** คำตอบของ GET /orders/:id/messages */
 export type ChatResp = {
   me: "customer" | "shop";

@@ -1,3 +1,4 @@
+import { type ShopNote, notesOfItem, notesOfOrder, openNotes } from "./order-notes.ts";
 import { orderChats } from "./pick.ts";
 import { openChat } from "../lib/chat-crypt.ts";
 import type { Env, Order } from "../types.ts";
@@ -57,6 +58,7 @@ export type ShopOrderRow = Order & {
   extras_paid: number;
 };
 export type ShopOrderItem = {
+  id: string;
   order_id: string;
   menu_item_id: string;
   name: string;
@@ -83,10 +85,15 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
   // หาออเดอร์ชุดเดิมใน SQL (ไม่ส่ง id ทีละตัว: D1 รับค่าได้ไม่เกิน 100 ตัวต่อคำสั่ง)
   const items = env.DB.prepare(
     `WITH ids AS (${ids})
-     SELECT i.order_id, i.menu_item_id, i.name, i.qty, i.price, i.options_text, i.note FROM ids JOIN order_items i ON i.order_id = ids.id`
+     SELECT i.id, i.order_id, i.menu_item_id, i.name, i.qty, i.price, i.options_text, i.note FROM ids JOIN order_items i ON i.order_id = ids.id`
   ).bind(shopId, since);
   // ถามพร้อมกันรอบเดียว (เดิมรอออเดอร์ก่อนแล้วค่อยถามรายการอาหาร)
-  const [o, i] = await env.DB.batch([orders, items]);
+  // หมายเหตุที่ร้านใส่จากแชท (#213)
+  const notes = env.DB.prepare(
+    `WITH ids AS (${ids})
+     SELECT n.order_id, n.id, n.item_id, n.body, n.created_at FROM ids JOIN order_shop_notes n ON n.order_id = ids.id ORDER BY n.created_at, n.rowid`
+  ).bind(shopId, since);
+  const [o, i, n] = await env.DB.batch([orders, items, notes]);
   const rows = o.results as ShopOrderRow[];
   // ข้อความล่าสุดและที่ยังไม่อ่าน มาจากฐานแชท
   const chats = await orderChats(
@@ -100,7 +107,11 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
     r.chat_last = chat?.last ? JSON.stringify(chat.last) : null;
   }
   const kept = which === "chats" ? rows.filter((r) => r.chat_last || (r.updated_at <= since - CLOSED_CHAT_SEC && !UNPAID.includes(r.status))) : rows;
-  return { orders: await openLast(env, kept), items: i.results as ShopOrderItem[] };
+  return {
+    orders: await openLast(env, kept),
+    items: i.results as ShopOrderItem[],
+    notes: await openNotes(env, n.results as (ShopNote & { order_id: string })[]),
+  };
 }
 
 /** ข้อความล่าสุดเก็บแบบเข้ารหัส → ถอดไว้ก่อนส่งให้หน้าออเดอร์และหน้าแชท */
@@ -129,11 +140,16 @@ export function chatLast(raw: string | null, seen: number | null): { body: strin
  * ออเดอร์แบบที่ร้านเห็น · prices = ส่งราคาต่อหน่วยของแต่ละรายการ (รวมตัวเลือกแล้ว เป็นสตางค์)
  * พนักงานไม่ได้ราคา: ไม่มีช่อง price เลย (แอปไม่มีข้อมูล = ไม่แสดง)
  */
-export function shopOrderViews(d: { orders: ShopOrderRow[]; items: ShopOrderItem[] }, opts: { prices: boolean; courierName: (name: string) => string }) {
+export function shopOrderViews(
+  d: { orders: ShopOrderRow[]; items: ShopOrderItem[]; notes: (ShopNote & { order_id: string })[] },
+  opts: { prices: boolean; courierName: (name: string) => string }
+) {
   const byOrder = new Map<string, ShopOrderItem[]>();
   for (const i of d.items) byOrder.set(i.order_id, [...(byOrder.get(i.order_id) ?? []), i]);
   return d.orders.map((o) => ({
     ...orderView(o),
+    // หมายเหตุทั้งออเดอร์ที่ร้านใส่จากแชท
+    shop_notes: notesOfOrder(d.notes.filter((n) => n.order_id === o.id)),
     customer_name: o.customer_name,
     customer_flagged: Boolean(o.customer_flagged),
     // ลูกค้าจ่ายเพิ่มในแชทแล้วเท่านี้: ร้านยกเลิกต้องคืน total + ยอดนี้
@@ -143,13 +159,14 @@ export function shopOrderViews(d: { orders: ShopOrderRow[]; items: ShopOrderItem
     // ไม่ขึ้นในรายการแชท (ออเดอร์ยังอยู่ตามปกติ): ร้านลบแชทแล้วยังไม่มีข้อความใหม่ หรือออเดอร์จบไปโดยไม่เคยคุยกัน
     chat_hidden: !o.chat_last && (!!o.chat_cleared_shop || o.status === "completed" || o.status === "rejected"),
     courier_name: o.courier_name ? opts.courierName(o.courier_name) : null,
-    items: (byOrder.get(o.id) ?? []).map(({ menu_item_id, name, qty, price, options_text, note }) => ({
+    items: (byOrder.get(o.id) ?? []).map(({ id, menu_item_id, name, qty, price, options_text, note }) => ({
       menu_item_id,
       name,
       qty,
       ...(opts.prices ? { price } : {}),
       options_text,
       note,
+      shop_notes: notesOfItem(d.notes, id),
     })),
   }));
 }

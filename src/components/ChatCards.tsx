@@ -3,6 +3,7 @@
  * มีปุ่มให้คนดูกดอยู่แล้ว = ไม่ต้องมีสถานะ · ไม่มีประโยคอธิบาย เว้นแต่เรื่องที่ทำให้เสียเงินหรือเสียสิทธิ์ */
 import type { ReactNode } from "react";
 import { kcIcon, type KcIcon } from "@/components/kc-icons.tsx";
+import { noteText, type ShopNote } from "@/lib/order-notes.ts";
 
 export type Tone = "wait" | "ok" | "bad" | "info" | "off";
 const TONE_ICON: Record<Tone, KcIcon> = { wait: "clock", ok: "check", bad: "close", info: "clock", off: "close" };
@@ -44,17 +45,31 @@ export function DoneCard({ tone = "ok", title, sub }: { tone?: Tone; title: Reac
   );
 }
 
-export function CardLines({ items }: { items: { name: string; qty?: number; note?: string | null }[] }) {
+type CardLine = { name: string; qty?: number; note?: string | null; shop_notes?: ShopNote[] };
+const NoteStrip = ({ text }: { text: string }) => (
+  <span className="note">
+    {kcIcon("note", 16)}
+    {text}
+  </span>
+);
+/** notes = หมายเหตุของทั้งออเดอร์ */
+export function CardLines({ items, notes }: { items: CardLine[]; notes?: ShopNote[] }) {
   if (!items.length) return null;
+  const whole = noteText({ shop_notes: notes });
   return (
     <ul className="kc-lines">
       {items.map((i, n) => (
         <li key={n}>
           <span>{i.name}</span>
           {i.qty != null && <span className="n">×{i.qty}</span>}
-          {i.note && <span className="note">{i.note}</span>}
+          {noteText(i) && <NoteStrip text={noteText(i)} />}
         </li>
       ))}
+      {whole && (
+        <li>
+          <NoteStrip text={whole} />
+        </li>
+      )}
     </ul>
   );
 }

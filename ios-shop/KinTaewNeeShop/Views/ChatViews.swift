@@ -169,6 +169,8 @@ struct ChatRoom: View {
     @State private var busy = false
     @State private var viewing: PhotoStart?
     @StateObject private var actions = ChatActions()
+    /// กำลังใส่หรือแก้หมายเหตุในออเดอร์
+    @State private var noting: NoteStart?
     @State private var allPhotos = false
     @State private var picking = false
     @State private var slipPath: SlipPath?
@@ -192,7 +194,7 @@ struct ChatRoom: View {
         var id: String {
             switch self {
             case .day(let s): return "d\(s / 86400)-\(s)"
-            case .event(let e): return "e\(e.at)\(e.text)"
+            case .event(let e): return e.noteId ?? "e\(e.at)\(e.text)"
             case .message(let m): return m.id
             case .placed: return "placed"
             case .refund: return "refund"
@@ -357,6 +359,7 @@ struct ChatRoom: View {
         .chatPhotos(photos, viewing: $viewing, all: $allPhotos, picking: $picking, menu: photoMenu) { sendPhotos($0, $1) }
         .unsending(actions, path: path, note: "ลูกค้าอาจอ่านไปแล้ว") { await loadSoon() } fail: { Toast.show($0) }
         .onChange(of: actions.reply) { _, q in if q != nil { typing = true } }
+        .sheet(item: $noting) { s in OrderNoteSheet(orderId: orderId, start: s) { actions.reply = $0 } onSaved: { await loadSoon() } }
         .fullScreenCover(isPresented: $camera) { CameraPicker { img in sendPhotos([img], "") }.ignoresSafeArea() }
         .sheet(item: $slipPath) { s in
             NavigationStack {
@@ -447,7 +450,14 @@ struct ChatRoom: View {
     }
 
     private func menu(_ m: ChatMessage) -> MessageMenu? {
-        m.kind == "unsent" ? nil : MessageMenu(actions: actions, quote: m.quote, open: data?.open == true, copy: (m.kind ?? "text") == "text" ? m.body : nil, unsendUntil: m.unsendUntil)
+        m.kind == "unsent" ? nil : MessageMenu(actions: actions, quote: m.quote, open: data?.open == true, extra: noteItem(m), copy: (m.kind ?? "text") == "text" ? m.body : nil, unsendUntil: m.unsendUntil)
+    }
+
+    /// ใส่ในออเดอร์: ข้อความของลูกค้าเท่านั้น · คนส่งไม่มี (เป็นงานของหน้าร้านและครัว)
+    private var canNote: Bool { store.role != .delivery && data?.courier != true }
+    private func noteItem(_ m: ChatMessage) -> [MessageMenu.Extra] {
+        guard canNote, !m.mine, (m.kind ?? "text") == "text" else { return [] }
+        return [.init(title: "ใส่ในออเดอร์", icon: "note.text") { noting = .message(m.quote) }]
     }
 
     private func photoMenu(_ p: ChatPic) -> MessageMenu? { messages.first { $0.id == p.id }.flatMap(menu) }
@@ -512,6 +522,8 @@ struct ChatRoom: View {
             }
         case .refund(let r):
             HStack { RefundCard(refund: r); Spacer(minLength: 48) }
+        case .event(let e) where e.key == "note":
+            NoteEventRow(event: e, edit: canNote ? { noting = .note($0) } : nil)
         case .event(let e):
             Text("\(BKK.time(e.at)) · \(e.text)").font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
         case .message(let m):

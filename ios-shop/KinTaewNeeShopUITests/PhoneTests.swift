@@ -343,6 +343,30 @@ final class PhoneTests: XCTestCase {
         shot("37m-unsent")
     }
 
+    /// กดค้างที่ข้อความลูกค้า ใส่เป็นหมายเหตุในออเดอร์ แล้วแก้และลบ
+    func test2ChatNotes() {
+        open("?chat=ci-o2")
+        let said = app.staticTexts["สวัสดีค่ะ ขอน้ำจิ้มเพิ่มได้ไหมคะ"].firstMatch
+        XCTAssertTrue(said.waitForExistence(timeout: 10), "ไม่พบข้อความของลูกค้า")
+        for _ in 0 ..< 4 where !said.isHittable { app.swipeDown(velocity: .slow) }
+        said.press(forDuration: 1.2)
+        tap(app.buttons["ใส่ในออเดอร์"].firstMatch, "ใส่ในออเดอร์ในเมนู")
+        see("ใส่ในออเดอร์ #A102")
+        see("หมายเหตุไม่เปลี่ยนราคา")
+        shot("37q-note-form")
+        tap(button("ทั้งออเดอร์"), "ทั้งออเดอร์")
+        tap(app.buttons["ใส่ในออเดอร์"].firstMatch, "ปุ่มใส่ในออเดอร์")
+        let line = button("ใส่ในออเดอร์แล้ว: สวัสดีค่ะ")
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "ไม่มีบรรทัดในแชท")
+        shot("37r-note-line")
+        tap(line, "บรรทัดหมายเหตุ")
+        see("ลบออก")
+        shot("37s-note-edit")
+        tap(app.buttons["ลบออก"].firstMatch, "ลบออก")
+        for _ in 0 ..< 20 where line.exists { usleep(500_000) }
+        XCTAssertFalse(line.exists, "ลบแล้วบรรทัดในแชทต้องหาย")
+    }
+
     /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     func test2ChatPanel() {
         open("?chat=ci-o2")

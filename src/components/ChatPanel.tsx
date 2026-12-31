@@ -5,6 +5,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { ChatRows, picOf } from "@/components/chat/ChatRows.tsx";
+import { useOrderNotes } from "@/components/chat/OrderNoteSheet.tsx";
 import { Composer, usePhotoPicker } from "@/components/chat/Composer.tsx";
 import { CustomerSheetPanel, CustomerTiles, type CustomerSheet } from "@/components/chat/CustomerMenu.tsx";
 import { satangText } from "@/components/chat/money.ts";
@@ -74,6 +75,7 @@ export function ChatPanel({
     setSheet(null);
   };
   const unsend = useUnsend(`/orders/${orderId}/messages`, isCustomer, room.load);
+  const notes = useOrderNotes({ orderId, on: me === "shop" && !room.courier && !rider, reload: room.load });
   const actions = useMessageActions({
     messages: msgs ?? [],
     pending: room.pending,
@@ -81,6 +83,7 @@ export function ChatPanel({
     who: (q) => quoteWho(q, me, peerName),
     open,
     onUnsend: unsend.ask,
+    extra: notes.menu,
   });
   const say = (body: string, files?: File[]) => {
     setMenu(false);
@@ -118,7 +121,7 @@ export function ChatPanel({
       <div className="kc-list" ref={stick.ref} role="log" aria-live="polite" {...actions.bind}>
         {msgs === null && <RoomSkeleton />}
         {msgs?.length === 0 && !room.pending.length && !room.events.length && <EmptyRoom room={room} />}
-        <ChatRows room={room} peerName={peerName} onPhoto={photos.open} actions={actions} />
+        <ChatRows room={room} peerName={peerName} onPhoto={photos.open} actions={actions} onNote={notes.edit} />
       </div>
       {stick.jump}
       {foot}
@@ -193,6 +196,7 @@ export function ChatPanel({
       {photos.layer}
       {actions.layer}
       {unsend.layer}
+      {notes.layer(actions.reply)}
     </section>
   );
 }

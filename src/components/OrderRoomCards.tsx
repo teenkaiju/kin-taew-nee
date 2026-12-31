@@ -8,6 +8,7 @@ import { baht, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 import { uploadSlip } from "@/lib/image.ts";
+import type { ShopNote } from "@/lib/order-notes.ts";
 
 export type Extra = {
   id: string;
@@ -30,7 +31,9 @@ export type OrderInfo = {
   pickup_code: string | null;
   /** เวลาที่ลูกค้าจ่าย = เวลาที่การ์ดออเดอร์ขึ้นเอง · ไม่มี = ไม่มีการ์ด */
   placed_at?: number | null;
-  items?: { name: string; qty: number; note: string | null }[];
+  items?: { name: string; qty: number; note: string | null; shop_notes?: ShopNote[] }[];
+  /** ร้านใส่หมายเหตุให้ทั้งออเดอร์ */
+  shop_notes?: ShopNote[];
   ahead?: number | null;
   arrived?: boolean;
   reason?: string | null;
@@ -110,7 +113,7 @@ export function PlacedCard({ c }: { c: RoomCtx }) {
       }
     >
       <CardSteps count={steps.length} at={steps.indexOf(o.status)} />
-      <CardLines items={o.items ?? []} />
+      <CardLines items={o.items ?? []} notes={o.shop_notes} />
       <CardAmount label={t("รวม")} value={baht(o.new_total)} />
       {cust && o.pickup_code && o.status === "ready" && <CardCode label={t("รหัสรับ")} code={o.pickup_code} />}
     </ChatCard>

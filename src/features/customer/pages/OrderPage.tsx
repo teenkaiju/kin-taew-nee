@@ -38,6 +38,7 @@ import { statusSound } from "@shared/order-sounds.ts";
 import { customerSound } from "@/lib/sound.ts";
 import type { Problem } from "@/features/customer/pages/ProblemPage.tsx";
 import { useNeedLogin } from "@/lib/need-login.ts";
+import { noteText, type ShopNote } from "@/lib/order-notes.ts";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 export const SLIP_SLOW_MIN = 15;
@@ -98,8 +99,11 @@ export type OrderData = {
     qty: number;
     options_text?: string | null;
     note?: string | null;
+    shop_notes?: ShopNote[];
     choices?: string[];
   }[];
+  /** ร้านใส่หมายเหตุให้ทั้งออเดอร์จากแชท */
+  shop_notes?: ShopNote[];
   chat_unread: number;
   extras_total?: number;
   shop: { id: string; name: string; phone: string; promptpay_name: string; lat?: number | null; lng?: number | null };
@@ -260,15 +264,16 @@ export default function OrderPage({ orderId }: { orderId: string }) {
           <div key={i.id} className="row between" style={{ fontSize: 14 }}>
             <span>
               {i.name} x{i.qty}
-              {(i.options_text || i.note) && (
+              {(i.options_text || noteText(i)) && (
                 <span className="opt-line" style={{ display: "block" }}>
-                  {[i.options_text, i.note && t("หมายเหตุ: {0}", { 0: i.note })].filter(Boolean).join(" · ")}
+                  {[i.options_text, noteText(i) && t("หมายเหตุ: {0}", { 0: noteText(i) })].filter(Boolean).join(" · ")}
                 </span>
               )}
             </span>
             <span>{baht(i.price * i.qty)}</span>
           </div>
         ))}
+        {!!data.shop_notes?.length && <span className="opt-line">{t("หมายเหตุ: {0}", { 0: noteText(data) })}</span>}
         {order.method === "delivery" && (
           <div className="row between muted" style={{ fontSize: 14 }}>
             <span>{t("ค่าส่ง")}</span>

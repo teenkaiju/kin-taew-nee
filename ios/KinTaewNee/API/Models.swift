@@ -220,6 +220,22 @@ struct CodesResponse: Decodable { let codes: [PublicCode] }
 
 struct CreatedOrder: Decodable { let id: String }
 
+/// หมายเหตุที่ร้านใส่ในออเดอร์จากแชท (#213) · แสดงต่อจากหมายเหตุที่ลูกค้าเขียนตอนสั่ง
+struct ShopNote: Decodable, Hashable, Identifiable { let id: String; let body: String }
+protocol Noted {
+    var note: String? { get }
+    var shopNotes: [ShopNote]? { get }
+}
+extension Noted {
+    /// หมายเหตุทั้งหมดเป็นบรรทัดเดียว · nil = ไม่มี
+    var noted: String? { [note, shopNotes.line].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ").nonEmpty }
+}
+extension Optional where Wrapped == [ShopNote] {
+    /// หมายเหตุของทั้งออเดอร์ · nil = ไม่มี
+    var line: String? { (self ?? []).map(\.body).joined(separator: " · ").nonEmpty }
+}
+private extension String { var nonEmpty: String? { isEmpty ? nil : self } }
+
 struct OrderDetail: Decodable {
     struct Order: Decodable {
         let id: String
@@ -302,7 +318,7 @@ struct OrderDetail: Decodable {
         let status: String
         let total: Int
     }
-    struct Item: Decodable, Identifiable {
+    struct Item: Decodable, Identifiable, Noted {
         let id: String
         let menuItemId: String
         let name: String
@@ -311,6 +327,7 @@ struct OrderDetail: Decodable {
         let optionsText: String?
         let note: String?
         let choices: [String]?
+        var shopNotes: [ShopNote]? = nil
     }
     struct ShopInfo: Decodable {
         let id: String
@@ -330,6 +347,8 @@ struct OrderDetail: Decodable {
     let chatUnread: Int?
     /// ส่วนเพิ่มจากคำขอเพิ่มเมนูที่ร้านรับแล้ว
     let extrasTotal: Int?
+    /// หมายเหตุทั้งออเดอร์ที่ร้านใส่จากแชท
+    var shopNotes: [ShopNote]? = nil
     let shop: ShopInfo
     let promptpayHint: String?
     let refund: Refund?
@@ -455,7 +474,9 @@ struct ChatResponse: Decodable {
         var ahead: Int? = nil
         var reason: String? = nil
         var refund: Refund? = nil
-        struct Line: Decodable, Hashable { let name: String; let qty: Int; var note: String? = nil }
+        /// หมายเหตุทั้งออเดอร์
+        var shopNotes: [ShopNote]? = nil
+        struct Line: Decodable, Hashable, Noted { let name: String; let qty: Int; var note: String? = nil; var shopNotes: [ShopNote]? = nil }
     }
     struct Refund: Decodable, Hashable { let amount: Int; let status: String }
     let messages: [ChatMessage]
@@ -485,6 +506,9 @@ struct ChatEvent: Decodable, Hashable {
     let text: String
     /// เรื่องอะไร เช่น ready · out · arrived (เซิร์ฟเวอร์รุ่นเก่าไม่ส่ง)
     var key: String? = nil
+    /// key = note: หมายเหตุที่ร้านใส่ในออเดอร์
+    var noteId: String? = nil
+    var note: String? = nil
 }
 
 /// GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท)

@@ -69,6 +69,23 @@
   color: var(--kc-muted);
   text-align: center;
 }
+button.kc-sys {
+  min-height: 44px;
+  margin: -10px 0;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+button.kc-sys:focus-visible {
+  outline: 2px solid var(--brand);
+  border-radius: 8px;
+}
+.kc-sys svg {
+  flex: none;
+}
 .kc-sys.ok {
   color: #15803d;
 }
@@ -709,10 +726,20 @@
   color: var(--kc-muted);
 }
 .kc-lines .note {
-  flex-basis: 100%;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #fefce8;
   color: #92400e;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.kc-lines .note svg {
+  flex: none;
 }
 .kc-steps {
   display: flex;

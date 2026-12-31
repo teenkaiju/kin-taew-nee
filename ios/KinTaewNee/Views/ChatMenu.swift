@@ -42,7 +42,7 @@ struct ChatQuote: Decodable, Hashable, Identifiable {
     var text: String {
         if gone == "deleted" { return "ข้อความเดิมถูกลบแล้ว" }
         if gone != nil || kind == "unsent" { return "ข้อความเดิมถูกยกเลิก" }
-        if known != nil { return "สติกเกอร์" }
+        if let known { return known.text }
         return kind == "image" ? "รูปภาพ" : body
     }
 

@@ -442,7 +442,8 @@ struct PhoneOrderCard: View {
             .buttonStyle(RowButtonStyle())
             .accessibilityHint("แตะเพื่อดูรายละเอียด")
         } lines: {
-            ForEach(Array(o.items.enumerated()), id: \.offset) { _, i in ItemLine(qty: i.qty, name: i.line, note: i.note, box: 32) }
+            ForEach(Array(o.items.enumerated()), id: \.offset) { _, i in ItemLine(qty: i.qty, name: i.line, note: i.noted, box: 32) }
+            if let d = o.shopNotes.line { NoteTag(text: d) }
             if let d = o.dietNote, !d.isEmpty { NoteTag(text: d, bad: true) }
             if o.method != "delivery", let n = o.deliveryNote, !n.isEmpty { NoteTag(text: n) }
             if let at = o.pickupAt, ["slip_review", "preparing"].contains(o.status) { NoteTag(text: "นัดรับ \(slotText(at))") }
@@ -675,7 +676,8 @@ struct PhoneClosed: View {
         let o = order
         PhoneSheet(title: "#\(o.code)", sub: "\(o.customer) \(o.placeText) \(Labels.status(o.status)) \(BKK.time(o.updatedAt ?? o.createdAt))") {
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(o.items.enumerated()), id: \.offset) { _, i in ItemLine(qty: i.qty, name: i.line, note: i.note, box: 32) }
+                ForEach(Array(o.items.enumerated()), id: \.offset) { _, i in ItemLine(qty: i.qty, name: i.line, note: i.noted, box: 32) }
+                if let n = o.shopNotes.line { NoteTag(text: n) }
                 PhoneLine()
                 HStack {
                     Text("รวม").font(.b(16, .bold))

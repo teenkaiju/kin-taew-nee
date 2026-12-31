@@ -25,6 +25,7 @@ import { customerSound } from "@/lib/sound.ts";
 import { CopyIcon, PressLabel, useCopied, usePress } from "@/lib/transitions.tsx";
 import { t } from "@/lib/i18n.ts";
 import { isToday, orderTitle, PhBar, PhIcon, PhRow, PhSheet, Pinto, pintoTiers, PullPinto, shortDay } from "./kit.tsx";
+import { noteText, type ShopNote } from "@/lib/order-notes.ts";
 
 const HERE = ["ready", "delivered", "served"];
 const TERMINAL = ["completed", "cancelled", "rejected"];
@@ -484,11 +485,18 @@ function Items({ data }: { data: OrderData }) {
           <span className="txt">
             <span>{i.name}</span>
             {i.options_text && <small>{i.options_text}</small>}
-            {i.note && <small className="ask">{i.note}</small>}
+            {noteText(i) && <small className="ask">{noteText(i)}</small>}
           </span>
           <span>{baht(i.price * i.qty)}</span>
         </div>
       ))}
+      {!!data.shop_notes?.length && (
+        <div className="it">
+          <span className="txt">
+            <small className="ask">{noteText(data)}</small>
+          </span>
+        </div>
+      )}
       <hr />
       {o.method === "delivery" && line(t("ค่าส่ง"), o.delivery_fee ? baht(o.delivery_fee) : t("ส่งฟรี"))}
       {!!o.promo_discount && line(t("โปร {0}", { 0: o.promo_text ?? "" }), `−${baht(o.promo_discount)}`)}
