@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../types.ts";
+import { stepDue, type Step } from "../services/order-step.ts";
+import { withSplit } from "../services/db-split.ts";
 import { ROOM_MAX_SOCKETS, roomEvent, type ChatSignal } from "../lib/chat-signal.ts";
 
 /**
@@ -47,6 +49,23 @@ export class ChatRoom extends DurableObject<Env> {
   /** worker หลักเรียกเมื่อมีของใหม่ (RPC) · skip = ไม่ส่งให้ฝั่งนี้ (ฝั่งที่ทำเอง) */
   async signal(ev: ChatSignal, skip?: string) {
     this.broadcast(ev, skip);
+  }
+
+  /**
+   * ร้านเลื่อนสถานะไว้ 10 วินาที (#214): ห้องของออเดอร์เป็นคนนับ ร้านปิดแอปไปแล้วก็ยังครบเวลา
+   * ห้องหนึ่งนับทีละขั้น · ตั้งใหม่ทับของเดิม (ของเดิมถูกย้อนหรือแจ้งไปแล้ว)
+   */
+  async later(step: Step) {
+    await this.ctx.storage.put("step", step);
+    await this.ctx.storage.setAlarm(step.due_at);
+  }
+
+  /** ครบเวลา · ฐานข้อมูลล้ม = Cloudflare เรียกซ้ำให้เอง (ทำซ้ำได้ ไม่แจ้งสองครั้ง) */
+  async alarm() {
+    const step = await this.ctx.storage.get<Step>("step");
+    if (!step) return;
+    if (await stepDue(withSplit(this.env), step)) this.broadcast({ t: "changed" });
+    await this.ctx.storage.delete("step");
   }
 
   private broadcast(ev: ChatSignal, skip?: string) {

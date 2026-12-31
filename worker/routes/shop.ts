@@ -1,6 +1,6 @@
 import { takeSlip } from "../services/slip-intake.ts";
 import { recheckOrder } from "../services/slip-recheck.ts";
-import { forgetPayees, learnPayee } from "../services/slip-memory.ts";
+import { forgetPayees } from "../services/slip-memory.ts";
 import { shopBankUse } from "../services/slip-bank.ts";
 import { orderChats } from "../services/pick.ts";
 import { reviewRules } from "../services/review-rules.ts";
@@ -18,7 +18,7 @@ import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
 import { ORDER_MOVED } from "../services/orders.ts";
 import { myShop, withOrder, withShop } from "../services/shop-access.ts";
 import { sendRefundSlip } from "../services/refund-slip.ts";
-import { acceptOrder, advanceOrder, moneyWasConfirmed, rejectOrder, reportNotPaid } from "../services/order-moves.ts";
+import { moneyWasConfirmed, rejectOrder, reportNotPaid } from "../services/order-moves.ts";
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.ts";
 import { shopAskUnread, shopAsks } from "../services/ask.ts";
@@ -33,7 +33,6 @@ import { rateLimit } from "../services/ratelimit.ts";
 import { CUISINES, cleanIds, cleanOptions, isCuisine, parseIds } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { PAUSED_UNTIL, currentSlot, dayCloseAt, isShopOpen, nextOpenAt, openState, parseHours } from "../../shared/hours.ts";
-import { onPlatformOrderCompleted } from "../services/invite.ts";
 import { shopPaybackView } from "../services/payback.ts";
 import { PROBLEM_CATEGORIES } from "../../shared/problems.ts";
 import { INBOX_DAYS, inboxScope, notify, refundSentNote, statusNote } from "../services/notify.ts";
@@ -826,7 +825,10 @@ shop.get("/badges", withShop, async (c) => {
   const [ask_unread, r, support_unread, refunds_pending, alerts] = await Promise.all([
     shopAskUnread(c.env, s.id, t).catch(() => 0),
     // ข้อความยังไม่อ่าน: ชุดเดียวกับรายการในเมนูแชท (orders + chats ของ GET /orders) ตัวเลขกับรายการจึงตรงกันเสมอ
-    c.env.DB.prepare(`WITH ids AS (${shopChatIds}) SELECT o.id, o.chat_seen_shop, o.status FROM ids JOIN orders o ON o.id = ids.id`)
+    c.env.DB.prepare(
+      `WITH ids AS (${shopChatIds}) SELECT o.id, o.chat_seen_shop, COALESCE(st.to_status, o.status) AS status FROM ids JOIN orders o ON o.id = ids.id
+         LEFT JOIN order_steps st ON st.order_id = o.id AND st.from_status = o.status`
+    )
       .bind(s.id, t - RECENT_SEC, t)
       .all<{ id: string; chat_seen_shop: number | null; status: string }>()
       .then(async ({ results }) => {
@@ -949,19 +951,6 @@ function tellCustomer(c: Context<AppEnv>, o: Order, status: string, reason?: str
   if (note) c.executionCtx.waitUntil(notify(c.env, o.customer_id, note));
 }
 
-shop.post("/orders/:id/confirm-payment", withOrder, async (c) => {
-  const { shop: s, order: o } = c.var;
-  if (o.status !== "slip_review") return c.json({ error: "ออเดอร์นี้ไม่ได้รอตรวจสลิป" }, 409);
-  const t = now();
-  // ลูกค้ายกเลิก หรือคนในร้านกดรับไปก่อนแล้ว
-  if (!(await acceptOrder(c.env, o, t))) return c.json({ error: ORDER_MOVED }, 409);
-  tellCustomer(c, o, "preparing");
-  c.executionCtx.waitUntil(syncLive(c.env, s.id, t));
-  // ธนาคารเทียบชื่อผู้รับไม่ได้ แต่ร้านยืนยันว่าเงินเข้า: จำไว้ใช้ครั้งหน้า
-  c.executionCtx.waitUntil(learnPayee(c.env, s.id, JSON.parse(o.slip_check ?? "null"), o.customer_id));
-  return c.json({ ok: true });
-});
-
 /** ตรวจสลิปกับธนาคารอีกครั้ง (ธนาคารยังไม่พบรายการ หรือตอนนั้นระบบธนาคารใช้ไม่ได้) */
 shop.post("/orders/:id/recheck-slip", rateLimit("slip-recheck", 20, 600), withOrder, async (c) => {
   const o = c.var.order;
@@ -972,22 +961,6 @@ shop.post("/orders/:id/recheck-slip", rateLimit("slip-recheck", 20, 600), withOr
   const r = await recheckOrder(c.env, row!, kind);
   if (!r.asked) return c.json({ error: "ตอนนี้ตรวจกับธนาคารไม่ได้ เช็กเงินเข้าในแอปธนาคาร" }, 409);
   return c.json({ ok: true, found: r.state === "done" });
-});
-
-shop.post("/orders/:id/advance", withOrder, async (c) => {
-  const { shop: s, order: o } = c.var;
-  const t = now();
-  const { next, moved } = await advanceOrder(c.env, o, t);
-  if (!next) return c.json({ error: "ไปขั้นต่อไปไม่ได้" }, 409);
-  if (moved) {
-    // ชวนเพื่อน: ปิดโค้ดแพลตฟอร์มที่ใช้ + ออกรางวัลให้ผู้ชวน
-    if (next === "completed" && (o.invited_by || o.platform_code_id)) c.executionCtx.waitUntil(onPlatformOrderCompleted(c.env, o, t));
-    tellCustomer(c, o, next);
-    // คิวขยับ → แจ้งลูกค้าที่ใกล้ถึงคิว
-    c.executionCtx.waitUntil(notifyNearQueue(c.env, s.id, t));
-    c.executionCtx.waitUntil(syncLive(c.env, s.id, t));
-  }
-  return c.json({ ok: true, status: next });
 });
 
 /** สลิปผ่านอัตโนมัติ (ระบบรับเงินแทนร้าน) */

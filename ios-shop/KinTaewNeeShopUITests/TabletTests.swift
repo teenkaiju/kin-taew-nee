@@ -98,7 +98,7 @@ final class TabletTests: XCTestCase {
         XCTAssertFalse(app.buttons["เมนู"].exists, "หน้าร้านไม่ควรเห็นหน้าแก้เมนู")
         open("orders", as: "shop5")
         see(button("ส่งถึงแล้ว"), "ปุ่มส่งถึงแล้ว")
-        see(button("ถึงหน้าหอแล้ว"), "ข้อความด่วนของพนักงานส่ง")
+        see(button("ออกจากร้านแล้ว"), "ข้อความด่วนของพนักงานส่ง")
         see(button("แชท"), "แท็บแชทของคนส่ง")
         XCTAssertFalse(button("ขายหน้าร้าน").exists)
     }
