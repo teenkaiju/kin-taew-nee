@@ -120,6 +120,7 @@ import androidx.compose.ui.unit.sp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.R
 import com.kintaewnee.customer.api.*
+import com.kintaewnee.customer.api.oneLine
 import com.kintaewnee.customer.store.*
 import com.kintaewnee.customer.ui.*
 import com.kintaewnee.customer.ui.components.*
@@ -331,11 +332,12 @@ private fun Items(d: OrderDetail) {
                 Column(Modifier.weight(1f)) {
                     Text(i.name, style = KType.body.medium(), color = c.ink)
                     i.optionsText?.takeIf { it.isNotBlank() }?.let { Text(it, style = KType.footnote, color = c.muted) }
-                    i.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = KType.footnote.semibold(), color = c.brandDark) }
+                    i.noted?.let { Text(it, style = KType.footnote.semibold(), color = c.brandDark) }
                 }
                 Text(baht(i.price * i.qty), style = KType.body, color = c.ink)
             }
         }
+        d.shopNotes.oneLine?.let { Text(it, style = KType.footnote.semibold(), color = c.brandDark) }
         RowLine(inset = 0.dp)
         val extra = d.extrasTotal ?: 0
         if (extra > 0) Row {

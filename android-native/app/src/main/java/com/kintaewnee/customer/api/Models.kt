@@ -197,6 +197,17 @@ data class PublicCode(
 
 @Serializable data class CreatedOrder(val id: String)
 
+/** หมายเหตุที่ร้านใส่ในออเดอร์จากแชท (docs/CHAT-UI.md ข้อ 11) · แสดงต่อจากหมายเหตุที่ลูกค้าเขียนตอนสั่ง */
+@Serializable data class ShopNote(val id: String, val body: String)
+interface Noted {
+    val note: String?
+    val shopNotes: List<ShopNote>?
+    /** หมายเหตุทั้งหมดเป็นบรรทัดเดียว · null = ไม่มี */
+    val noted: String? get() = listOfNotNull(note?.ifBlank { null }, shopNotes.oneLine).joinToString(" · ").ifEmpty { null }
+}
+/** หมายเหตุของทั้งออเดอร์ · null = ไม่มี */
+val List<ShopNote>?.oneLine: String? get() = orEmpty().joinToString(" · ") { it.body }.ifEmpty { null }
+
 @Serializable
 data class OrderDetail(
     val order: Order,
@@ -206,6 +217,8 @@ data class OrderDetail(
     val chatUnread: Int? = null,
     /** ส่วนเพิ่มจากคำขอเพิ่มเมนูที่ร้านรับแล้ว */
     val extrasTotal: Int? = null,
+    /** หมายเหตุทั้งออเดอร์ที่ร้านใส่จากแชท */
+    val shopNotes: List<ShopNote>? = null,
     val shop: ShopInfo,
     val promptpayHint: String? = null,
     /** เรื่องคืนเงิน (ร้านปฏิเสธ/ยกเลิกหลังจ่าย) */
@@ -314,9 +327,10 @@ data class OrderDetail(
         val price: Int,
         val qty: Int,
         val optionsText: String? = null,
-        val note: String? = null,
+        override val note: String? = null,
         val choices: List<String>? = null,
-    )
+        override val shopNotes: List<ShopNote>? = null,
+    ) : Noted
 
     @Serializable
     data class ShopInfo(
@@ -464,8 +478,10 @@ data class ChatResponse(
         val refund: Refund? = null,
         /** ออเดอร์จบแล้วและมีใบเสร็จ */
         val receipt: Boolean? = null,
+        /** หมายเหตุทั้งออเดอร์ */
+        val shopNotes: List<ShopNote>? = null,
     )
-    @Serializable data class Line(val name: String, val qty: Int, val note: String? = null)
+    @Serializable data class Line(val name: String, val qty: Int, override val note: String? = null, override val shopNotes: List<ShopNote>? = null) : Noted
     @Serializable data class Refund(val amount: Int, val status: String)
 }
 

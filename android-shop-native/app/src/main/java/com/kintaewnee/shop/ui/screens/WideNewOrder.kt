@@ -60,6 +60,7 @@ import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.MenuResponse
 import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.api.moneyAsk
+import com.kintaewnee.shop.api.oneLine
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
@@ -217,7 +218,8 @@ private fun Ticket(o: ShopOrder, cooking: List<ShopOrder>, now: Long, working: S
         o.pickupAt?.let { T("นัด ${slotText(it)}", b(17, W7), K.colors.brandDark) }
     }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 6.dp), Arrangement.spacedBy(14.dp)) {
-        o.items.forEach { ItemLine(it.qty, it.line, it.note, 24, 40.dp) }
+        o.items.forEach { ItemLine(it.qty, it.line, it.noted, 24, 40.dp) }
+        o.shopNotes.oneLine?.let { NoteTag(it, 17) }
         if (!o.dietNote.isNullOrEmpty()) NoteTag(o.dietNote, 17, bad = true)
         if (o.method != "delivery" && !o.deliveryNote.isNullOrEmpty()) NoteTag(o.deliveryNote, 17)
         Line()
@@ -326,10 +328,11 @@ private fun Tile(o: ShopOrder, now: Long, working: Set<String>, accept: (List<Sh
                     T("${i.qty}×", b(22, W7), K.colors.brandDark, Modifier.widthIn(min = 34.dp))
                     Column {
                         T(i.line, b(22, W7))
-                        if (!i.note.isNullOrEmpty()) T(i.note, b(18, W7), K.colors.brandDark)
+                        i.noted?.let { T(it, b(18, W7), K.colors.brandDark) }
                     }
                 }
             }
+            o.shopNotes.oneLine?.let { NoteTag(it, 17) }
             if (!o.dietNote.isNullOrEmpty()) NoteTag(o.dietNote, 17, bad = true)
         }
     }

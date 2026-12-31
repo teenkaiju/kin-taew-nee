@@ -61,6 +61,7 @@ import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.api.Walkin
 import com.kintaewnee.shop.api.km
+import com.kintaewnee.shop.api.oneLine
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.Toast
@@ -331,7 +332,8 @@ private fun BoardCard(o: ShopOrder, now: Long, prep: Int, fresh: Boolean, onShee
         }
         T(o.boardClock(now), b(16, W7), fg, maxLines = 1)
     }, lines = {
-        o.items.forEach { ItemLine(it.qty, it.line, it.note) }
+        o.items.forEach { ItemLine(it.qty, it.line, it.noted) }
+        o.shopNotes.oneLine?.let { NoteTag(it) }
         if (!o.dietNote.isNullOrEmpty()) NoteTag(o.dietNote, bad = true)
         if (o.method != "delivery" && !o.deliveryNote.isNullOrEmpty()) NoteTag(o.deliveryNote)
         if (o.pickupAt != null && (o.status == "slip_review" || o.status == "preparing")) NoteTag("นัดรับ ${slotText(o.pickupAt)}")

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.kintaewnee.customer.api.ChatMessage
 import com.kintaewnee.customer.api.ChatResponse
 import com.kintaewnee.customer.api.OrderExtra
+import com.kintaewnee.customer.api.oneLine
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.baht
 import com.kintaewnee.customer.ui.components.LocalScreen
@@ -108,17 +110,28 @@ internal fun CardButton(text: String, modifier: Modifier = Modifier.fillMaxWidth
 
 private class CardLine(val name: String, val qty: Int, val note: String? = null)
 
+/** หมายเหตุใต้เมนูในการ์ด: แถบเหลืองอ่อน */
 @Composable
-private fun CardLines(items: List<CardLine>) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun NoteStrip(text: String) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.colors.warnBg).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp),
+) {
+    Icon(Icons.Outlined.EditNote, null, Modifier.size(18.dp), K.colors.warn)
+    Text(text, style = KType.subheadline.semibold(), color = K.colors.warn, modifier = Modifier.weight(1f))
+}
+
+/** whole = หมายเหตุทั้งออเดอร์ */
+@Composable
+private fun CardLines(items: List<CardLine>, whole: String? = null) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     items.forEach { i ->
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.semantics(mergeDescendants = true) {}) {
                 Text(i.name, style = KType.subheadline, color = K.colors.ink, modifier = Modifier.weight(1f).padding(end = 12.dp))
                 Text("×${i.qty}", style = KType.subheadline, color = K.colors.muted)
             }
-            if (!i.note.isNullOrEmpty()) Text(i.note, style = KType.subheadline.semibold(), color = K.colors.warn)
+            if (!i.note.isNullOrEmpty()) NoteStrip(i.note)
         }
     }
+    if (whole != null) NoteStrip(whole)
 }
 
 @Composable
@@ -161,7 +174,7 @@ internal fun PlacedCard(o: ChatResponse.OrderInfo, onReceipt: () -> Unit, onOpen
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             steps.indices.forEach { i -> Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(if (i <= at) K.colors.brand else K.colors.line)) }
         }
-        CardLines(o.items.orEmpty().map { CardLine(it.name, it.qty, it.note) })
+        CardLines(o.items.orEmpty().map { CardLine(it.name, it.qty, it.noted) }, o.shopNotes.oneLine)
         CardAmount("รวม", o.newTotal)
         if (o.status == "ready" && o.pickupCode != null) CardCode(o.pickupCode)
     }

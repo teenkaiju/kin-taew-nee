@@ -173,7 +173,7 @@ private fun OrderZone(o: ShopOrder, modifier: Modifier) = Zone("ออเดอ�
                 Column(Modifier.weight(1f).padding(top = 5.dp), Arrangement.spacedBy(2.dp)) {
                     T(i.name, b(17, W6))
                     if (!i.optionsText.isNullOrEmpty()) T(i.optionsText, b(14), K.colors.muted)
-                    if (!i.note.isNullOrEmpty()) NoteTag(i.note)
+                    i.noted?.let { NoteTag(it) }
                 }
                 if (i.price != null) T(baht(i.price * i.qty), b(17, W6), modifier = Modifier.padding(top = 5.dp), maxLines = 1)
             }

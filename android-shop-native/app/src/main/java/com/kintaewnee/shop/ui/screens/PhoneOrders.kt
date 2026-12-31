@@ -52,6 +52,7 @@ import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.api.Walkin
+import com.kintaewnee.shop.api.oneLine
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
@@ -309,7 +310,8 @@ fun PhoneOrderCard(o: ShopOrder, now: Long, prep: Int, fresh: Boolean, ask: (Pho
     PhoneZone(o.hot(now, prep), fresh, { ask(PhoneAsk.Detail(o.id)) }, head = { fg ->
         HeadText("#${o.code}", o.queueNo?.let { "คิว ${queueLabel(it)}" }, o.methodIcon, o.boardSub, o.boardClock(now), fg)
     }, lines = {
-        o.items.forEach { ItemLine(it.qty, it.line, it.note, boxSize = 32.dp) }
+        o.items.forEach { ItemLine(it.qty, it.line, it.noted, boxSize = 32.dp) }
+        o.shopNotes.oneLine?.let { NoteTag(it) }
         if (!o.dietNote.isNullOrEmpty()) NoteTag(o.dietNote, bad = true)
         if (o.method != "delivery" && !o.deliveryNote.isNullOrEmpty()) NoteTag(o.deliveryNote)
         if (o.pickupAt != null && (o.status == "slip_review" || o.status == "preparing")) NoteTag("นัดรับ ${slotText(o.pickupAt)}")
@@ -464,7 +466,8 @@ private fun PhoneAssign(o: ShopOrder, onClose: () -> Unit) {
 private fun PhoneClosed(o: ShopOrder, onClose: () -> Unit, unpaid: () -> Unit) =
     PhoneSheet("#${o.code}", "${o.customer} ${o.placeText} ${Labels.status(o.status)} ${BKK.time(o.updatedAt ?: o.createdAt)}", onClose) { close ->
         Column(Modifier.padding(vertical = 16.dp), Arrangement.spacedBy(12.dp)) {
-            o.items.forEach { ItemLine(it.qty, it.line, it.note, boxSize = 32.dp) }
+            o.items.forEach { ItemLine(it.qty, it.line, it.noted, boxSize = 32.dp) }
+            o.shopNotes.oneLine?.let { NoteTag(it) }
             PhoneLine()
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 T("รวม", b(16, W7))

@@ -561,6 +561,28 @@ def unpaid():
     shot("06b-reported")
 
 
+def notes():
+    """หมายเหตุที่ร้านใส่จากแชท: ครัวเห็นบนการ์ดออเดอร์ และแตะบรรทัดในแชทเพื่อแก้หรือลบ"""
+    sql("INSERT OR REPLACE INTO order_shop_notes (id, order_id, item_id, body, author_id, created_at) VALUES ('ci-kn1', 'ci-o2', 'ci-l3', 'น้ำจิ้มแยกถุง', 'demo-owner-1', unixepoch() - 60), ('ci-kn2', 'ci-o2', NULL, 'ขอช้อนส้อม 2 ชุด', 'demo-owner-1', unixepoch() - 50)")
+    open_page("orders")
+    press("กำลังทำ ")
+    down("ขอช้อนส้อม 2 ชุด")
+    see("น้ำจิ้มแยกถุง")
+    see("ขอช้อนส้อม 2 ชุด")
+    shot("06c-shop-notes")
+    open_page("?chat=ci-o2")
+    press("ใส่ในออเดอร์แล้ว: ขอช้อนส้อม 2 ชุด")
+    see("ทั้งออเดอร์")
+    shot("37k-note-edit")
+    press("แก้", exact=True)
+    see("หมายเหตุไม่เปลี่ยนราคา")
+    shot("37l-note-form")
+    press("บันทึก", exact=True, wait=4)
+    press("ใส่ในออเดอร์แล้ว: ขอช้อนส้อม 2 ชุด")
+    press("ลบออก", exact=True, wait=4)
+    see("ใส่ในออเดอร์แล้ว: ขอช้อนส้อม 2 ชุด", there=False, why="ลบแล้วบรรทัดในแชทต้องหาย")
+
+
 def photos():
     """รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง"""
     subprocess.run(["node", "scripts/ci-chat-photos.mjs", "shop1", "ci-o4", "5"], check=True)
@@ -582,6 +604,6 @@ def photos():
     shot("37j-photos-all")
 
 
-for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, photos, setup, pending, entry):
+for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, notes, photos, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)

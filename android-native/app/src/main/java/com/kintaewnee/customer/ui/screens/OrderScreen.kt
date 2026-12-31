@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.caverock.androidsvg.SVG
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
+import com.kintaewnee.customer.api.oneLine
 import com.kintaewnee.customer.store.ImageEncoder
 import com.kintaewnee.customer.store.LiveOrders
 import com.kintaewnee.customer.store.OrdersStore
@@ -467,11 +468,12 @@ private fun ItemsCard(d: OrderDetail) {
                     Column(Modifier.weight(1f)) {
                         Text(it.name, style = KType.callout, color = c.ink)
                         it.optionsText?.takeIf { s -> s.isNotBlank() }?.let { s -> Text(s, style = KType.footnote, color = c.muted) }
-                        it.note?.takeIf { s -> s.isNotBlank() }?.let { s -> Text("โน้ต: $s", style = KType.footnote, color = c.muted) }
+                        it.noted?.let { s -> Text("หมายเหตุ: $s", style = KType.footnote, color = c.muted) }
                     }
                     Text(baht(it.price * it.qty), style = KType.callout, color = c.ink)
                 }
             }
+            d.shopNotes.oneLine?.let { Text("หมายเหตุ: $it", style = KType.footnote, color = c.muted) }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
             o.deliveryFee?.takeIf { it > 0 }?.let { Line("ค่าส่ง", baht(it)) }
             o.promoDiscount?.takeIf { it > 0 }?.let { Line(o.promoText ?: "โปรร้าน", "-" + baht(it), c.ok) }

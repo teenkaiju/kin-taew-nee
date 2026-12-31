@@ -350,7 +350,8 @@ private sealed interface RowItem {
     val key: String
 
     data class Day(val sec: Long) : RowItem { override val key get() = "d${BKK.ymd(sec)}" }
-    data class Event(val at: Long, val text: String) : RowItem { override val key get() = "e$at$text" }
+    /** note = รหัสหมายเหตุที่ร้านใส่ในออเดอร์ (แตะเพื่อแก้หรือลบ) */
+    data class Event(val at: Long, val text: String, val note: String? = null) : RowItem { override val key get() = note ?: "e$at$text" }
     data class Placed(val o: ChatResponse.Info) : RowItem { override val key get() = "placed" }
     data class Refund(val r: ChatResponse.Refund) : RowItem { override val key get() = "refund" }
     /** joined = ข้อความถัดไปเป็นของคนเดียวกันในนาทีเดียวกัน (ชิดกัน ไม่ต้องโชว์เวลาซ้ำ) · read = ขึ้นคำว่า ส่งแล้ว/อ่านแล้ว ใต้ตัวนี้ */
@@ -366,7 +367,7 @@ private fun rows(d: ChatResponse): List<RowItem> {
         val end = d.events.orEmpty().lastOrNull { it.key == "cancelled" || it.key == "rejected" }
         if (o.refund != null && end != null) all += Triple(end.at, 2, RowItem.Refund(o.refund))
     }
-    d.events.orEmpty().forEach { all += Triple(it.at, 1, RowItem.Event(it.at, it.text)) }
+    d.events.orEmpty().forEach { all += Triple(it.at, 1, RowItem.Event(it.at, it.text, it.noteId)) }
     d.messages.forEach { all += Triple(it.createdAt, 2, RowItem.Msg(it)) }
     val out = mutableListOf<RowItem>()
     var last = ""
@@ -407,6 +408,8 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
     var text by rememberDraft(room.path)
     val pending = room.pending
     var slip by remember { mutableStateOf<String?>(null) }
+    // กำลังแก้หมายเหตุในออเดอร์
+    var noting by remember { mutableStateOf<NoteStart?>(null) }
     val order = App.store.chatOrders?.firstOrNull { it.id == orderId }
     val data = room.data
     val customer = order?.customer ?: "ลูกค้า"
@@ -477,7 +480,7 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
                 items(rows.asReversed(), key = { it.key }) { r ->
                     val joined = (r as? RowItem.Msg)?.joined ?: (r as? RowItem.Photos)?.joined ?: false
                     Box(Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
-                        if (r is RowItem.Photos) PhotoLine(r, r.list.map(::pic), queue.takeIf { join && r === rows.last() }, photos::open) else RowView(r, data, room, { slip = it }, placed)
+                        if (r is RowItem.Photos) PhotoLine(r, r.list.map(::pic), queue.takeIf { join && r === rows.last() }, photos::open) else RowView(r, data, room, { slip = it }, { noting = NoteStart(note = it) }, placed)
                     }
                 }
                 if (phone && order != null && data?.order?.placedAt == null) item("order") { Box(Modifier.padding(bottom = 8.dp)) { OrderChip(order) { sheet = OrderSheet.Detail(order.id) } } }
@@ -497,6 +500,7 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
         }
     }
     sheet?.let { s -> OrderSheets(s) { sheet = null } }
+    noting?.let { n -> OrderNoteSheet(orderId, n, { room.load() }) { noting = null } }
     slip?.let { path -> Sheet({ slip = null }, "สลิปส่วนเพิ่ม") { ZoomImage(path) } }
 }
 
@@ -534,10 +538,11 @@ private fun RoomHeader(room: RoomState, order: ShopOrder?, online: Boolean, acti
 }
 
 @Composable
-private fun RowView(r: RowItem, d: ChatResponse?, room: RoomState, onSlip: (String) -> Unit, placed: @Composable (ChatResponse.Info) -> Unit) {
+private fun RowView(r: RowItem, d: ChatResponse?, room: RoomState, onSlip: (String) -> Unit, onNote: (String) -> Unit, placed: @Composable (ChatResponse.Info) -> Unit) {
     when (r) {
         is RowItem.Day -> Center { DayPill(r.sec) }
-        is RowItem.Event -> Center { T("${BKK.time(r.at)} · ${r.text}", KType.caption, K.colors.muted, align = TextAlign.Center) }
+        is RowItem.Event -> if (r.note != null) NoteEventRow(r.text, r.at, if (App.store.role == Role.Delivery) null else ({ onNote(r.note) }))
+        else Center { T("${BKK.time(r.at)} · ${r.text}", KType.caption, K.colors.muted, align = TextAlign.Center) }
         is RowItem.Placed -> Side(false) { placed(r.o) }
         is RowItem.Refund -> Side(false) { RefundCard(r.r) }
         is RowItem.Photos -> Unit

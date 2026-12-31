@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import com.kintaewnee.shop.api.ChatMessage
 import com.kintaewnee.shop.api.ChatResponse
 import com.kintaewnee.shop.api.OrderExtra
 import com.kintaewnee.shop.api.SupportMessage
+import com.kintaewnee.shop.api.oneLine
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.Route
@@ -89,17 +91,28 @@ internal fun CardButton(text: String, modifier: Modifier = Modifier.fillMaxWidth
     Alignment.Center,
 ) { T(text, KType.subheadline.semibold(), if (main) Color.White else K.colors.ink, align = TextAlign.Center) }
 
+/** หมายเหตุใต้เมนูในการ์ด: แถบเหลืองอ่อน */
 @Composable
-private fun CardLines(items: List<ChatMessage.Line>) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun NoteStrip(text: String) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.colors.warnBg).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp),
+) {
+    Ic(Icons.Outlined.EditNote, 18.dp, K.colors.warn)
+    T(text, KType.subheadline.semibold(), K.colors.warn, Modifier.weight(1f))
+}
+
+/** whole = หมายเหตุทั้งออเดอร์ */
+@Composable
+private fun CardLines(items: List<ChatMessage.Line>, whole: String? = null) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     items.forEach { i ->
-        Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
             Row {
                 T(i.name, KType.subheadline, modifier = Modifier.weight(1f).padding(end = 12.dp))
                 T("×${i.qty}", KType.subheadline, K.colors.muted)
             }
-            if (!i.note.isNullOrEmpty()) T(i.note, KType.subheadline.semibold(), K.colors.warn)
+            i.noted?.let { NoteStrip(it) }
         }
     }
+    if (whole != null) NoteStrip(whole)
 }
 
 @Composable
@@ -138,7 +151,7 @@ internal fun PlacedCard(o: ChatResponse.Info, onReview: (() -> Unit)? = null, on
         Row(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) {
             steps.indices.forEach { i -> Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(if (i <= at) K.colors.brand else K.colors.line)) }
         }
-        CardLines(o.items.orEmpty())
+        CardLines(o.items.orEmpty(), o.shopNotes.oneLine)
         CardRow("รวม", baht(o.newTotal ?: o.total))
         if (review != null) CardButton("ตรวจสลิป", main = true, onClick = review)
     }

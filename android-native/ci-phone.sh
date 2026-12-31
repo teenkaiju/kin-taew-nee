@@ -164,7 +164,8 @@ part_widgets() {
 # การ์ดออเดอร์ขึ้นเองและเปลี่ยนตามสถานะ · ออเดอร์จบแล้วยังแนบสลิปส่วนเพิ่มที่โอนไปแล้วได้
 part_cards() {
   # ห้องเลื่อนไปท้ายสุดเอง การ์ดออเดอร์อยู่บนสุด
-  login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees "ขอเพิ่มเมนู" "การ์ดขอเพิ่มเมนู"; for _ in 1 2 3 4; do adb shell input swipe 443 600 443 1500 200; done; sleep 1; sees "ออเดอร์ #A102" "การ์ดออเดอร์ที่ขึ้นเอง"; shot 22-card-order
+  sql "INSERT OR REPLACE INTO order_shop_notes (id, order_id, item_id, body, author_id, created_at) VALUES ('ci-kn1', 'ci-o2', 'ci-l3', 'น้ำจิ้มแยกถุง', 'demo-owner-1', unixepoch() - 1300), ('ci-kn2', 'ci-o2', NULL, 'ขอช้อนส้อม 2 ชุด', 'demo-owner-1', unixepoch() - 1290)"
+  login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees "ขอเพิ่มเมนู" "การ์ดขอเพิ่มเมนู"; for _ in 1 2 3 4; do adb shell input swipe 443 600 443 1500 200; done; sleep 1; sees "ออเดอร์ #A102" "การ์ดออเดอร์ที่ขึ้นเอง"; shot 22-card-order; sees "น้ำจิ้มแยกถุง" "หมายเหตุของร้านในการ์ดออเดอร์"; sees "ขอช้อนส้อม 2 ชุด" "หมายเหตุทั้งออเดอร์ในการ์ด"
   CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "UPDATE order_extras SET status = 'accepted' WHERE id = 'ci-x1'; UPDATE orders SET status = 'completed', updated_at = unixepoch() WHERE id = 'ci-o2'" > cards.log 2>&1 || { tail -20 cards.log; bad "เตรียมคำขอเพิ่มเมนูไม่ได้"; }
   login --ei ktn.tab 3; tap "ข้าวมันไก่ป้าแดง"; sees "โอนไปแล้ว แนบสลิป" "การ์ดแนบสลิปหลังออเดอร์จบ"; shot 22a-card-late; tap "โอนไปแล้ว แนบสลิป"; sees "แนบสลิปเฉพาะที่โอนไปแล้ว" "แผ่นแนบสลิปส่วนเพิ่ม"; shot 22b-late-sheet
 }

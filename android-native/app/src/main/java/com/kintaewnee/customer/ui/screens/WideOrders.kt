@@ -76,6 +76,7 @@ import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.api.OrderRow
 import com.kintaewnee.customer.api.OrdersResponse
+import com.kintaewnee.customer.api.oneLine
 import com.kintaewnee.customer.store.LiveOrders
 import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.store.Sounds
@@ -183,11 +184,12 @@ fun OrderLines(d: OrderDetail, prices: Boolean = true) {
                 Column(Modifier.weight(1f)) {
                     T(i.name, b(15, W6))
                     if (!i.optionsText.isNullOrBlank()) T(i.optionsText, b(13), c.muted)
-                    if (!i.note.isNullOrBlank()) T(i.note, b(13, W6), c.brandDark)
+                    i.noted?.let { T(it, b(13, W6), c.brandDark) }
                 }
                 T(baht(i.price * i.qty), b(15, W5))
             }
         }
+        d.shopNotes.oneLine?.let { T(it, b(13, W6), c.brandDark) }
         if (prices) Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             val off = (o.discount ?: 0) + (o.promoDiscount ?: 0)
             T("รวม" + (if ((o.deliveryFee ?: 0) > 0) "ค่าส่ง" else "") + (if (off > 0) " ลดแล้ว ${baht(off)}" else "") + if ((d.extrasTotal ?: 0) > 0) " รวมที่ขอเพิ่มในแชท" else "", b(14), c.muted, Modifier.weight(1f))

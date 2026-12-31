@@ -304,6 +304,27 @@ data class SlipCheck(
         }
 }
 
+/** หมายเหตุที่ร้านใส่ในออเดอร์จากแชท (docs/CHAT-UI.md ข้อ 11) · แสดงต่อจากหมายเหตุที่ลูกค้าเขียนตอนสั่ง */
+@Serializable data class ShopNote(val id: String, val body: String)
+interface Noted {
+    val note: String?
+    val shopNotes: List<ShopNote>?
+    /** หมายเหตุทั้งหมดเป็นบรรทัดเดียว · null = ไม่มี */
+    val noted: String? get() = listOfNotNull(note?.ifBlank { null }, shopNotes.oneLine).joinToString(" · ").ifEmpty { null }
+}
+/** หมายเหตุของทั้งออเดอร์ · null = ไม่มี */
+val List<ShopNote>?.oneLine: String? get() = orEmpty().joinToString(" · ") { it.body }.ifEmpty { null }
+
+/** GET /orders/:id/notes: หน้าใส่หมายเหตุ · open = ยังใส่ได้ */
+@Serializable
+data class OrderNotes(val code: String, val open: Flag = false, val items: List<Item> = emptyList(), val notes: List<Note> = emptyList()) {
+    @Serializable data class Item(val id: String, val name: String, val qty: Int, val optionsText: String? = null) {
+        val line get() = listOfNotNull(name, optionsText?.ifEmpty { null }).joinToString(" ")
+    }
+    @Serializable data class Note(val id: String, val itemId: String? = null, val body: String)
+    fun name(id: String?) = items.firstOrNull { it.id == id }?.line ?: "ทั้งออเดอร์"
+}
+
 @Serializable
 data class ShopOrder(
     val id: String,
@@ -319,6 +340,8 @@ data class ShopOrder(
     val promoDiscount: Int? = null,
     val platformDiscount: Int? = null,
     val dietNote: String? = null,
+    /** หมายเหตุทั้งออเดอร์ที่ร้านใส่จากแชท */
+    val shopNotes: List<ShopNote>? = null,
     val promoText: String? = null,
     val payMethod: String? = null,
     val deliveryNote: String? = null,
@@ -349,9 +372,9 @@ data class ShopOrder(
     val notPaidReport: String? = null,
     val items: List<Item> = emptyList(),
 ) {
-    @Serializable data class Item(val menuItemId: String? = null, val name: String, val qty: Int, val optionsText: String? = null, val note: String? = null,
+    @Serializable data class Item(val menuItemId: String? = null, val name: String, val qty: Int, val optionsText: String? = null, override val note: String? = null,
         /** ราคาต่อหน่วยรวมตัวเลือก · หลังบ้านส่งให้เจ้าของเท่านั้น (พนักงานไม่มีช่องนี้) */
-        val price: Int? = null)
+        val price: Int? = null, override val shopNotes: List<ShopNote>? = null) : Noted
     @Serializable data class LastChat(val body: String = "", val mine: Flag = false, val at: Long = 0, val read: Boolean? = null)
 
     companion object {
@@ -573,14 +596,14 @@ data class ChatMessage(val id: String, val body: String = "", val createdAt: Lon
         /** ขนาดรูปในแชท (kind = image · รูปเก่าไม่มี) */
         val w: Int? = null, val h: Int? = null,
     )
-    @Serializable data class Line(val name: String, val qty: Int, val note: String? = null)
+    @Serializable data class Line(val name: String, val qty: Int, override val note: String? = null, override val shopNotes: List<ShopNote>? = null) : Noted
 }
 
 @Serializable
 data class OrderExtra(val id: String, val items: List<ChatMessage.Line> = emptyList(), val note: String? = null, val amount: Int, val status: String, val ended: Boolean? = null)
 
-/** key = เรื่องอะไร เช่น cancelled rejected (การ์ดคืนเงินขึ้นตรงนี้) */
-@Serializable data class ChatEvent(val at: Long, val text: String, val key: String? = null)
+/** key = เรื่องอะไร เช่น cancelled rejected (การ์ดคืนเงินขึ้นตรงนี้) · note = หมายเหตุที่ร้านใส่ในออเดอร์ */
+@Serializable data class ChatEvent(val at: Long, val text: String, val key: String? = null, val noteId: String? = null)
 
 @Serializable
 data class ChatResponse(
@@ -604,6 +627,8 @@ data class ChatResponse(
         val code: String, val status: String, val method: String, val total: Int, val newTotal: Int? = null, val pickupCode: String? = null,
         /** การ์ดออเดอร์ที่ขึ้นเอง: เวลาที่ลูกค้าจ่าย รายการ เหตุผลที่ยกเลิก และเรื่องคืนเงิน (คนส่งไม่เห็นเงินคืน) */
         val placedAt: Long? = null, val items: List<ChatMessage.Line>? = null, val reason: String? = null, val refund: Refund? = null,
+        /** หมายเหตุทั้งออเดอร์ */
+        val shopNotes: List<ShopNote>? = null,
     )
     @Serializable data class Refund(val amount: Int, val status: String)
 }
