@@ -175,6 +175,8 @@ struct ChatRoom: View {
     @State private var camera = false
     /// แผงเมนู ＋ เปิดอยู่
     @State private var plus = false
+    /// แผงสติกเกอร์เปิดอยู่
+    @State private var stickers = false
     @State private var sheet: OrderSheet?
     @Environment(\.screen) private var screen
     @FocusState private var typing: Bool
@@ -282,7 +284,7 @@ struct ChatRoom: View {
         return "#\(o.code) \(Labels.method(o.method))" + (o.unpaid ? " · \(Labels.status(o.status))" : "")
     }
     /// พนักงานส่ง: ข้อความด่วนเรียงลงมา แตะแล้วส่งเลย
-    private var stacked: [String]? { quick ?? (phone && store.role == .delivery ? WideJobs.quick : nil) }
+    private var stacked: [String]? { quick != nil || (phone && store.role == .delivery) ? data?.quickNow ?? quick ?? WideJobs.quick : nil }
 
     @ViewBuilder
     private var orderChip: some View {
@@ -346,7 +348,7 @@ struct ChatRoom: View {
                 newest: messages.last { !$0.mine }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
             ))
             .jumps(actions, proxy, row: rowOf)
-            .onChange(of: typing) { _, on in if on { withAnimation(Motion.move) { plus = false } } }
+            .onChange(of: typing) { _, on in if on { withAnimation(Motion.move) { plus = false; stickers = false } } }
             .onChange(of: plus) { _, on in if on { DispatchQueue.main.async { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } } } }
         }
         .background(Theme.bgSoft)
@@ -552,6 +554,13 @@ struct ChatRoom: View {
         case "extra":
             if let ex = data?.extras?.first(where: { $0.id == m.meta?.extraId }) { extraCard(ex) } else { textBubble(m.body, mine: m.mine, quote: m.reply) }
         case "unsent": UnsentBubble(who: m.mine && m.teamName == nil ? nil : quoteWho(m.quote))
+        case "sticker":
+            if let s = Sticker(m.sticker) {
+                VStack(alignment: m.mine ? .trailing : .leading, spacing: 6) {
+                    if let q = m.reply { QuoteBox(quote: q, who: quoteWho(q), actions: actions) }
+                    StickerView(sticker: s)
+                }
+            } else { textBubble(m.body, mine: m.mine, quote: m.reply) }
         case "problem": problemCard(m)
         case "swap": swapCard(m.meta)
         default:
@@ -664,6 +673,8 @@ struct ChatRoom: View {
                 Group {
                     if let img = box.image(p.id) {
                         PhotoRow(pics: [ChatPic(p, image: img)]) { _ in }
+                    } else if let s = Sticker(p.sticker) {
+                        StickerView(sticker: s)
                     } else {
                         textBubble(p.body, mine: true, quote: messages.first { $0.id == p.replyTo }?.quote)
                     }
@@ -692,17 +703,22 @@ struct ChatRoom: View {
                             orderId: orderId, status: d.order?.status ?? "", quick: d.quick ?? Self.defaults, place: d.shop, busy: busy,
                             onPhoto: { picking = true }, onCamera: { camera = true }, onText: { send($0) }, onSpot: spot, onSwap: swap
                         )
+                    } else if stickers || !text.isEmpty {
+                        // แผงสติกเกอร์เปิดอยู่หรือกำลังพิมพ์: ซ่อนข้อความด่วน
                     } else if let quick = stacked {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("แตะเพื่อส่งเลย").font(.b(13, .semibold)).foregroundStyle(Theme.muted)
                             ForEach(quick, id: \.self) { q in Button(q) { send(q) }.buttonStyle(OutlineButtonStyle(height: 46)) }
                         }
                         .padding(.horizontal, 12)
+                    } else if let now = d.quickNow, !now.isEmpty {
+                        QuickChips(list: now) { send($0) }
                     }
                     ReplyBar(actions: actions, who: quoteWho)
                     HStack(alignment: .bottom, spacing: 8) {
                         Button {
                             typing = false
+                            stickers = false
                             withAnimation(Motion.move) { plus.toggle() }
                         } label: {
                             Image(systemName: "plus").font(.headline).rotationEffect(.degrees(plus ? 45 : 0)).frame(width: 46, height: 46)
@@ -712,9 +728,15 @@ struct ChatRoom: View {
                         .accessibilityLabel(plus ? "ปิดเมนู" : "เปิดเมนู")
                         TextField("พิมพ์ข้อความถึงลูกค้า", text: $text, axis: .vertical)
                             .font(.kBody).lineLimit(1...4)
-                            .padding(.horizontal, 14).padding(.vertical, 11)
+                            .padding(.leading, 14).padding(.trailing, 46).padding(.vertical, 11)
                             .background(Theme.fill, in: RoundedRectangle(cornerRadius: 22))
                             .focused($typing)
+                            .overlay(alignment: .bottomTrailing) {
+                                StickerButton(open: $stickers) {
+                                    typing = false
+                                    plus = false
+                                }
+                            }
                             .onChange(of: text) { _, v in
                                 if v.count > 500 { text = String(v.prefix(500)) }
                                 pingTyping(v)
@@ -731,6 +753,7 @@ struct ChatRoom: View {
                         .accessibilityLabel("ส่งข้อความ")
                     }
                     .padding(.horizontal, 12)
+                    if stickers { StickerPanel { box.send(path, $0.text, replyTo: actions.take(), sticker: $0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
                 } else {
                     Text(d.closesNote ?? "ส่งข้อความในแชทนี้ไม่ได้").hint().multilineTextAlignment(.center).padding(.horizontal, 16)
                 }

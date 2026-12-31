@@ -618,7 +618,9 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     var reply: ChatQuote? = nil
     /// เรายกเลิกข้อความนี้ได้ถึงเวลานี้
     var unsendUntil: Int? = nil
-    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, by: by.map { .init(role: $0.role, name: $0.name, me: $0.me) }) }
+    /// รหัสสติกเกอร์ (kind = sticker)
+    var sticker: String? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, by: by.map { .init(role: $0.role, name: $0.name, me: $0.me) }, sticker: sticker) }
     /// text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update · swap (เสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
@@ -658,6 +660,8 @@ struct ChatResponse: Decodable {
     @Flag var muted: Bool
     let events: [ChatEvent]?
     let quick: [String]?
+    /// ข้อความด่วนของคนที่เปิดอยู่ ตามสถานะตอนนี้ (ของร้านขึ้นก่อน)
+    var quickNow: [String]? = nil
     let deletesAt: Int?
     let shop: Place?
     /// คนส่งของออเดอร์นี้: ไม่เห็นสลิปและยืนยันเงินไม่ได้
@@ -709,7 +713,8 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
     let createdAt: Int
     @Flag var mine: Bool
     var reply: ChatQuote? = nil
-    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, authorName: authorName) }
+    var sticker: String? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, authorName: authorName, sticker: sticker) }
 }
 struct HelpGrant: Decodable, Hashable { let id: String; let status: String; let expiresAt: Int? }
 struct HelpEdit: Decodable, Identifiable, Hashable { let id: String; let area: String; let summary: String; let createdAt: Int; let adminName: String? }

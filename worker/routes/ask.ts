@@ -28,6 +28,7 @@ import {
   type AskViewer,
 } from "../services/ask.ts";
 import { readReplyTo } from "../services/chat-reply.ts";
+import { readSaid } from "../services/stickers.ts";
 import { chatSignal } from "../lib/chat-signal.ts";
 import { openChat } from "../lib/chat-crypt.ts";
 import { dropChatNotes, unsendRow } from "../services/unsend.ts";
@@ -94,8 +95,9 @@ ask.post("/shops/:id/ask", requireUser, async (c) => {
   if (await isCustomerBlocked(c.env, s.id, user.id)) return c.json({ error: "ร้านนี้ไม่รับข้อความจากบัญชีของคุณ", code: "blocked_by_shop" }, 403);
   if (await isShopBlocked(c.env, user.id, s.id)) return c.json({ error: "คุณบล็อกร้านนี้อยู่ ยกเลิกบล็อกก่อนส่งข้อความ", code: "blocked" }, 403);
   const input = await inputOf(c);
-  const body = clean(input.body);
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
+  const said = readSaid(input, clean, "พิมพ์ข้อความก่อน");
+  if ("error" in said) return c.json(said, 400);
+  const { body, sticker } = said;
   const t = now();
   const chat = input.reply_to ? await askOf(c.env, s.id, user.id, t) : null;
   const reply = await readReplyTo(c.env, { table: "ask_messages", col: "chat_id", id: chat?.id ?? "" }, input.reply_to);
@@ -105,6 +107,7 @@ ask.post("/shops/:id/ask", requireUser, async (c) => {
     id: c.var.sendId,
     author: user.id,
     reply_to: reply.id,
+    sticker,
   });
   const name = user.nickname?.trim() || shortName(user.name);
   if (r.first)
@@ -228,11 +231,17 @@ shopAskRoutes.post("/asks/:id/messages", async (c) => {
   if (await isShopBlocked(c.env, chat.customer_id, chat.shop_id)) return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
   if (await isCustomerBlocked(c.env, chat.shop_id, chat.customer_id)) return c.json({ error: "ร้านบล็อกลูกค้าคนนี้อยู่" }, 403);
   const input = await inputOf(c);
-  const body = clean(input.body);
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
+  const said = readSaid(input, clean, "พิมพ์ข้อความก่อน");
+  if ("error" in said) return c.json(said, 400);
+  const { body, sticker } = said;
   const reply = await readReplyTo(c.env, { table: "ask_messages", col: "chat_id", id: chat.id }, input.reply_to);
   if ("error" in reply) return c.json(reply, 400);
-  const sent = await postAsk(c.env, chat.shop_id, chat.customer_id, "shop", body, now(), { id: c.var.sendId, author: c.var.user!.id, reply_to: reply.id });
+  const sent = await postAsk(c.env, chat.shop_id, chat.customer_id, "shop", body, now(), {
+    id: c.var.sendId,
+    author: c.var.user!.id,
+    reply_to: reply.id,
+    sticker,
+  });
   if (sent.first) {
     const s = await c.env.DB.prepare("SELECT name FROM shops WHERE id = ?").bind(chat.shop_id).first<{ name: string }>();
     c.executionCtx.waitUntil(

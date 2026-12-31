@@ -7,6 +7,8 @@ import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/compon
 import { ChatInput, PendingMsg, Rich, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
 import { QuoteBox, UnsentBubble, type Quote } from "@/components/ChatReply.tsx";
 import { MoreButton } from "@/components/MessageMenu.tsx";
+import { Sticker, stickerOf, useStickers } from "@/components/Stickers.tsx";
+import { stickerText } from "../../shared/stickers.ts";
 import { quoteOf, useMessageActions, useUnsend } from "@/components/useMessageActions.tsx";
 import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { haptic } from "@/lib/haptics.ts";
@@ -20,6 +22,7 @@ export type AskMsg = {
   created_at: number;
   kind?: string;
   reply?: Quote;
+  sticker?: string;
   unsend_until?: number;
 };
 export type AskData = {
@@ -32,6 +35,8 @@ export type AskData = {
 };
 
 const MAX = 500;
+
+const asSticker = (sticker?: string) => (sticker ? { kind: "sticker", sticker } : {});
 
 export function AskRoom({
   path,
@@ -86,11 +91,14 @@ export function AskRoom({
     });
   const live = useLiveRoom(`${path}/ws`, load, true, (m) =>
     // ห้องนี้ลูกค้าไม่มีข้อมูลร้านส่งมาด้วย: ฝั่งร้านได้ชื่อลูกค้า ฝั่งลูกค้าได้ข้อมูลร้าน
-    put({ id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: m.from === (data?.shop ? "customer" : "shop") }, m.reply_to)
+    put(
+      { id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: m.from === (data?.shop ? "customer" : "shop"), ...asSticker(m.sticker) },
+      m.reply_to
+    )
   );
   const out = useOutbox(sendPath, (m) => {
     haptic("success");
-    put({ id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: true }, m.reply_to);
+    put({ id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: true, ...asSticker(m.sticker) }, m.reply_to);
     live.sent();
     load();
   });
@@ -109,6 +117,12 @@ export function AskRoom({
     out.send(body, to ? { reply_to: to } : undefined);
     stick.toEnd();
   }
+
+  const stickers = useStickers((code) => {
+    const to = actions.take();
+    out.send(stickerText(code), { kind: "sticker", sticker: code, ...(to ? { reply_to: to } : {}) });
+    stick.toEnd();
+  });
 
   const msgs = data?.messages ?? [];
   const marks = receiptMarks(msgs, (m) => (data?.peer_seen_at ?? 0) >= m.created_at);
@@ -130,6 +144,7 @@ export function AskRoom({
             );
           }
           const joined = sameGroup(m, msgs[i + 1]) && !marks.has(i);
+          const code = stickerOf(m);
           out.push(
             <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${joined ? " joined" : ""}`}>
               <div className="kc-line" data-mid={m.id}>
@@ -137,9 +152,9 @@ export function AskRoom({
                   <UnsentBubble who={m.mine ? undefined : peer} />
                 ) : (
                   <>
-                    <span className="kc-bub">
+                    <span className={code ? "kc-bare" : "kc-bub"}>
                       {m.reply && <QuoteBox q={m.reply} who={who(m.reply)} />}
-                      <Rich text={m.body} />
+                      {code ? <Sticker code={code} /> : <Rich text={m.body} />}
                     </span>
                     <MoreButton />
                   </>
@@ -183,7 +198,7 @@ export function AskRoom({
       ) : (
         data && (
           <>
-            {!!quick?.length && !text && (
+            {!!quick?.length && !text && !stickers.open && (
               <div className="kc-quick">
                 {quick.map((q) => (
                   <button key={q} type="button" onClick={() => send(q)}>
@@ -209,9 +224,12 @@ export function AskRoom({
                   live.typing(v);
                 }}
                 placeholder={t("พิมพ์ข้อความ")}
+                onFocus={stickers.close}
+                tail={stickers.button}
               />
               <SendButton disabled={!text.trim()} />
             </form>
+            {stickers.panel}
           </>
         )
       )}

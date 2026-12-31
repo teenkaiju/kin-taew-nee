@@ -13,6 +13,7 @@ struct AskView: View {
     @ObservedObject private var box = Outbox.shared
     @State private var atEnd = true
     @StateObject private var actions = ChatActions()
+    @State private var stickers = false
     @State private var peerTyping = false
     @State private var heard: String?
     @State private var confirmBlock = false
@@ -100,7 +101,7 @@ struct AskView: View {
                             let next = i + 1 < d.messages.count ? d.messages[i + 1] : nil
                             let joined = marks[m.id] == nil && next.map { sameGroup(m.mine, m.createdAt, $0.mine, $0.createdAt) } == true
                             let meta: String? = joined ? nil : (m.auto == true ? "ข้อความอัตโนมัติ · " : "") + timeText(m.createdAt)
-                            SayBubble(text: m.body, mine: m.mine, meta: meta, read: marks[m.id], quote: m.reply, who: who, actions: actions, menu: menu(m), unsent: m.unsent ? who(m.quote) : nil)
+                            SayBubble(text: m.body, mine: m.mine, meta: meta, read: marks[m.id], quote: m.reply, who: who, actions: actions, menu: menu(m), sticker: Sticker(m.sticker), unsent: m.unsent ? who(m.quote) : nil)
                                 .padding(.bottom, joined ? -8 : 0)
                                 .id(m.id)
                         }
@@ -132,7 +133,7 @@ struct AskView: View {
     private func who(_ q: ChatQuote) -> String { q.mine ? "คุณ" : name }
     private func quoteOf(_ id: String) -> ChatQuote? { data?.messages.first { $0.id == id }?.quote }
     private func menu(_ m: AskMessage) -> MessageMenu? {
-        m.unsent ? nil : MessageMenu(actions: actions, quote: m.quote, open: data?.blocked != true, copy: m.body, unsendUntil: m.unsendUntil)
+        m.unsent ? nil : MessageMenu(actions: actions, quote: m.quote, open: data?.blocked != true, copy: m.sticker == nil ? m.body : nil, unsendUntil: m.unsendUntil)
     }
 
     private var composer: some View {
@@ -141,7 +142,7 @@ struct AskView: View {
             if data?.blocked == true {
                 Text("คุณบล็อกร้านนี้อยู่ เลิกบล็อกก่อนจึงจะคุยได้").font(.kFootnote).foregroundStyle(Theme.muted)
             } else {
-                if data?.messages.isEmpty == true, pending.isEmpty, text.isEmpty {
+                if data?.messages.isEmpty == true, pending.isEmpty, text.isEmpty, !stickers {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
                             ForEach(Self.quick, id: \.self) { q in Chip(title: q, on: false) { send(q) } }
@@ -154,9 +155,11 @@ struct AskView: View {
                     TextField("พิมพ์ข้อความ", text: $text, axis: .vertical)
                         .font(.kBody)
                         .lineLimit(1...4)
-                        .padding(.horizontal, 16).padding(.vertical, 13)
+                        .padding(.leading, 16).padding(.trailing, 46).padding(.vertical, 13)
                         .background(Theme.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                         .focused($typing)
+                        .overlay(alignment: .bottomTrailing) { StickerButton(open: $stickers) { typing = false } }
+                        .onChange(of: typing) { _, on in if on { withAnimation { stickers = false } } }
                         .onChange(of: text) { _, v in if v.count > 500 { text = String(v.prefix(500)) } }
                     Button { send(text) } label: {
                         Image(systemName: "arrow.up").font(.headline).frame(width: 48, height: 48).foregroundStyle(.white)
@@ -166,6 +169,7 @@ struct AskView: View {
                     .accessibilityLabel("ส่งข้อความ")
                 }
                 .frame(maxWidth: 820)
+                if stickers { StickerPanel { box.send(path, $0.text, replyTo: actions.take(), sticker: $0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
         }
         .padding()
@@ -221,7 +225,7 @@ struct PendingSays: View {
     var body: some View {
         ForEach(Array(items.enumerated()), id: \.element.id) { i, p in
             VStack(alignment: .trailing, spacing: 4) {
-                SayBubble(text: p.body, mine: true, meta: nil, quote: p.replyTo.flatMap(quote), who: who, actions: actions, pending: p)
+                SayBubble(text: p.body, mine: true, meta: nil, quote: p.replyTo.flatMap(quote), who: who, actions: actions, sticker: Sticker(p.sticker), pending: p)
                     .opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
                 PendingNote(item: p, next: i + 1 < items.count ? items[i + 1] : nil) {
                     onEdit($0)
@@ -242,6 +246,8 @@ struct SayBubble: View {
     let who: (ChatQuote) -> String
     @ObservedObject var actions: ChatActions
     var menu: MessageMenu?
+    /// สติกเกอร์: ไม่มีกรอบข้อความ
+    var sticker: Sticker?
     /// ข้อความที่ยังไม่ถึงเซิร์ฟเวอร์
     var pending: Outbox.Item?
     /// ถูกยกเลิกแล้ว: ชื่อคนยกเลิก
@@ -258,7 +264,12 @@ struct SayBubble: View {
             if mine { Spacer(minLength: 56) }
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
                 Group {
-                    if let unsent { UnsentBubble(who: mine ? nil : unsent) } else {
+                    if let unsent { UnsentBubble(who: mine ? nil : unsent) } else if let sticker {
+                        VStack(alignment: mine ? .trailing : .leading, spacing: 6) {
+                            if let quote { QuoteBox(quote: quote, who: who(quote), actions: actions) }
+                            StickerView(sticker: sticker)
+                        }
+                    } else {
                         VStack(alignment: .leading, spacing: 6) {
                             if let quote { QuoteBox(quote: quote, who: who(quote), tint: mine ? ink : nil, actions: actions) }
                             Text(richText(text)).font(.kBody).tint(ink).fixedSize(horizontal: false, vertical: true)

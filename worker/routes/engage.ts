@@ -29,7 +29,9 @@ import { chatInsert, chatPending, extraView, orderCardMeta, type ExtraRow } from
 import { PHOTO_EXT, photoFile, putChatPhoto, sendChatPhoto } from "../services/chat-photo.ts";
 import { maxSlipBytes, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
-import { placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
+import { quickReplies } from "../../shared/chat-quick.ts";
+import { readSaid, saidMeta } from "../services/stickers.ts";
+import { ownQuickReplies, placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { orderQueue } from "../services/queue.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { problemChatState } from "../services/problems.ts";
@@ -170,6 +172,15 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     events: expired ? [] : statusEvents(order).filter((e) => e.at > cleared),
     // ร้าน: ข้อความด่วนที่ตั้งเอง
     quick: role === "shop" ? shopQuickReplies(shop.chat_quick_replies) : null,
+    // ข้อความด่วนของคนที่เปิดอยู่ ตามสถานะตอนนี้ (shared/chat-quick.ts)
+    quick_now:
+      role === "admin"
+        ? []
+        : quickReplies(
+            courier ? "courier" : role,
+            { status: order.status, method: order.method, arrived: !!order.arrived_at },
+            ownQuickReplies(shop.chat_quick_replies)
+          ),
     // ออเดอร์จบแล้ว: คุยต่อได้ถึงเวลานี้ แล้วแชทลบเอง
     deletes_at: gate.endsAt,
     closes_note: gate.closed ? "ออเดอร์จบเกิน 24 ชม. แล้ว แชทนี้ปิดแล้ว" : null,
@@ -210,12 +221,14 @@ engage.post("/orders/:id/messages", requireUser, async (c) => {
   if (role === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id)))
     return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
   const b = await c.req
-    .json<{ body?: unknown; kind?: unknown; reply_to?: unknown; order_id?: unknown; note?: unknown; lat?: unknown; lng?: unknown }>()
+    .json<{ body?: unknown; kind?: unknown; sticker?: unknown; reply_to?: unknown; order_id?: unknown; note?: unknown; lat?: unknown; lng?: unknown }>()
     .catch(() => ({}) as Record<string, unknown>);
   const sender = role === "shop" ? "shop" : "customer";
   // การ์ด: order = ส่งออเดอร์ · arrived = ถึงร้านแล้ว (ลูกค้าเท่านั้น) · pickup = จุดรับของ (ส่งได้ทั้งสองฝั่ง)
   const kind = b.kind === "pickup" || (sender === "customer" && (b.kind === "order" || b.kind === "arrived")) ? b.kind : "text";
-  let body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
+  const said = kind === "text" ? readSaid(b, (v) => (typeof v === "string" ? v.trim().slice(0, 500) : ""), "พิมพ์ข้อความก่อน") : null;
+  if (said && "error" in said) return c.json({ error: said.error }, 400);
+  let body = said?.body ?? "";
   let meta: unknown = null;
   if (kind === "order") {
     const oid = typeof b.order_id === "string" ? b.order_id : order.id;
@@ -237,22 +250,20 @@ engage.post("/orders/:id/messages", requireUser, async (c) => {
     meta = { note, ...(hasPos ? { lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5 } : {}) };
     body = `จุดรับของ: ${note || "ตำแหน่งที่แชร์"}`;
   }
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
-  const reply = kind === "text" ? await readReplyTo(c.env, { table: "order_messages", col: "order_id", id: order.id }, b.reply_to) : { id: null };
+  const reply = said ? await readReplyTo(c.env, { table: "order_messages", col: "order_id", id: order.id }, b.reply_to) : { id: null };
   if ("error" in reply) return c.json(reply, 400);
-  if (reply.id) meta = { reply_to: reply.id };
+  if (said) meta = saidMeta(said.sticker, reply.id);
   const t = nextAt(order);
   const id = c.var.sendId ?? newId();
   await c.env.DB.batch([
-    await chatInsert(c.env, order.id, sender, kind, body, meta, t, id, c.var.user!.id),
+    await chatInsert(c.env, order.id, sender, said?.kind ?? kind, body, meta, t, id, c.var.user!.id),
     c.env.DB.prepare(
       `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?1, ${found.courier ? "chat_seen_courier = ?1, " : ""}${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?2`
     ).bind(t, order.id),
     // ร้านตอบในแชท → เรื่องแจ้งปัญหาที่เปิดอยู่ไม่ต้องส่งต่อทีมงาน
     ...(sender === "shop" ? [markShopReplied(c.env, order.id, t)] : []),
   ]);
-  if (kind === "text")
-    c.set("sent", { id, body, created_at: t, from: sender, courier: found.courier || undefined, ...(reply.id ? { reply_to: reply.id } : {}) });
+  if (said) c.set("sent", { id, body, created_at: t, from: sender, courier: found.courier || undefined, ...saidMeta(said.sticker, reply.id) });
   const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, [preview, preview]));
   // ร้านปิดอยู่และตั้งข้อความตอบอัตโนมัติไว้: ตอบลูกค้าให้ (ไม่เกินชั่วโมงละครั้งต่อออเดอร์)

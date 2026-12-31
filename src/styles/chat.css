@@ -956,19 +956,22 @@
 .kc-quick {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
-  padding: 10px 16px 0;
+  /* ร้านตั้งเองได้ถึง 8 ข้อ: เกิน 3 แถวเลื่อนในกล่อง */
+  max-height: 158px;
+  overflow-y: auto;
+  padding: 10px 16px 2px;
   background: #fff;
   border-top: 1px solid var(--kc-line);
-  scrollbar-width: none;
-}
-.kc-quick::-webkit-scrollbar {
-  display: none;
 }
 .kc-quick button {
   flex: none;
-  height: 40px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  height: 44px;
   padding: 0 14px;
   border-radius: 20px;
   font: inherit;

@@ -1,5 +1,5 @@
 /** แถบพิมพ์ของห้องแชทออเดอร์ และตัวเลือกรูปที่แผง ＋ ใช้ร่วมกัน */
-import { useRef, type RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import type { OrderRoom } from "@/components/chat/useOrderRoom.ts";
 import { ChatInput, SendButton } from "@/components/ChatRoomParts.tsx";
 import { kcIcon } from "@/components/kc-icons.tsx";
@@ -38,6 +38,7 @@ export function Composer({
   onPick,
   onShoot,
   onSend,
+  sticker,
 }: PhotoActions & {
   room: OrderRoom;
   picker: PhotoPicker;
@@ -46,6 +47,8 @@ export function Composer({
   onMenu: () => void;
   onFocus: () => void;
   onSend: () => void;
+  /** ปุ่มเปิดแผงสติกเกอร์ */
+  sticker: ReactNode;
 }) {
   const customer = room.me === "customer";
   const openLabel = customer ? t("แนบรูป ออเดอร์ ขอเพิ่มเมนู หรือจุดรับของ") : t("เปิดแผงเมนูแชทลูกค้า");
@@ -74,6 +77,7 @@ export function Composer({
         onSend={onSend}
         onFocus={onFocus}
         max={500}
+        tail={sticker}
         placeholder={customer ? t("พิมพ์ข้อความถึงร้าน") : t("พิมพ์ข้อความถึงลูกค้า")}
       />
       <SendButton disabled={!room.text.trim()} />

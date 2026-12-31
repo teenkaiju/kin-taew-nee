@@ -13,7 +13,15 @@ import type { OutItem } from "@/lib/outbox-core.ts";
 
 /** ข้อความที่ใช้เมนูได้ · unsend_until = คนที่เปิดอยู่ยกเลิกได้ถึงเมื่อไร */
 export type Said = Omit<Quote, "kind"> & { kind?: string; unsend_until?: number; reply?: Quote };
-export const quoteOf = ({ id, body, kind, mine, by, author_name }: Said): Quote => ({ id, body, kind: kind ?? "text", mine, by, author_name });
+export const quoteOf = ({ id, body, kind, mine, by, author_name, sticker }: Said): Quote => ({
+  id,
+  body,
+  kind: kind ?? "text",
+  mine,
+  by,
+  author_name,
+  sticker,
+});
 /** ข้อความรอส่งใช้รหัสคนละแบบกับข้อความในห้อง */
 export const pendingMid = (p: OutItem) => `wait:${p.key}`;
 
@@ -59,7 +67,7 @@ export function useMessageActions<M extends Said>({ messages, pending, drop, who
     const p = pending.find((x) => pendingMid(x) === id);
     if (p)
       return [
-        ...(p.file ? [] : [{ icon: "copy" as const, label: t("คัดลอก"), run: () => void copy(p.body) }]),
+        ...(p.file || p.json?.sticker ? [] : [{ icon: "copy" as const, label: t("คัดลอก"), run: () => void copy(p.body) }]),
         // ยังไม่ถึงเซิร์ฟเวอร์: เอาออกจากคิวได้เลย
         { icon: "trash", label: t("ยกเลิกข้อความ"), bad: true, run: () => drop(p.key) },
       ];

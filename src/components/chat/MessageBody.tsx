@@ -1,6 +1,6 @@
 /**
  * เนื้อหาของข้อความแต่ละแบบในห้องออเดอร์
- * เพิ่มการ์ดแบบใหม่: ใส่ใน CARDS · เพิ่มแบบที่ไม่ใช่การ์ด (สติกเกอร์): ใส่ใน PLAIN · ชื่อ = kind ที่เซิร์ฟเวอร์ส่งมา
+ * เพิ่มการ์ดแบบใหม่: ใส่ใน CARDS · เพิ่มแบบที่ไม่ใช่การ์ด: ใส่ใน PLAIN · ชื่อ = kind ที่เซิร์ฟเวอร์ส่งมา
  * รูปรวมเป็นแถว จึงวาดที่ ChatRows.tsx (PhotoRow)
  * แบบที่ไม่รู้จักแสดงเป็นข้อความธรรมดา
  */
@@ -10,6 +10,7 @@ import { QuoteBox, UnsentBubble, type Quote } from "@/components/ChatReply.tsx";
 import type { OrderRoom } from "@/components/chat/useOrderRoom.ts";
 import { Rich } from "@/components/ChatRoomParts.tsx";
 import { t } from "@/lib/i18n.ts";
+import { Sticker, stickerOf } from "@/components/Stickers.tsx";
 import { ArrivedCard, ExtraCard, ProblemCard, SharedOrderCard, SpotCard, SwapCard } from "@/components/OrderRoomCards.tsx";
 
 type Draw = (p: { m: Msg; meta: any; room: OrderRoom; peerName: string }) => ReactNode;
@@ -38,9 +39,21 @@ export function messageBody(m: Msg, room: OrderRoom, peerName: string): { conten
   const p = { m, meta: m.meta ?? {}, room, peerName };
   const card = CARDS[m.kind ?? ""]?.(p);
   if (card) return { content: card, wide: true };
+  const quote = m.reply && <QuoteBox q={m.reply} who={quoteWho(m.reply, room.me, peerName)} />;
+  const code = stickerOf(m);
+  if (code)
+    return {
+      content: (
+        <span className="kc-bare">
+          {quote}
+          <Sticker code={code} />
+        </span>
+      ),
+      wide: false,
+    };
   const content = PLAIN[m.kind ?? ""]?.(p) ?? (
     <span className="kc-bub">
-      {m.reply && <QuoteBox q={m.reply} who={quoteWho(m.reply, room.me, peerName)} />}
+      {quote}
       <Rich text={m.body} />
     </span>
   );

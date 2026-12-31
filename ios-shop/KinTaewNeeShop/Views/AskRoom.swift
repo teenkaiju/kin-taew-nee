@@ -42,6 +42,7 @@ struct AskRoom: View {
     @ObservedObject private var box = Outbox.shared
     @State private var atEnd = true
     @StateObject private var actions = ChatActions()
+    @State private var stickers = false
     @FocusState private var typing: Bool
 
     private var name: String { data?.customerName ?? store.asks.first { $0.id == id }?.customerName ?? "ลูกค้า" }
@@ -69,7 +70,7 @@ struct AskRoom: View {
                                 if m.unsent {
                                     UnsentBubble(who: m.mine ? nil : name)
                                 } else {
-                                    bubble(m.body, mine: m.mine, quote: m.reply).messageMenu(menu(m)).hitGlow(actions.hit == m.id)
+                                    bubble(m.body, mine: m.mine, quote: m.reply, sticker: Sticker(m.sticker)).messageMenu(menu(m)).hitGlow(actions.hit == m.id)
                                 }
                             }
                             .padding(.bottom, joined ? -8 : 0)
@@ -77,7 +78,7 @@ struct AskRoom: View {
                         }
                         ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in
                             VStack(alignment: .trailing, spacing: 4) {
-                                said(mine: true, meta: nil, read: nil) { bubble(p.body, mine: true, quote: quoteFor(p)).contextMenu { PendingMenu(item: p) } }
+                                said(mine: true, meta: nil, read: nil) { bubble(p.body, mine: true, quote: quoteFor(p), sticker: Sticker(p.sticker)).contextMenu { PendingMenu(item: p) } }
                                     .opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
                                 PendingNote(item: p, next: i + 1 < pending.count ? pending[i + 1] : nil) {
                                     text = $0
@@ -126,10 +127,20 @@ struct AskRoom: View {
     private func who(_ q: ChatQuote) -> String { q.mine ? "คุณ" : name }
     private func quoteFor(_ p: Outbox.Item) -> ChatQuote? { data?.messages.first { $0.id == p.replyTo }?.quote }
     private func menu(_ m: AskMessage) -> MessageMenu {
-        MessageMenu(actions: actions, quote: m.quote, open: data?.blocked != true, copy: m.body, unsendUntil: m.unsendUntil)
+        MessageMenu(actions: actions, quote: m.quote, open: data?.blocked != true, copy: m.sticker == nil ? m.body : nil, unsendUntil: m.unsendUntil)
     }
 
-    private func bubble(_ body: String, mine: Bool, quote: ChatQuote?) -> some View {
+    @ViewBuilder
+    private func bubble(_ body: String, mine: Bool, quote: ChatQuote?, sticker: Sticker?) -> some View {
+        if let sticker {
+            VStack(alignment: mine ? .trailing : .leading, spacing: 6) {
+                if let quote { QuoteBox(quote: quote, who: who(quote), actions: actions) }
+                StickerView(sticker: sticker)
+            }
+        } else { words(body, mine: mine, quote: quote) }
+    }
+
+    private func words(_ body: String, mine: Bool, quote: ChatQuote?) -> some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: mine ? 20 : 6, bottomTrailingRadius: mine ? 6 : 20, topTrailingRadius: 20, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             if let quote { QuoteBox(quote: quote, who: who(quote), tint: mine ? .white : nil, actions: actions) }
@@ -166,8 +177,10 @@ struct AskRoom: View {
                 ReplyBar(actions: actions, who: who)
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("พิมพ์ข้อความถึงลูกค้า", text: $text, axis: .vertical).font(.kBody).lineLimit(1...4)
-                        .padding(.horizontal, 14).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22))
+                        .padding(.leading, 14).padding(.trailing, 46).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22))
                         .focused($typing)
+                        .overlay(alignment: .bottomTrailing) { StickerButton(open: $stickers) { typing = false } }
+                        .onChange(of: typing) { _, on in if on { withAnimation(Motion.move) { stickers = false } } }
                         .onChange(of: text) { _, v in if v.count > 500 { text = String(v.prefix(500)) } }
                     Button { send() } label: {
                         Image(systemName: "arrow.up").font(.headline).frame(width: 46, height: 46).foregroundStyle(.white)
@@ -177,6 +190,7 @@ struct AskRoom: View {
                     .disabled(!canSend)
                     .accessibilityLabel("ส่งข้อความ")
                 }
+                if stickers { StickerPanel { box.send(path, $0.text, replyTo: actions.take(), sticker: $0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
         }
         .padding(12)

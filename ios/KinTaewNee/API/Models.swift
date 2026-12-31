@@ -435,7 +435,9 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     var reply: ChatQuote? = nil
     /// เรายกเลิกข้อความนี้ได้ถึงเวลานี้
     var unsendUntil: Int? = nil
-    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, by: by.map { .init(role: $0.role) }) }
+    /// รหัสสติกเกอร์ (kind = sticker)
+    var sticker: String? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, by: by.map { .init(role: $0.role) }, sticker: sticker) }
     /// text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
@@ -490,6 +492,8 @@ struct ChatResponse: Decodable {
     var peerTyping: Bool? = nil
     /// ปิดเสียงแจ้งเตือนแชทนี้อยู่
     var muted: Bool? = nil
+    /// ข้อความด่วนตามสถานะตอนนี้
+    var quickNow: [String]? = nil
     /// บรรทัดสถานะออเดอร์ในแชท
     var events: [ChatEvent]? = nil
     /// ออเดอร์จบแล้ว: แชทลบเองเวลานี้
@@ -597,8 +601,8 @@ enum ChatEntry: Identifiable, Hashable {
 struct ChatsResponse: Decodable { let chats: [ChatRow]; let team: TeamChatRow?; let asks: [AskRow]? }
 
 /// แชทกับทีมงาน (GET /team-chat)
-struct TeamMessage: Decodable, Identifiable, Hashable { let id: String; let authorName: String?; let body: String; let createdAt: Int; let mine: Bool; let kind: String?; var reply: ChatQuote? = nil
-    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, authorName: authorName) }
+struct TeamMessage: Decodable, Identifiable, Hashable { let id: String; let authorName: String?; let body: String; let createdAt: Int; let mine: Bool; let kind: String?; var reply: ChatQuote? = nil; var sticker: String? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, authorName: authorName, sticker: sticker) }
 }
 struct TeamChatResponse: Decodable { let messages: [TeamMessage]; let `case`: TeamCase?; let help: [HelpTopic]?; let peerSeenAt: Int? }
 /// เคสล่าสุดกับทีมงาน · ให้ดาวได้ภายใน 7 วันหลังปิด

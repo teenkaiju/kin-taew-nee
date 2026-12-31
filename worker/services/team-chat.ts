@@ -1,3 +1,4 @@
+import { saidMeta } from "./stickers.ts";
 import { names } from "./pick.ts";
 import { openChat, openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
 import type { Env } from "../types.ts";
@@ -25,6 +26,7 @@ export type TeamMsg = {
   created_at: number;
   mine: boolean;
   reply?: Quote;
+  sticker?: string;
 };
 
 export const cleanTeamBody = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, TEAM_CHAT_MAX) : "");
@@ -84,7 +86,15 @@ export async function postTeamMessage(
   authorId: string | null,
   body: string,
   at: number,
-  opt: { topic?: unknown; closing?: boolean; photo?: string; id?: string; reply_to?: string | null; later?: (p: Promise<unknown>) => void } = {}
+  opt: {
+    topic?: unknown;
+    closing?: boolean;
+    photo?: string;
+    id?: string;
+    reply_to?: string | null;
+    sticker?: string;
+    later?: (p: Promise<unknown>) => void;
+  } = {}
 ) {
   const before = await env.DB.prepare("SELECT last_at, last_customer_at, last_team_at, seen_customer, seen_team FROM team_threads WHERE user_id = ?")
     .bind(userId)
@@ -94,7 +104,8 @@ export async function postTeamMessage(
   // photo = รหัสข้อความที่เป็นชื่อไฟล์รูปด้วย (team/{ลูกค้า}/{รหัส})
   const id = opt.photo ?? opt.id ?? newId();
   const mine = sender === "customer";
-  const [sealed, meta] = await Promise.all([sealChat(env, body), opt.reply_to ? sealChat(env, JSON.stringify({ reply_to: opt.reply_to })) : null]);
+  const extra = saidMeta(opt.sticker, opt.reply_to);
+  const [sealed, meta] = await Promise.all([sealChat(env, body), extra ? sealChat(env, JSON.stringify(extra)) : null]);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO team_messages (id, user_id, sender, author_id, body, created_at, kind, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
       id,
@@ -103,7 +114,7 @@ export async function postTeamMessage(
       authorId,
       sealed,
       t,
-      opt.closing ? "system" : opt.photo ? "image" : "text",
+      opt.closing ? "system" : opt.photo ? "image" : opt.sticker ? "sticker" : "text",
       meta
     ),
     ...(opt.closing ? [] : touchCase(env, "customer", userId, mine ? "user" : "team", t, opt.topic)),
@@ -116,11 +127,7 @@ export async function postTeamMessage(
            ON CONFLICT(user_id) DO UPDATE SET last_at = ?2, last_team_at = ?2, seen_team = ?2`
     ).bind(userId, t),
   ]);
-  const told = teamRoomChanged(
-    env,
-    teamRoom(userId),
-    opt.closing || opt.photo ? undefined : { id, body, created_at: t, from: sender, ...(opt.reply_to ? { reply_to: opt.reply_to } : {}) }
-  );
+  const told = teamRoomChanged(env, teamRoom(userId), opt.closing || opt.photo ? undefined : { id, body, created_at: t, from: sender, ...extra });
   if (opt.later) opt.later(told);
   else await told;
   const waiting = before ? (mine ? before.last_customer_at > before.seen_team : before.last_team_at > before.seen_customer) : false;
