@@ -43,8 +43,10 @@ final class LiveOrders {
             // ยกเลิกเองก่อนจ่าย: หายเลย ไม่ต้องบอกซ้ำ
             if state.ended { return await end(card, state, now: card.content.state.unpaid) }
             await card.update(content(state))
+            Self.trace("on")
             return
         }
+        Self.trace("start enabled=\(ActivityAuthorizationInfo().areActivitiesEnabled) used=\(started.contains(key)) app=\(UIApplication.shared.applicationState.rawValue) phase=\(d.live?.phase ?? "-")")
         guard let state = d.live, !state.ended, ActivityAuthorizationInfo().areActivitiesEnabled, !started.contains(key),
               UIApplication.shared.applicationState == .active else { return }
         let info = OrderLiveAttributes(
@@ -55,6 +57,16 @@ final class LiveOrders {
             ?? (try? Card.request(attributes: info, content: content(state), pushType: nil)) else { return }
         started.append(key)
         listen(card)
+        Self.trace("on")
+    }
+
+    /// ชุดทดสอบเท่านั้น: "on" = การ์ดขึ้นแล้ว ส่งสัญญาณให้ PhoneTests.testALive รอของจริงแทนรอเวลา
+    private static func trace(_ make: @autoclosure () -> String) {
+        #if DEBUG
+        let what = make()
+        NSLog("KTN-LIVE %@", what)
+        if what == "on" { CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.kintaewnee.customer.live-on" as CFString), nil, nil, true) }
+        #endif
     }
 
     /// หลังโหลดรายการออเดอร์: จบการ์ดของออเดอร์ที่ไม่ค้างแล้ว

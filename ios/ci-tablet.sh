@@ -26,5 +26,7 @@ TEST_RUNNER_SHOTS="$OUT" TEST_RUNNER_SHOT_SUFFIX="${SHOT_SUFFIX:-}" xcodebuild -
 CODE=$?
 grep -E "error:|^Test Case.*(passed|failed|skipped)" "$KIND.log" | sort -u | head -60
 [ $CODE = 0 ] || tail -20 "$KIND.log"
+# ไม่ผ่าน: แจ้งเตือนสดเริ่มหรือไม่เริ่มเพราะอะไร (LiveOrders.trace)
+[ $CODE = 0 ] || xcrun simctl spawn "$DEVICE" log show --last 30m --style compact --predicate 'eventMessage CONTAINS "KTN-LIVE"' 2> /dev/null | grep -oE "KTN-LIVE .*" | uniq -c | tail -30
 xcrun simctl shutdown "$DEVICE"
 exit $CODE
