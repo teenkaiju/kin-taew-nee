@@ -354,7 +354,7 @@ final class PhoneTests: XCTestCase {
         func look(_ t0: Date, _ tag: String) {
             out.append("\(tag) t=\(String(format: "%.1f", Date().timeIntervalSince(t0))) line=\(line.exists ? "\(line.frame)" : "-") hit=\(line.exists && line.isHittable) toast=\(toast.exists ? "\(toast.frame)" : "-") sticker=\(app.buttons["สติกเกอร์"].firstMatch.frame) chip=\(app.buttons["กำลังทำให้อยู่"].firstMatch.frame)")
         }
-        for round in 0 ..< 8 {
+        for round in 0 ..< 12 {
             open("?chat=ci-o2", as: "shop1", ["-ktn.oldNote", round % 2 == 0 ? "YES" : "NO"])
             let said = app.staticTexts["สวัสดีค่ะ ขอน้ำจิ้มเพิ่มได้ไหมคะ"].firstMatch
             _ = said.waitForExistence(timeout: 15)
@@ -368,17 +368,14 @@ final class PhoneTests: XCTestCase {
             _ = line.waitForExistence(timeout: 10)
             for _ in 0 ..< 20 where app.buttons["ใส่ฟรี"].firstMatch.exists { usleep(100_000) }
             let mode = round % 2
-            look(t0, "R\(round) \(mode == 0 ? "SWIPE" : "JUMP")")
-            if mode == 0 {
-                shot("diag")
-                var n = 0
-                for _ in 0 ..< 6 where !line.isHittable { app.swipeUp(velocity: .slow); n += 1 }
-                look(t0, "swiped\(n)")
-            } else {
-                tap(app.buttons["ไปข้อความล่าสุด"].firstMatch, "ไปข้อความล่าสุด")
-                look(t0, "jumped")
+            out.append("R\(round) \(mode == 0 ? "SWIPE" : "JUMP")")
+            shot("diag")
+            // เหมือน test2ChatNotes ทุกขั้น: 0 = แบบเดิม · 1 = แบบที่แก้
+            if mode == 1 {
+                let down = app.buttons["ไปข้อความล่าสุด"].firstMatch
+                if down.exists { tap(down, "ไปข้อความล่าสุด") }
             }
-            line.tap()
+            tap(line, "บรรทัดหมายเหตุ")
             var ok = remove.waitForExistence(timeout: 6)
             out.append("tap1=\(ok)")
             if !ok {
