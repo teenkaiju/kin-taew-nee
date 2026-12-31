@@ -1,5 +1,6 @@
 /** ตอบกลับข้อความ ใช้ทุกห้องแชท (#212): ข้อความเดิมย่อในกล่อง แถบเหนือช่องพิมพ์ และกล่อง "ยกเลิกข้อความแล้ว" */
 import type { Author } from "@/components/chat/types.ts";
+import { Sticker, stickerOf } from "@/components/Stickers.tsx";
 import { kcIcon, type KcIcon } from "@/components/kc-icons.tsx";
 import { t } from "@/lib/i18n.ts";
 
@@ -20,13 +21,16 @@ const ICON: Record<string, KcIcon> = { image: "photo", extra: "qr", order: "rece
 export function quoteText(q: Quote) {
   if (q.gone === "deleted") return t("ข้อความเดิมถูกลบแล้ว");
   if (q.gone === "unsent" || q.kind === "unsent") return t("ข้อความเดิมถูกยกเลิก");
+  if (stickerOf(q)) return t("สติกเกอร์");
   return q.kind === "image" ? t("รูปภาพ") : q.kind === "text" ? q.body : t(q.body);
 }
 
 function Inside({ q, who }: { q: Quote; who: string }) {
   const icon = q.gone ? undefined : ICON[q.kind];
+  const code = q.gone ? undefined : stickerOf(q);
   return (
     <>
+      {code && <Sticker code={code} small />}
       {icon && <span className="ic">{kcIcon(icon, 18)}</span>}
       <span className="tx">
         <b>{who}</b>

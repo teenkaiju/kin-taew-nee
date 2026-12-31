@@ -1,14 +1,14 @@
 /**
  * ห้องแชทของออเดอร์ (ใช้ทั้งลูกค้า ร้าน และคนส่ง) ตามแคนวาส "ระบบแชท" · ไฟล์นี้ประกอบส่วนต่าง ๆ เข้าด้วยกันเท่านั้น
  * - ข้อมูลและการส่ง: chat/useOrderRoom.ts · แถวในห้อง: chat/ChatRows.tsx · เนื้อหาแต่ละแบบ: chat/MessageBody.tsx
- * - แถบพิมพ์: chat/Composer.tsx · แผง ＋: chat/CustomerMenu.tsx (ลูกค้า) ShopChatMenu.tsx (ร้าน) · ข้อความด่วน: chat/quick.ts
+ * - แถบพิมพ์: chat/Composer.tsx · แผง ＋: chat/CustomerMenu.tsx (ลูกค้า) ShopChatMenu.tsx (ร้าน) · ข้อความด่วน: shared/chat-quick.ts (เซิร์ฟเวอร์เลือกให้) · สติกเกอร์: Stickers.tsx
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { ChatRows, picOf } from "@/components/chat/ChatRows.tsx";
 import { Composer, usePhotoPicker } from "@/components/chat/Composer.tsx";
 import { CustomerSheetPanel, CustomerTiles, type CustomerSheet } from "@/components/chat/CustomerMenu.tsx";
 import { satangText } from "@/components/chat/money.ts";
-import { customerQuick, shopQuick } from "@/components/chat/quick.ts";
+import { useStickers } from "@/components/Stickers.tsx";
 import { ClosedRoom, EmptyRoom, OrderBar, RoomSkeleton } from "@/components/chat/RoomStates.tsx";
 import type { ChatResp } from "@/components/chat/types.ts";
 import { useOrderRoom } from "@/components/chat/useOrderRoom.ts";
@@ -87,6 +87,10 @@ export function ChatPanel({
     room.say(body, files, body ? actions.take() : undefined);
     stick.toEnd();
   };
+  const stickers = useStickers((code) => {
+    room.sendSticker(code, actions.take());
+    stick.toEnd();
+  }, closeMenus);
   const send = () => {
     const body = room.takeDraft();
     if (body) say(body);
@@ -135,7 +139,7 @@ export function ChatPanel({
         <ShopChatMenu
           orderId={orderId}
           status={order?.status ?? ""}
-          quick={shopQuick(room.courier, room.ownQuick)}
+          quick={room.courier ? room.quickNow : (room.ownQuick ?? room.quickNow)}
           rider={room.courier}
           shop={room.shop}
           busy={busy}
@@ -154,9 +158,9 @@ export function ChatPanel({
       {open && !!deletesAt && (
         <p className="kc-left">{t("ออเดอร์จบแล้ว คุยต่อได้อีก {0} ชม. แล้วแชทนี้ลบเอง", { 0: Math.max(1, Math.ceil((deletesAt - Date.now() / 1000) / 3600)) })}</p>
       )}
-      {open && isCustomer && !deletesAt && !sheet && !menu && !room.text && (
+      {open && !!room.quickNow.length && !sheet && !menu && !stickers.open && !room.text && (
         <div className="kc-quick" role="group" aria-label={t("ข้อความด่วน")}>
-          {customerQuick(order?.method).map((q) => (
+          {room.quickNow.map((q) => (
             <button key={q} type="button" onClick={() => say(q)}>
               {t(q)}
             </button>
@@ -170,13 +174,22 @@ export function ChatPanel({
           room={room}
           picker={picker}
           menuOpen={menu || !!sheet}
-          onMenu={() => (menu || sheet ? closeMenus() : setMenu(true))}
-          onFocus={() => setMenu(false)}
+          onMenu={() => {
+            stickers.close();
+            if (menu || sheet) closeMenus();
+            else setMenu(true);
+          }}
+          onFocus={() => {
+            setMenu(false);
+            stickers.close();
+          }}
+          sticker={stickers.button}
           onPick={photos.pick}
           onShoot={(f) => say("", [f])}
           onSend={send}
         />
       )}
+      {open && me && stickers.panel}
       {photos.layer}
       {actions.layer}
       {unsend.layer}

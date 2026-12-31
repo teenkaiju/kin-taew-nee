@@ -1,5 +1,6 @@
 /** ข้อมูลและการส่งของห้องแชทออเดอร์ ไม่มีหน้าตา · หน้าจออยู่ใน ChatPanel.tsx */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { stickerText, type StickerCode } from "../../../shared/stickers.ts";
 import { quoteOf } from "@/components/useMessageActions.tsx";
 import type { ChatResp, Msg } from "@/components/chat/types.ts";
 import type { RoomCtx } from "@/components/OrderRoomCards.tsx";
@@ -105,7 +106,7 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
       if (!me) return;
       const mine = m.from === me;
       const by = m.courier && !mine ? { role: "courier" as const, name: null, me: false } : null;
-      put({ id: m.id, body: m.body, created_at: m.created_at, mine, kind: "text", by }, m.reply_to);
+      put({ id: m.id, body: m.body, created_at: m.created_at, mine, kind: m.sticker ? "sticker" : "text", sticker: m.sticker, by }, m.reply_to);
     },
     [me, put]
   );
@@ -113,7 +114,10 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
   const out = useOutbox(path, (m) => {
     haptic("success");
     seenIds.current?.add(String(m.id));
-    put({ id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: m.photo ? "image" : "text" }, m.reply_to);
+    put(
+      { id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: m.photo ? "image" : m.sticker ? "sticker" : "text", sticker: m.sticker },
+      m.reply_to
+    );
     live.sent();
     load(); // รูป ข้อความตอบอัตโนมัติ และ "อ่านแล้ว" มาตามหลัง
   });
@@ -130,6 +134,11 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     setError(null);
     for (const f of files) out.sendPhoto(f);
     if (body) out.send(body, replyTo ? { reply_to: replyTo } : undefined);
+  }
+
+  function sendSticker(code: StickerCode, replyTo?: string) {
+    setError(null);
+    out.send(stickerText(code), { kind: "sticker", sticker: code, ...(replyTo ? { reply_to: replyTo } : {}) });
   }
 
   /** หยิบข้อความที่พิมพ์อยู่ไปส่ง แล้วล้างช่องพิมพ์ */
@@ -195,6 +204,7 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     peerSeen: info?.peer_seen_at ?? 0,
     peerTyping: live.peerTyping || (!!info?.peer_typing && !live.connected),
     ownQuick: info?.quick ?? null,
+    quickNow: info?.quick_now ?? [],
     shop: info?.shop ?? null,
     /** ถึงเซิร์ฟเวอร์แล้วแต่คำตอบยังไม่กลับมา: เห็นข้อความเดียว ไม่ซ้อนกัน */
     pending: out.items.filter((p) => !msgs?.some((m) => m.id === p.id)),
@@ -205,6 +215,7 @@ export function useOrderRoom({ orderId, rider, onSeen, onData }: Options) {
     setText,
     type,
     say,
+    sendSticker,
     takeDraft,
     post,
     answerSwap,

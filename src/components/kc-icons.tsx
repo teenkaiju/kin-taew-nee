@@ -38,6 +38,7 @@ export const KC_ICON = {
   bellOff: "M6 9a6 6 0 0 1 .5-2.4M9.5 3.6A6 6 0 0 1 18 9c0 6 3 8 3 8H8M3 17h2M10 21a2 2 0 0 0 4 0M3 3l18 18",
   next: "M9 5l7 7-7 7",
   reply: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v3",
+  smile: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 14.5s1.2 2 3.5 2 3.5-2 3.5-2M9 9.5v.01M15 9.5v.01",
   copy: "M9 9h11v11H9zM15 9V4H4v11h5",
   qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 20h1M20 14v1",
   again: "M20 11a8 8 0 1 0-2 6M20 5v6h-6",

@@ -11,6 +11,8 @@ export type Msg = {
   kind?: string;
   meta?: any;
   by?: Author | null;
+  /** รหัสสติกเกอร์ (kind = sticker) */
+  sticker?: string;
   /** ตอบกลับข้อความไหน */
   reply?: Quote;
   /** คนที่เปิดอยู่ยกเลิกข้อความนี้ได้ถึงเวลานี้ · ไม่มี = ยกเลิกไม่ได้ */
@@ -37,6 +39,8 @@ export type ChatResp = {
   events?: ChatEvent[];
   /** ร้าน: ข้อความด่วนที่ตั้งเอง */
   quick?: string[] | null;
+  /** ข้อความด่วนของคนที่เปิดอยู่ ตามสถานะออเดอร์ตอนนี้ */
+  quick_now?: string[];
   /** ออเดอร์จบแล้ว: คุยต่อได้ถึงเวลานี้ แล้วแชทลบเอง */
   deletes_at?: number | null;
 };

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { CASE_KINDS, CaseCard } from "@/components/CaseHelp.tsx";
 import { dayLabel, Receipt, receiptMarks, sameGroup } from "@/components/ChatBits.tsx";
 import { PhotoRow, type Pic } from "@/components/ChatPhotos.tsx";
+import { Sticker, stickerOf } from "@/components/Stickers.tsx";
 import { QuoteBox, type Quote } from "@/components/ChatReply.tsx";
 import { Rich } from "@/components/ChatRoomParts.tsx";
 import { MoreButton } from "@/components/MessageMenu.tsx";
@@ -87,15 +88,16 @@ export function SupportRows({ messages, peerSeen, photos, picOf, onPhoto, who, g
 
   function bubble(m: SupportMsg, next: SupportMsg | undefined, follows: boolean) {
     const gone = m.kind === "unsent";
+    const code = stickerOf(m);
     return (
-      <div key={m.id} data-mid={m.id} className={`bubble ${m.mine ? "mine" : ""}${gone ? " unsent" : ""}${joined(m, next) ? " joined" : ""}`}>
+      <div key={m.id} data-mid={m.id} className={`bubble ${m.mine ? "mine" : ""}${gone ? " unsent" : code ? " bare" : ""}${joined(m, next) ? " joined" : ""}`}>
         {!m.mine && m.author_name && !follows && (
           <span className="small" style={{ fontWeight: 600 }}>
             {m.author_name}
           </span>
         )}
         {m.reply && <QuoteBox q={m.reply} who={who(m.reply)} />}
-        <span>{gone ? t(m.body) : <Rich text={m.body} />}</span>
+        {code ? <Sticker code={code} /> : <span>{gone ? t(m.body) : <Rich text={m.body} />}</span>}
         {!joined(m, next) && (
           <time className="small">
             {timeTH(m.created_at)}

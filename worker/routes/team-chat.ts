@@ -21,6 +21,7 @@ import {
 } from "../services/team-chat.ts";
 import { caseState, caseView, clearOwnChat, lastCase, rateCase } from "../services/cases.ts";
 import { readReplyTo } from "../services/chat-reply.ts";
+import { readSaid } from "../services/stickers.ts";
 import { putChatPhoto, sendChatPhoto } from "../services/chat-photo.ts";
 import { deleteImage, maxSlipBytes, readImageUpload } from "../services/storage.ts";
 import { newId } from "../services/auth.ts";
@@ -53,13 +54,15 @@ teamChat.get("/team-chat", requireUser, async (c) => {
 teamChat.post("/team-chat/messages", requireUser, async (c) => {
   const user = c.var.user!;
   const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
-  const body = cleanTeamBody(input.body);
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
+  const said = readSaid(input, cleanTeamBody, "พิมพ์ข้อความก่อนส่ง");
+  if ("error" in said) return c.json(said, 400);
+  const { body, sticker } = said;
   const reply = await readReplyTo(c.env, { table: "team_messages", col: "user_id", id: user.id }, input.reply_to);
   if ("error" in reply) return c.json(reply, 400);
   const r = await postTeamMessage(c.env, user.id, "customer", user.id, body, now(), {
     topic: input.topic,
     reply_to: reply.id,
+    sticker,
     id: c.var.sendId,
     later: (p) => c.executionCtx.waitUntil(p),
   });
@@ -135,13 +138,15 @@ adminTeamChat.post("/team-chats/:userId/messages", async (c) => {
   const u = await customerOf(c.env, c.req.param("userId"));
   if (!u || u.deleted_at != null) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
   const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
-  const body = cleanTeamBody(input.body);
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
+  const said = readSaid(input, cleanTeamBody, "พิมพ์ข้อความก่อนส่ง");
+  if ("error" in said) return c.json(said, 400);
+  const { body, sticker } = said;
   const reply = await readReplyTo(c.env, { table: "team_messages", col: "user_id", id: u.id }, input.reply_to);
   if ("error" in reply) return c.json(reply, 400);
   const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, body, now(), {
     id: c.var.sendId,
     reply_to: reply.id,
+    sticker,
     later: (p) => c.executionCtx.waitUntil(p),
   });
   c.set("audit", { kind: "support", target_type: "user", target_id: u.id, detail: "ตอบลูกค้า" });

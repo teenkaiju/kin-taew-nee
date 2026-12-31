@@ -4,9 +4,11 @@ import { haptic } from "@/lib/haptics.ts";
 import { useDraft, useOutbox } from "@/lib/outbox.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { TypingDots } from "@/components/ChatBits.tsx";
-import { ChatInput, PendingNote, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
+import { ChatInput, PendingNote, pendingSticker, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
 import { QuoteBox, type Quote } from "@/components/ChatReply.tsx";
 import { SupportRows } from "@/components/SupportRows.tsx";
+import { Sticker, useStickers } from "@/components/Stickers.tsx";
+import { stickerText, type StickerCode } from "../../shared/stickers.ts";
 import { pendingMid, quoteOf, useMessageActions } from "@/components/useMessageActions.tsx";
 import type { LiveRoom } from "@/lib/chat-socket.ts";
 import type { HelpTopic } from "../../shared/help-topics.ts";
@@ -23,6 +25,7 @@ export type SupportMsg = {
   created_at: number;
   mine: boolean;
   reply?: Quote;
+  sticker?: string;
 };
 export type HelpGrant = { id: string; status: "requested" | "granted"; requested_at: number; expires_at: number | null } | null;
 export type HelpEdit = { id: string; area: string; summary: string; created_at: number; admin_name: string };
@@ -167,12 +170,22 @@ export function SupportThread({
       .map((f) => {
         const old = loaded.find((m) => m.id === f.reply_to);
         const reply = old && quoteOf(old);
-        return { id: f.id, body: f.body, created_at: f.created_at, sender: f.from, author_name: null, kind: "text", mine: f.from === side, reply };
+        return {
+          id: f.id,
+          body: f.body,
+          created_at: f.created_at,
+          sender: f.from,
+          author_name: null,
+          kind: f.sticker ? "sticker" : "text",
+          sticker: f.sticker,
+          mine: f.from === side,
+          reply,
+        };
       }),
   ];
   const out = useOutbox(sendPath, (m) => {
     haptic("success");
-    if (!m.photo) live.add({ id: m.id, body: m.body, created_at: m.created_at, from: side, reply_to: m.reply_to });
+    if (!m.photo) live.add({ id: m.id, body: m.body, created_at: m.created_at, from: side, reply_to: m.reply_to, sticker: m.sticker });
     live.sent();
     onSent();
   });
@@ -190,7 +203,7 @@ export function SupportThread({
 
   const who = (q: Quote) => (q.mine ? t("คุณ") : q.author_name || title);
   // แอดมินยกเลิกข้อความและรูปของทีมได้ภายใน 24 ชม. (การ์ดยกเลิกไม่ได้)
-  const canUndo = (m: SupportMsg) => !!onUnsend && m.mine && ["text", "image"].includes(m.kind ?? "text");
+  const canUndo = (m: SupportMsg) => !!onUnsend && m.mine && ["text", "image", "sticker"].includes(m.kind ?? "text");
   const actions = useMessageActions({
     messages: (messages ?? []).filter((m) => m.sender !== "system").map((m) => (canUndo(m) ? { ...m, unsend_until: m.created_at + 86400 } : m)),
     pending,
@@ -209,10 +222,19 @@ export function SupportThread({
     stick.toEnd();
   }
   /** ข้อความเข้าคิวส่ง พร้อมหัวข้อเคสและข้อความที่ตอบ */
-  function say(body: string) {
+  function say(body: string, sticker?: StickerCode) {
     const to = actions.take();
-    out.send(body, topic || to ? { ...(topic ? { topic } : {}), ...(to ? { reply_to: to } : {}) } : undefined);
+    const json = { ...(topic ? { topic } : {}), ...(to ? { reply_to: to } : {}), ...(sticker ? { kind: "sticker", sticker } : {}) };
+    out.send(body, Object.keys(json).length ? json : undefined);
   }
+  const stickers = useStickers(
+    (code) => {
+      setError(null);
+      say(stickerText(code), code);
+      stick.toEnd();
+    },
+    () => setPlus(false)
+  );
   const write = (v: string) => {
     setText(v);
     setPlus(false);
@@ -274,15 +296,18 @@ export function SupportThread({
             <PhotoNote items={sending} onDrop={out.drop} />
           </div>
         )}
-        {pending.slice(sending.length).map((p, i, rest) => (
-          <div key={p.key} className={`bubble-wait${p.state === "failed" ? " failed" : ""}`} data-mid={pendingMid(p)}>
-            <div className="bubble mine">
-              {actions.quoteFor(p) && <QuoteBox q={actions.quoteFor(p)!} who={who(actions.quoteFor(p)!)} />}
-              {p.preview ? <PhotoRow pics={[waiting(p)]} onOpen={photos.open} onRetry={out.retry} /> : <span>{p.body}</span>}
+        {pending.slice(sending.length).map((p, i, rest) => {
+          const code = pendingSticker(p);
+          return (
+            <div key={p.key} className={`bubble-wait${p.state === "failed" ? " failed" : ""}`} data-mid={pendingMid(p)}>
+              <div className={`bubble mine${code ? " bare" : ""}`}>
+                {actions.quoteFor(p) && <QuoteBox q={actions.quoteFor(p)!} who={who(actions.quoteFor(p)!)} />}
+                {p.preview ? <PhotoRow pics={[waiting(p)]} onOpen={photos.open} onRetry={out.retry} /> : code ? <Sticker code={code} /> : <span>{p.body}</span>}
+              </div>
+              <PendingNote item={p} next={rest[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={(v) => (write(v), actions.again(p))} />
             </div>
-            <PendingNote item={p} next={rest[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={(v) => (write(v), actions.again(p))} />
-          </div>
-        ))}
+          );
+        })}
         {live.peerTyping && <TypingDots name={title} />}
         {(asking || (caseInfo && !caseInfo.open && ratePath)) && (
           <div className="ch-wrap" ref={helpRef}>
@@ -335,7 +360,7 @@ export function SupportThread({
                 className={`kc-round${plus ? " on" : ""}`}
                 aria-expanded={plus}
                 aria-label={plus ? t("ปิดเมนู") : t("เปิดเมนู ส่งรูป ออเดอร์ หรือขอให้โทรกลับ")}
-                onClick={() => setPlus(!plus)}
+                onClick={() => (stickers.close(), setPlus(!plus))}
               >
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 5v14M5 12h14" />
@@ -353,9 +378,12 @@ export function SupportThread({
               }}
               placeholder={placeholder}
               label={placeholder}
+              onFocus={stickers.close}
+              tail={stickers.button}
             />
             <SendButton disabled={!text.trim()} />
           </form>
+          {stickers.panel}
         </>
       )}
       {photos.layer}

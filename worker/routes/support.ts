@@ -2,6 +2,7 @@ import { loadOrderItems } from "../services/orders.ts";
 import { names, pick } from "../services/pick.ts";
 import { openChat, openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
 import { readReplyTo, withReplies } from "../services/chat-reply.ts";
+import { readSaid, saidMeta } from "../services/stickers.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Env } from "../types.ts";
 import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -198,11 +199,13 @@ export async function postSupport(env: Env, shopId: string, sender: Msg["sender"
          seen_team = CASE WHEN ?5 = 'team' THEN ?2 ELSE seen_team END`
     ).bind(shopId, t, sender === "shop" ? t : 0, sender === "team" ? t : 0, sender),
   ]);
-  const replied = (opt.meta as { reply_to?: string } | undefined)?.reply_to;
   const told = teamRoomChanged(
     env,
     supportRoom(shopId),
-    (opt.kind ?? "text") === "text" && sender !== "system" ? { id, body, created_at: t, from: sender, ...(replied ? { reply_to: replied } : {}) } : undefined
+    // ข้อความและสติกเกอร์เท่านั้น: meta มีแค่รหัสสติกเกอร์และรหัสข้อความที่ตอบ (saidMeta)
+    ["text", "sticker"].includes(opt.kind ?? "text") && sender !== "system"
+      ? { id, body, created_at: t, from: sender, ...(opt.meta as object | undefined) }
+      : undefined
   );
   if (opt.later) opt.later(told);
   else await told;
@@ -282,16 +285,15 @@ shopSupport.get("/support/ws", async (c) => {
 });
 
 /** แผงเมนูในห้องแอดมิน: การ์ดที่ร้านส่งได้ · คืนข้อความสั้น (แอปรุ่นเก่าและแจ้งเตือนเห็นแค่นี้) กับรายละเอียดในการ์ด */
-type Card = { kind: string; body: string; meta?: Record<string, unknown>; topic?: string };
+type Card = { kind: string; body: string; meta?: Record<string, unknown>; topic?: string; sticker?: string };
 const CALL_TIMES = ["โทรได้เลย", "ช่วงเช้า 9:00–12:00", "ช่วงบ่าย 13:00–17:00", "ช่วงเย็น 17:00–21:00"];
 
 async function readCard(c: Context<AppEnv>, shopId: string, input: Record<string, unknown>): Promise<Card | { error: string }> {
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 500) : "";
   switch (input.kind ?? "text") {
-    case "text": {
-      const body = cleanBody(input.body);
-      return body ? { kind: "text", body } : { error: "พิมพ์ข้อความก่อนส่ง" };
-    }
+    case "text":
+    case "sticker":
+      return readSaid(input, cleanBody, "พิมพ์ข้อความก่อนส่ง");
     case "order": {
       // ออเดอร์ของร้านตัวเองเท่านั้น · ไม่ใส่ยอดเงิน ชื่อ เบอร์ หรือที่อยู่ลูกค้า (แอดมินไม่เห็นข้อมูลชุดนี้ตามกฎ)
       const o = await c.env.DB.prepare("SELECT id, code, method, status, created_at FROM orders WHERE id = ? AND shop_id = ?")
@@ -354,14 +356,15 @@ shopSupport.post("/support/messages", async (c) => {
   const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const card = await readCard(c, s.id, input);
   if ("error" in card) return c.json({ error: card.error }, 400);
-  const reply = await readReplyTo(c.env, { table: "support_messages", col: "shop_id", id: s.id }, card.kind === "text" ? input.reply_to : null);
+  const chatted = card.kind === "text" || card.kind === "sticker";
+  const reply = await readReplyTo(c.env, { table: "support_messages", col: "shop_id", id: s.id }, chatted ? input.reply_to : null);
   if ("error" in reply) return c.json(reply, 400);
   const waiting = await teamWaiting(c.env, s.id);
   const sent = await postSupport(c.env, s.id, "shop", c.var.user!.id, card.body, {
     id: c.var.sendId,
     later: (p) => c.executionCtx.waitUntil(p),
     kind: card.kind,
-    meta: reply.id ? { reply_to: reply.id } : card.meta,
+    meta: chatted ? saidMeta(card.sticker, reply.id) : card.meta,
     topic: input.kind === "problem" ? card.topic : (input.topic ?? card.topic),
   });
   // ขอให้โทรกลับต้องถึงแอดมินทุกครั้ง แม้มีข้อความค้างอ่านอยู่
@@ -532,15 +535,17 @@ adminSupport.get("/support/:shopId", async (c) => {
 adminSupport.post("/support/:shopId/messages", async (c) => {
   const shopId = c.req.param("shopId");
   const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
-  const body = cleanBody(input.body);
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
+  const said = readSaid(input, cleanBody, "พิมพ์ข้อความก่อนส่ง");
+  if ("error" in said) return c.json(said, 400);
+  const { body } = said;
   const shop = await c.env.DB.prepare("SELECT id, name, owner_id FROM shops WHERE id = ?").bind(shopId).first<{ id: string; name: string; owner_id: string }>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
   const reply = await readReplyTo(c.env, { table: "support_messages", col: "shop_id", id: shopId }, input.reply_to);
   if ("error" in reply) return c.json(reply, 400);
   const sent = await postSupport(c.env, shopId, "team", c.var.user!.id, body, {
     id: c.var.sendId,
-    meta: reply.id ? { reply_to: reply.id } : undefined,
+    kind: said.kind,
+    meta: saidMeta(said.sticker, reply.id),
     later: (p) => c.executionCtx.waitUntil(p),
   });
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ตอบร้าน" });

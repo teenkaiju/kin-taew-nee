@@ -1,3 +1,4 @@
+import { saidMeta } from "./stickers.ts";
 import { ids, names, pick } from "./pick.ts";
 import type { Env } from "../types.ts";
 import { openChat, openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
@@ -97,7 +98,7 @@ export async function postAsk(
   sender: AskSender,
   body: string,
   at: number,
-  opt: { auto?: string | null; id?: string; author?: string; reply_to?: string | null } = {}
+  opt: { auto?: string | null; id?: string; author?: string; reply_to?: string | null; sticker?: string } = {}
 ) {
   const old = await env.DB.prepare("SELECT * FROM ask_chats WHERE shop_id = ? AND customer_id = ?").bind(shopId, customerId).first<AskChat>();
   // หมดอายุแล้วแต่ cron ยังไม่ลบ: เริ่มห้องใหม่ ข้อความเก่าต้องไม่กลับมา
@@ -107,8 +108,9 @@ export async function postAsk(
   const t = Math.max(at, (live?.last_at ?? 0) + 1);
   const reply = sender === "customer" && opt.auto && t - (live?.auto_at ?? 0) >= AUTO_GAP_SEC ? opt.auto : null;
   const mid = opt.id ?? newId();
-  const meta = opt.reply_to ? await sealChat(env, JSON.stringify({ reply_to: opt.reply_to })) : null;
-  const insert = "INSERT INTO ask_messages (id, chat_id, sender, body, auto, created_at, meta, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+  const extra = saidMeta(opt.sticker, opt.reply_to);
+  const meta = extra ? await sealChat(env, JSON.stringify(extra)) : null;
+  const insert = "INSERT INTO ask_messages (id, chat_id, sender, body, auto, created_at, meta, author_id, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
   await env.DB.batch([
     ...(old && !live ? deleteAsk(env.DB, "id = ?", old.id) : []),
     ...(live
@@ -123,8 +125,8 @@ export async function postAsk(
             t
           ),
         ]),
-    env.DB.prepare(insert).bind(mid, id, sender, await sealChat(env, body), 0, t, meta, opt.author ?? null),
-    ...(reply ? [env.DB.prepare(insert).bind(newId(), id, "shop", await sealChat(env, reply), 1, t + 1, null, null)] : []),
+    env.DB.prepare(insert).bind(mid, id, sender, await sealChat(env, body), 0, t, meta, opt.author ?? null, opt.sticker ? "sticker" : "text"),
+    ...(reply ? [env.DB.prepare(insert).bind(newId(), id, "shop", await sealChat(env, reply), 1, t + 1, null, null, "text")] : []),
     // ข้อความอัตโนมัติไม่นับว่าร้านอ่านแล้ว
     env.DB.prepare(`UPDATE ask_chats SET last_at = ?, seen_${sender} = ?${reply ? ", auto_at = ?" : ""} WHERE id = ?`).bind(
       ...(reply ? [t + 1, t, t, id] : [t, t, id])
@@ -134,7 +136,7 @@ export async function postAsk(
   const [, , waiting] = await Promise.all([
     chatSignal(env, askRoom(shopId, customerId), {
       t: "changed",
-      msg: { id: mid, body, created_at: t, from: sender, ...(opt.reply_to ? { reply_to: opt.reply_to } : {}) },
+      msg: { id: mid, body, created_at: t, from: sender, ...extra },
     }),
     shopChanged(env, shopId),
     live
