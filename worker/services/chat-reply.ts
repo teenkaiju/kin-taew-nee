@@ -45,6 +45,9 @@ export async function withReplies<T extends Row>(list: T[], who: (m: T) => objec
   if (miss.length) for (const m of await older(miss)) byId.set(m.id, m);
   return list.map((m) => {
     const id = replyTo(m.meta);
-    return id ? { ...m, reply: quote(id, byId.get(id), who) } : m;
+    if (!id) return m;
+    // แอปรุ่นเก่าเห็น meta ในข้อความธรรมดาแล้ววาดเป็นการ์ด: ส่งออกไปแค่ช่อง reply
+    const { reply_to: _id, ...rest } = m.meta as Record<string, unknown>;
+    return { ...m, meta: Object.keys(rest).length ? rest : null, reply: quote(id, byId.get(id), who) };
   });
 }

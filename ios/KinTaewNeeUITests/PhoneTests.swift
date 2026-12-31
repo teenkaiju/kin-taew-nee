@@ -79,6 +79,14 @@ final class PhoneTests: XCTestCase {
         sleep(2)
     }
 
+    /// กดค้างที่ข้อความของเราให้เมนูขึ้น (กรอบข้อความชิดขวา)
+    private func hold(_ text: String) {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
+        guard e.waitForExistence(timeout: 20) else { return XCTFail("ไม่เจอข้อความ \(text)") }
+        e.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.3)).withOffset(CGVector(dx: -16, dy: 0)).press(forDuration: 1.2)
+        sleep(1)
+    }
+
     /// แท็บของแถบล่างที่วาดเอง
     private func tab(_ title: String) {
         let b = wait { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > app.frame.height - 120 } }
@@ -296,6 +304,25 @@ final class PhoneTests: XCTestCase {
         sleep(3)
         sees("ส่งแล้ว", "สถานะใต้ข้อความล่าสุด")
         shot("17d-ask")
+        // กดค้าง: ตอบกลับ แล้วยกเลิกข้อความ
+        hold("ok")
+        sees("ยกเลิกข้อความ", "เมนูของข้อความ")
+        shot("17l-message-menu")
+        button("ตอบกลับ")
+        sees("ตอบกลับข้อความของคุณ", "แถบเหนือช่องพิมพ์")
+        app.textFields["พิมพ์ข้อความ"].firstMatch.tap()
+        app.typeText("two")
+        shot("17m-reply-bar")
+        button("ส่งข้อความ")
+        sees("ตอบกลับ คุณ: ok", "ข้อความเดิมในกรอบ")
+        shot("17n-replied")
+        hold("two")
+        button("ยกเลิกข้อความ")
+        sees("ร้านอาจอ่านไปแล้ว", "แผ่นถามก่อนยกเลิก")
+        shot("17o-unsend-ask")
+        button("ยกเลิกข้อความ")
+        sees("คุณยกเลิกข้อความแล้ว", "หลังยกเลิกข้อความ")
+        shot("17p-unsent")
         back()
         shot("17e-chats-after")
         // แตะค้างแล้วลบแชทถามก่อนสั่ง

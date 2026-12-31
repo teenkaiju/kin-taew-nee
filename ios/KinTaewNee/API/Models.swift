@@ -412,6 +412,11 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     var by: Author? = nil
     /// ชื่อฝั่งร้านใต้ข้อความ
     var who: String { by?.role == "courier" ? "คนส่ง" : "ร้าน" }
+    /// ข้อความนี้ตอบข้อความไหน
+    var reply: ChatQuote? = nil
+    /// เรายกเลิกข้อความนี้ได้ถึงเวลานี้
+    var unsendUntil: Int? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, by: by.map { .init(role: $0.role) }) }
     /// text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
@@ -571,7 +576,9 @@ enum ChatEntry: Identifiable, Hashable {
 struct ChatsResponse: Decodable { let chats: [ChatRow]; let team: TeamChatRow?; let asks: [AskRow]? }
 
 /// แชทกับทีมงาน (GET /team-chat)
-struct TeamMessage: Decodable, Identifiable, Hashable { let id: String; let authorName: String?; let body: String; let createdAt: Int; let mine: Bool; let kind: String? }
+struct TeamMessage: Decodable, Identifiable, Hashable { let id: String; let authorName: String?; let body: String; let createdAt: Int; let mine: Bool; let kind: String?; var reply: ChatQuote? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, authorName: authorName) }
+}
 struct TeamChatResponse: Decodable { let messages: [TeamMessage]; let `case`: TeamCase?; let help: [HelpTopic]?; let peerSeenAt: Int? }
 /// เคสล่าสุดกับทีมงาน · ให้ดาวได้ภายใน 7 วันหลังปิด
 struct TeamCase: Decodable, Hashable { let no: Int; let title: String; let open: Bool; let canRate: Bool; let stars: Int?; var deletesAt: Int? = nil }

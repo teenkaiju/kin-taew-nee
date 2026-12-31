@@ -24,6 +24,7 @@ struct TeamChatView: View {
     /// ข้อความล่าสุดของทีมงานที่เห็นแล้ว (nil = เพิ่งเปิดห้อง ยังไม่ดัง)
     @State private var heard: String?
     @State private var viewing: PhotoStart?
+    @StateObject private var actions = ChatActions()
     @State private var allPhotos = false
     @FocusState private var typing: Bool
 
@@ -37,7 +38,8 @@ struct TeamChatView: View {
             if session.isLoggedIn { room } else { LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อแชทกับทีมงาน") }
         }
         .background(Theme.bgSoft)
-        .chatPhotos(photos, viewing: $viewing, all: $allPhotos, picking: .constant(false))
+        .chatPhotos(photos, viewing: $viewing, all: $allPhotos, picking: .constant(false), menu: photoMenu)
+        .onChange(of: actions.reply) { _, q in if q != nil { typing = true } }
         .toolbar {
             if !photos.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -69,7 +71,7 @@ struct TeamChatView: View {
                             .padding(.top, 48)
                         }
                         let marks = receiptMarks(list.filter { $0.kind != "system" }, mine: \.mine) { peerSeen >= $0.createdAt }
-                        let runs = PhotoRuns(list) { m in m.kind == "image" ? (who: m.mine ? "me" : m.authorName ?? "", at: m.createdAt) : nil }
+                        let runs = photoRuns(list)
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, m in
                             if i == 0 || dayText(list[i - 1].createdAt) != dayText(m.createdAt) {
                                 Text(dayText(m.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
@@ -80,20 +82,22 @@ struct TeamChatView: View {
                                 Text("\(m.body) · \(timeText(m.createdAt))").font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity).id(m.id)
                             } else if let n = runs.starts[i] {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    PhotoRow(pics: list[i..<(i + n)].map(pic)) { viewing = PhotoStart(pics: photos, first: $0.id) }
+                                    PhotoRow(pics: list[i..<(i + n)].map(pic), menu: photoMenu) { viewing = PhotoStart(pics: photos, first: $0.id) }
                                     Text(timeText(list[i + n - 1].createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
                                 }
+                                .hitGlow(actions.hit == m.id)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .id(m.id)
                             } else if !runs.inside.contains(i) {
                                 let next = i + 1 < list.count && list[i + 1].kind != "system" ? list[i + 1] : nil
                                 let joined = marks[m.id] == nil && next.map { sameGroup(m.mine, m.createdAt, $0.mine, $0.createdAt) } == true
-                                SayBubble(text: m.body, mine: m.mine, meta: joined ? nil : (m.mine ? "" : m.authorName.map { "\($0) · " } ?? "") + timeText(m.createdAt), read: marks[m.id])
+                                let meta: String? = joined ? nil : (m.mine ? "" : m.authorName.map { "\($0) · " } ?? "") + timeText(m.createdAt)
+                                SayBubble(text: m.body, mine: m.mine, meta: meta, read: marks[m.id], quote: m.reply, who: who, actions: actions, menu: menu(m))
                                     .padding(.bottom, joined ? -8 : 0)
                                     .id(m.id)
                             }
                         }
-                        PendingSays(items: pending) { text = $0 }
+                        PendingSays(items: pending, quote: { id in messages?.first { $0.id == id }?.quote }, who: who, actions: actions) { text = $0 }
                         if peerTyping, !asking { TypingBubble(name: Self.name) }
                         if let info, !info.open, !list.isEmpty { ClosedChatRow(deletesAt: info.deletesAt, busy: busy) { Task { await clearChat() } } }
                         if let info, !info.open { RateCaseCard(info: info, send: { s, n in Task { await rate(info.no, s, n) } }, busy: busy).id("rate\(info.no)") }
@@ -114,6 +118,7 @@ struct TeamChatView: View {
                 proxy: proxy, count: (messages?.count ?? 0) + pending.count + (peerTyping ? 1 : 0),
                 newest: messages?.last { !$0.mine && $0.kind != "system" }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
             ))
+            .jumps(actions, proxy, row: rowOf)
             .onChange(of: messages?.count) { _, _ in if asking { withAnimation { proxy.scrollTo("help", anchor: .bottom) } } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if messages != nil, !asking { composer } else { ErrorBanner(message: error).padding(error == nil ? 0 : 16) } }
@@ -124,9 +129,24 @@ struct TeamChatView: View {
         ChatPic(id: m.id, path: "/team-chat/photos/\(m.id)", who: m.mine ? "คุณ" : "ทีมงาน", at: m.createdAt)
     }
 
+    private func who(_ q: ChatQuote) -> String { q.mine ? "คุณ" : q.authorName ?? "ทีมงาน" }
+    private func menu(_ m: TeamMessage) -> MessageMenu? {
+        m.kind == "system" ? nil : MessageMenu(actions: actions, quote: m.quote, open: !asking, copy: m.kind == "image" ? nil : m.body)
+    }
+    private func photoMenu(_ p: ChatPic) -> MessageMenu? { messages?.first { $0.id == p.id }.flatMap(menu) }
+    /// รูปหลายใบอยู่แถวของรูปใบแรก
+    private func rowOf(_ id: String) -> String? {
+        guard let list = messages, let i = list.firstIndex(where: { $0.id == id }) else { return nil }
+        return list[photoRuns(list).row(i)].id
+    }
+    private func photoRuns(_ list: [TeamMessage]) -> PhotoRuns {
+        PhotoRuns(list) { m in m.kind == "image" ? (who: m.mine ? "me" : m.authorName ?? "", at: m.createdAt) : nil }
+    }
+
     private var composer: some View {
         VStack(spacing: 8) {
             ErrorBanner(message: error)
+            ReplyBar(actions: actions, who: who)
             HStack(spacing: 10) {
                 TextField("พิมพ์ข้อความถึงทีมงาน", text: $text, axis: .vertical)
                     .font(.kBody)
@@ -175,7 +195,7 @@ struct TeamChatView: View {
     /// เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดก็ส่งให้เองเมื่อกลับมา
     private func send() {
         error = nil
-        box.send(Self.path, text, topic: topic)
+        box.send(Self.path, text, topic: topic, replyTo: actions.take())
         text = ""
     }
 }

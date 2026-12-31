@@ -116,6 +116,8 @@ final class APIClient {
     }
 
     /// ส่งคำสั่งโดยไม่สนคำตอบ
+    func delete(_ path: String) async throws { try await run("DELETE", path) }
+
     func run(_ method: String, _ path: String, _ json: [String: Any?] = [:]) async throws {
         let _: EmptyResponse = try await call(method, path, json)
     }

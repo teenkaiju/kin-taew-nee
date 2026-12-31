@@ -62,6 +62,13 @@ struct PhotoRuns {
     /// รูปที่อยู่ในแถวของรูปก่อนหน้าแล้ว ไม่ต้องวาดซ้ำ
     private(set) var inside: Set<Int> = []
 
+    /// แถวที่มีรูปตำแหน่งนี้ (รูปแรกของแถว)
+    func row(_ i: Int) -> Int {
+        var k = i
+        while inside.contains(k) { k -= 1 }
+        return k
+    }
+
     init<T>(_ list: [T], photo: (T) -> (who: String, at: Int)?) {
         var i = 0
         while i < list.count {
@@ -120,6 +127,8 @@ enum ChatPhotoStore {
 /// รูปเดียวไม่ตัด · หลายรูปเป็นช่องละ 84 แถวเดียว ไม่เกิน 3 ช่อง ที่เหลือขึ้น "+จำนวน"
 struct PhotoRow: View {
     let pics: [ChatPic]
+    /// เมนูกดค้างของรูปแต่ละใบ
+    var menu: ((ChatPic) -> MessageMenu?)?
     let onOpen: (ChatPic) -> Void
 
     /// รูปที่ส่งไม่ไปต้องเห็นเสมอ ไม่ซ่อนใน +จำนวน
@@ -131,11 +140,12 @@ struct PhotoRow: View {
 
     var body: some View {
         if pics.count == 1, let p = pics.first {
-            PhotoTile(pic: p, size: p.w.flatMap { w in p.h.map { fitPhoto(w, $0) } }, radius: 16) { act(p) }.id(p.id)
+            PhotoTile(pic: p, size: p.w.flatMap { w in p.h.map { fitPhoto(w, $0) } }, radius: 16) { act(p) }.modifier(PicMenu(pic: p, menu: menu)).id(p.id)
         } else {
             HStack(spacing: 3) {
                 ForEach(Array(tiles.enumerated()), id: \.element.id) { i, p in
                     PhotoTile(pic: p, size: CGSize(width: 84, height: 84), radius: 0, more: i == 2 && pics.count > 3 ? pics.count - 2 : 0) { act(p) }
+                        .modifier(PicMenu(pic: p, menu: menu))
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -144,6 +154,19 @@ struct PhotoRow: View {
 
     private func act(_ p: ChatPic) {
         if p.sending == .failed { Outbox.shared.retry(p.id) } else if p.local == nil { onOpen(p) }
+    }
+}
+
+/// กดค้างที่รูป: รูปที่กำลังส่งเอาออกจากคิวได้ · รูปในห้องใช้เมนูเดียวกับข้อความ
+private struct PicMenu: ViewModifier {
+    let pic: ChatPic
+    let menu: ((ChatPic) -> MessageMenu?)?
+    @ViewBuilder func body(content: Content) -> some View {
+        if pic.local != nil {
+            content.contextMenu { Button("ยกเลิกข้อความ", systemImage: "trash", role: .destructive) { Outbox.shared.drop(pic.id) } }
+        } else {
+            content.messageMenu(menu?(pic))
+        }
     }
 }
 
@@ -289,6 +312,8 @@ struct PhotoStart: Identifiable {
 struct PhotoGallery: View {
     /// จำรายการตอนเปิด: มีรูปใหม่เข้ามาระหว่างดู เลขและตำแหน่งไม่กระโดด
     let pics: [ChatPic]
+    /// ตอบกลับหรือยกเลิกรูปที่กำลังดู (ปิดตัวดูรูปก่อน)
+    let menu: ((ChatPic) -> MessageMenu?)?
     @State private var at: String
     @State private var zoomed = false
     @State private var pull: CGFloat = 0
@@ -297,7 +322,8 @@ struct PhotoGallery: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(_ start: PhotoStart) {
+    init(_ start: PhotoStart, menu: ((ChatPic) -> MessageMenu?)? = nil) {
+        self.menu = menu
         pics = start.pics
         _at = State(initialValue: start.first)
     }
@@ -362,16 +388,43 @@ struct PhotoGallery: View {
     private var footer: some View {
         VStack(spacing: 14) {
             if pics.count > 1 { strip }
-            Button { Task { await save() } } label: {
-                Label(note ?? (saving ? "กำลังบันทึก…" : "บันทึกรูป"), systemImage: "square.and.arrow.down")
-                    .font(.kSubheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-                    .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            HStack(spacing: 10) {
+                let m = menu?(pics[index])
+                if let m, m.open {
+                    Button {
+                        dismiss()
+                        m.actions.reply = m.quote
+                    } label: { act("ตอบกลับ", "arrowshape.turn.up.left") }
+                }
+                Button { Task { await save() } } label: { act(note ?? (saving ? "กำลังบันทึก…" : "บันทึกรูป"), "square.and.arrow.down") }
+                    .disabled(saving)
+                if let m, m.canUnsend {
+                    Button { unsend(m) } label: {
+                        Image(systemName: "trash").font(.system(size: 17, weight: .semibold)).frame(width: 48, height: 48)
+                            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .accessibilityLabel("ยกเลิกข้อความ")
+                }
             }
             .foregroundStyle(.white)
-            .disabled(saving)
         }
         .frame(maxWidth: 520)
         .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private func act(_ title: String, _ icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.kSubheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 48)
+            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// ปิดตัวดูรูปให้จบก่อน แผ่นถามจึงขึ้นได้
+    private func unsend(_ m: MessageMenu) {
+        dismiss()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            m.actions.asking = m.quote
+        }
     }
 
     /// แถบรูปเล็ก
@@ -697,8 +750,8 @@ private func loadPicked(_ items: [PhotosPickerItem]) async -> [UIImage] {
 
 extension View {
     /// ตัวดูรูป หน้ารวมรูป และการเลือกรูปก่อนส่งของห้องนี้ · onSend = nil คือห้องที่ส่งรูปไม่ได้
-    func chatPhotos(_ pics: [ChatPic], viewing: Binding<PhotoStart?>, all: Binding<Bool>, picking: Binding<Bool>, onSend: (([UIImage], String) -> Void)? = nil) -> some View {
-        modifier(ChatPhotoLayer(pics: pics, viewing: viewing, all: all, picking: picking, onSend: onSend))
+    func chatPhotos(_ pics: [ChatPic], viewing: Binding<PhotoStart?>, all: Binding<Bool>, picking: Binding<Bool>, menu: ((ChatPic) -> MessageMenu?)? = nil, onSend: (([UIImage], String) -> Void)? = nil) -> some View {
+        modifier(ChatPhotoLayer(pics: pics, viewing: viewing, all: all, picking: picking, menu: menu, onSend: onSend))
     }
 }
 
@@ -707,6 +760,7 @@ private struct ChatPhotoLayer: ViewModifier {
     @Binding var viewing: PhotoStart?
     @Binding var all: Bool
     @Binding var picking: Bool
+    let menu: ((ChatPic) -> MessageMenu?)?
     let onSend: (([UIImage], String) -> Void)?
     @State private var items: [PhotosPickerItem] = []
     @State private var picked: PickedPhotos?
@@ -714,7 +768,7 @@ private struct ChatPhotoLayer: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(item: $viewing) { PhotoGallery($0) }
+            .fullScreenCover(item: $viewing) { PhotoGallery($0, menu: menu) }
             .sheet(isPresented: $all) { ChatPhotosPage(pics: pics) }
             .photosPicker(isPresented: $picking, selection: $items, maxSelectionCount: PickedPhotos.max, selectionBehavior: .ordered, matching: .images)
             .onChange(of: items) { _, chosen in

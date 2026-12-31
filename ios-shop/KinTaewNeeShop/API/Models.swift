@@ -608,6 +608,11 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         guard mine, let by, by.me != true, let name = by.name, !name.isEmpty else { return nil }
         return by.role == "courier" ? "\(name) คนส่ง" : name
     }
+    /// ข้อความนี้ตอบข้อความไหน
+    var reply: ChatQuote? = nil
+    /// เรายกเลิกข้อความนี้ได้ถึงเวลานี้
+    var unsendUntil: Int? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, by: by.map { .init(role: $0.role, name: $0.name, me: $0.me) }) }
     /// text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update · swap (เสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
@@ -697,6 +702,8 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
     let body: String
     let createdAt: Int
     @Flag var mine: Bool
+    var reply: ChatQuote? = nil
+    var quote: ChatQuote { ChatQuote(id: id, body: body, kind: kind, mine: mine, authorName: authorName) }
 }
 struct HelpGrant: Decodable, Hashable { let id: String; let status: String; let expiresAt: Int? }
 struct HelpEdit: Decodable, Identifiable, Hashable { let id: String; let area: String; let summary: String; let createdAt: Int; let adminName: String? }

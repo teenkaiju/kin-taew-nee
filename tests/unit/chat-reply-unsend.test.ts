@@ -84,6 +84,8 @@ test("ตอบกลับ: เห็นข้อความเดิมย่
   const [shop, cus] = [await one("own", a), await one("cus", a)];
   assert.deepEqual([shop.reply.id, shop.reply.body, shop.reply.mine, shop.reply.kind], [q, "แล้วมีช้อนส้อมให้ไหม", false, "text"]);
   assert.equal(cus.reply.mine, true);
+  // แอปรุ่นเก่าวาดข้อความที่มี meta เป็นการ์ด: ข้อความที่ตอบกลับต้องไม่มี meta
+  assert.equal(cus.meta, null);
   assert.equal(cus.body, "มี ใส่ให้แล้ว");
   const row = raw.prepare("SELECT meta FROM order_messages WHERE id = ?").get(a) as { meta: string };
   assert.match(row.meta, /^enc/);
