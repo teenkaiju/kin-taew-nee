@@ -21,7 +21,8 @@ launch() {
   sleep 7
 }
 login() { launch --es ktn.demo_email 1234 --es ktn.demo_password 1234 "$@"; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1; }
+# จอที่ขยับทุกวินาที (นับถอยหลัง) อ่านไม่ได้: คืนหน้าว่าง ไม่ใช้ของเก่า
+dump() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1 || echo "<h/>" > ui.xml; }
 at() { python3 - "$1" "${2:-first}" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 want, which = sys.argv[1], sys.argv[2]
@@ -41,7 +42,7 @@ tap() {
     [ -n "$p" ] && { adb shell input tap $p; sleep "${3:-2}"; return; }
     sleep 1
   done
-  bad "ไม่เจอ \"$1\" บนหน้าจอ"
+  bad "ไม่เจอ \"$1\" · บนจอ: $(texts)"
 }
 sees() { for _ in 1 2 3 4; do dump; [ -n "$(python3 - "$1" <<'PY'
 import sys; print("y" if sys.argv[1] in open("ui.xml", encoding="utf8").read() else "")
