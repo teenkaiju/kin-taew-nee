@@ -74,6 +74,7 @@
 | PUT | `/admin/app-version/:app` | แอดมิน | `routes/admin-system.ts` |  |
 | GET | `/admin/audit` | แอดมิน (แอดมินทดลองดูได้) | `routes/admin-audit.ts` |  |
 | GET | `/admin/backups` | แอดมิน | `routes/admin-system.ts` |  |
+| POST | `/admin/backups/photos/restore` | แอดมิน | `routes/admin-system.ts` |  |
 | POST | `/admin/banners/:id/approve` | แอดมิน | `routes/admin-billing.ts` |  |
 | POST | `/admin/banners/:id/cancel` | แอดมิน | `routes/admin-billing.ts` |  |
 | POST | `/admin/banners/:id/reject` | แอดมิน | `routes/admin-billing.ts` |  |

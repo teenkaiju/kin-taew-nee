@@ -36,6 +36,7 @@ export const AUDIT_KIND: Record<string, string> = {
   admin_roles: "สิทธิ์แอดมิน",
   maintenance: "ปิดปรับปรุง",
   app_version: "เวอร์ชันแอป",
+  photo_restore: "กู้รูปที่หาย",
   broadcast: "ประกาศถึงผู้ใช้",
   site: "เว็บกลาง",
   invite: "ตั้งค่าชวนเพื่อน",
