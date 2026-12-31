@@ -353,7 +353,7 @@ final class ShopStore: ObservableObject {
     @discardableResult
     func act(_ order: ShopOrder, _ action: String, _ json: [String: Any?] = [:]) async -> Bool {
         do {
-            try await api.run("POST", "/shop/orders/\(order.id)/\(action)", json)
+            try await order.command(action, json)
             Haptic.success()
             if action == "confirm-payment" || action == "advance" { Chime.shared.play(.done) }
             // คำขอที่กำลังวิ่งอยู่อาจเก่ากว่าปุ่มที่เพิ่งกด รอให้จบแล้วดึงใหม่

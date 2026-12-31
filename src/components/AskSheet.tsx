@@ -8,6 +8,7 @@ export function AskSheet({
   yes,
   no,
   stack = false,
+  calm = false,
   onYes,
   onClose,
 }: {
@@ -18,6 +19,8 @@ export function AskSheet({
   no: string;
   /** ปุ่มเรียงลงมา ปุ่มถอยเป็นปุ่มหลัก */
   stack?: boolean;
+  /** ปุ่มที่ทำจริงไม่ใช่เรื่องอันตราย (ไม่แดง) */
+  calm?: boolean;
   onYes: () => void;
   onClose: () => void;
 }) {
@@ -31,7 +34,7 @@ export function AskSheet({
     </button>
   );
   const go = (
-    <button key="yes" type="button" className="bad" onClick={() => (close(), onYes())}>
+    <button key="yes" type="button" className={calm ? "calm" : "bad"} onClick={() => (close(), onYes())}>
       {yes}
     </button>
   );

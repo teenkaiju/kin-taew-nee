@@ -718,6 +718,7 @@ struct ChatRoom: View {
     private var composer: some View {
         if let d = data {
             VStack(spacing: 8) {
+                UndoInRoom(order: orderId)
                 if let error { Text(error).font(.kFootnote).foregroundStyle(Theme.bad).padding(.horizontal, 16) }
                 if d.open {
                     if let at = d.deletesAt { Text("ออเดอร์จบแล้ว คุยต่อได้อีก \(max(1, (at - nowSec + 3599) / 3600)) ชม. แล้วแชทนี้ลบเอง").hint().multilineTextAlignment(.center).padding(.horizontal, 16) }

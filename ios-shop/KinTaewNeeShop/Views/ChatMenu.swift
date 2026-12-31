@@ -201,6 +201,8 @@ struct AskSheet: View {
     let no: String
     /// ปุ่มเรียงลงมา ปุ่มถอยเป็นปุ่มหลัก
     var stack = false
+    /// ปุ่มที่ทำจริงไม่ใช่เรื่องอันตราย (ไม่แดง)
+    var calm = false
     let onYes: () -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -229,7 +231,7 @@ struct AskSheet: View {
 
     private var back: some View { button(no, stack ? .white : Theme.ink, stack ? Theme.brand : Theme.fill) { dismiss() } }
     private var go: some View {
-        button(yes, Theme.bad, Theme.fill) {
+        button(yes, calm ? Theme.ink : Theme.bad, Theme.fill) {
             dismiss()
             onYes()
         }

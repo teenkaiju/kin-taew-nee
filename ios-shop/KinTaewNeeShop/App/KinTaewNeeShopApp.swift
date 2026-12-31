@@ -38,6 +38,7 @@ struct KinTaewNeeShopApp: App {
                 .tint(Theme.brand)
                 .font(.kBody)
                 .foregroundStyle(Theme.ink)
+                .modifier(UndoPlace())
                 .overlay { ToastPlace() }
                 .task { await session.start() }
                 .sheet(item: $updater.offer) { r in UpdateOfferView(rule: r) { updater.offer = nil } }

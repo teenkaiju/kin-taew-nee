@@ -21,6 +21,7 @@ import { PintoEmpty, Sheet } from "@/features/shop/components/Sheet.tsx";
 import type { Today } from "@/features/shop/ShopLayout.tsx";
 import { t } from "@/lib/i18n.ts";
 import { BOARD_EVENT, WalkinCard, type Walkin } from "@/features/shop/components/WalkinPanel.tsx";
+import { hold, stepBody } from "@/features/shop/undo.ts";
 import { BumpCount, reducedMotion, toast } from "@/lib/motion.tsx";
 
 /** พนักงานได้ยอดเงิน/ค่าแพลตฟอร์มเป็น null */
@@ -162,7 +163,11 @@ export default function OrdersPage({
     acting.current.add(id);
     setBusyIds(new Set(acting.current));
     try {
-      await api(`/shop/orders/${id}/${action}`, { method: "POST", json: body ?? {} });
+      const at = orders?.find((x) => x.id === id);
+      // รับออเดอร์และเลื่อนสถานะ: ย้อนกลับได้ 10 วินาทีก่อนลูกค้ารู้
+      const step = at && (action === "confirm-payment" || action === "advance");
+      const r = await api(`/shop/orders/${id}/${action}`, { method: "POST", json: step ? stepBody(at.status) : (body ?? {}) });
+      if (step) hold(at, r);
       if (action === "confirm-payment" || action === "advance") playSound("shop-done");
       setSlipFor(null);
       // โหลดบอร์ดใหม่ไปพร้อมอนิเมชัน ไม่ต้องรอต่อกัน

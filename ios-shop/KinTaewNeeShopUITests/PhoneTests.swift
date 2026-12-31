@@ -368,6 +368,22 @@ final class PhoneTests: XCTestCase {
         XCTAssertFalse(line.exists, "ลบแล้วบรรทัดในแชทต้องหาย")
     }
 
+    /// กดเรียกลูกค้าผิด: มีแถบนับถอยหลัง ย้อนแล้วใบเดิมกลับมาช่องกำลังทำ
+    func test2OrderUndo() {
+        open("orders")
+        tap(button("กำลังทำ "), "ช่องกำลังทำ")
+        tap(button("เรียกลูกค้า"), "เรียกลูกค้า")
+        see("แจ้งลูกค้าในอีก", 8)
+        shot("37z-undo-bar")
+        let back = app.buttons["ย้อนกลับ"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "ไม่มีปุ่มย้อนกลับ")
+        back.tap()
+        see("ยังไม่ได้แจ้งลูกค้า", 10)
+        shot("37za-undone")
+        tap(button("กำลังทำ "), "ช่องกำลังทำ")
+        see("เรียกลูกค้า")
+    }
+
     /// เก็บเงินเพิ่มด้วย QR: ใส่จำนวนเงิน ส่งในแชท แล้วยกเลิก
     func test2ChatCharge() {
         open("?chat=ci-o2")
@@ -608,6 +624,10 @@ final class PhoneTests: XCTestCase {
         tap(button("รับพร้อมกัน 2 ใบ"), "รับพร้อมกัน")
         see("รับแล้ว 2 ใบ เหลือตรวจสลิป 1")
         shot("42-accepted")
+        // ย้อนทีละใบแล้วรับใหม่: หลังบ้านต้องได้ครบเหมือนเดิม (ci-shop-verify.sh rush)
+        see("แจ้งลูกค้าในอีก")
+        see("ย้อนทั้งหมด")
+        shot("42a-undo-many")
         XCTAssertFalse(button("รับพร้อมกัน").exists, "รับแล้วหน้าออเดอร์ใหม่ต้องปิด")
     }
 

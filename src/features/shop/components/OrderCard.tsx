@@ -7,6 +7,7 @@ import { Sheet, SheetRow } from "./Sheet.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
+import { useUndo } from "@/features/shop/undo.ts";
 import { shopAsk } from "./ShopAsk.tsx";
 import {
   bankLine,
@@ -170,6 +171,8 @@ export function OrderCard({
       : o.method === "dinein" && o.table_label
         ? o.table_label
         : `${o.customer_name} · ${METHOD_TH[o.method]}`;
+  // เพิ่งกดเลื่อนสถานะ ยังไม่แจ้งลูกค้า: ปุ่มขั้นถัดไปเป็นสีอ่อน
+  const held = useUndo().held.some((h) => h.order === o.id);
   const next = CARD_NEXT[o.method][o.status];
   // ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
   const free = o.total === 0;
@@ -327,7 +330,7 @@ export function OrderCard({
               {ok ? t("รับออเดอร์ · เริ่มทำ") : t("เงินเข้าแล้ว · เริ่มทำ")}
             </button>
           ) : next ? (
-            <button className="sa-go" disabled={busy} onClick={() => act(o.id, "advance")}>
+            <button className={`sa-go${held ? " soft" : ""}`} disabled={busy} onClick={() => act(o.id, "advance")}>
               {next}
             </button>
           ) : (

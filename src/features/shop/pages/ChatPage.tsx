@@ -17,6 +17,9 @@ import { t } from "@/lib/i18n.ts";
 import { AdminRoom, GrantBox, useSupport } from "./SupportPage.tsx";
 import { BackIcon, Glyph } from "@/features/shop/icons.tsx";
 import { initialOf } from "@/lib/initial.ts";
+import { BOARD_EVENT } from "@/features/shop/components/WalkinPanel.tsx";
+import { UndoInRoom } from "@/features/shop/components/UndoBar.tsx";
+import { hold, stepBody, useUndo } from "@/features/shop/undo.ts";
 import { LastLine, type LastMsg } from "@/components/ChatBits.tsx";
 import { AskRoom, type AskData } from "@/components/AskRoom.tsx";
 import { CustomerActions } from "@/features/shop/components/CustomerActions.tsx";
@@ -166,6 +169,11 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
     load();
   }, [load]);
   useShopPolling(load, 8000);
+  const { held } = useUndo();
+  useEffect(() => {
+    window.addEventListener(BOARD_EVENT, load);
+    return () => window.removeEventListener(BOARD_EVENT, load);
+  }, [load]);
 
   // ข้อความล่าสุดอยู่บน เหมือนแอปแชททั่วไป (ไม่มีข้อความ = เวลาสั่ง) · ที่ต้องตอบมีแท็บของตัวเอง
   const lastAt = (o: ShopOrder) => o.chat_last?.at ?? o.created_at;
@@ -208,7 +216,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   async function advance(o: ShopOrder) {
     setBusy(true);
     try {
-      await api(`/shop/orders/${o.id}/advance`, { method: "POST" });
+      hold(o, await api(`/shop/orders/${o.id}/advance`, { method: "POST", json: stepBody(o.status) }));
       haptic("success");
       await load();
     } catch (e: any) {
@@ -320,7 +328,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             </span>
           </span>
           {next && !roomy && (
-            <button type="button" className="kc-btn next" disabled={busy} onClick={() => advance(cur)}>
+            <button type="button" className={`kc-btn next${held.some((h) => h.order === cur.id) ? " soft" : ""}`} disabled={busy} onClick={() => advance(cur)}>
               {next}
             </button>
           )}
@@ -347,7 +355,15 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             onDeleted={closed}
           />
         </div>
-        <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} onData={onRoom} photosRef={photosRef} />
+        <ChatPanel
+          key={cur.id}
+          orderId={cur.id}
+          peerName={cur.customer_name}
+          onSeen={() => markSeen(cur.id)}
+          onData={onRoom}
+          photosRef={photosRef}
+          foot={<UndoInRoom order={cur.id} />}
+        />
       </>
     ) : null;
 

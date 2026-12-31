@@ -7,7 +7,7 @@ extension ShopStore {
     /// สั่งงานออเดอร์อย่างเดียว ยังไม่ดึงรายการใหม่ (ให้ปุ่มขึ้นเครื่องหมายถูกก่อนการ์ดหาย)
     func post(_ order: ShopOrder, _ action: String, _ json: [String: Any?] = [:], quiet: Bool = false) async -> Bool {
         do {
-            try await APIClient.shared.run("POST", "/shop/orders/\(order.id)/\(action)", json)
+            try await order.command(action, json)
             if !quiet {
                 Haptic.success()
                 Chime.shared.play(.done)
@@ -32,6 +32,14 @@ extension ShopStore {
 }
 
 extension ShopOrder {
+    /// รับออเดอร์และเลื่อนสถานะย้อนกลับได้ 10 วินาที (UndoStep.swift) · คำสั่งอื่นมีผลทันที
+    @MainActor
+    func command(_ action: String, _ json: [String: Any?]) async throws {
+        let path = "/shop/orders/\(id)"
+        guard action == "confirm-payment" || action == "advance" else { return try await APIClient.shared.run("POST", "\(path)/\(action)", json) }
+        try await UndoStep.shared.send("\(path)/\(action)", order: id, code: code, from: status, back: "\(path)/undo")
+    }
+
     /// คำบนปุ่มหลักของการ์ดมือถือ
     var phoneNext: String? { status == "slip_review" ? (payshop ? "เงินเข้าแล้ว เริ่มทำ" : "รับ เริ่มทำ") : boardNext }
     var mustCheckSlip: Bool { status == "slip_review" && !slipOK && !payshop }
