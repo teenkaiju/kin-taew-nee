@@ -87,9 +87,12 @@ def undo():
     global ok
     open_page("orders")
     press("กำลังทำ ")
-    press("เรียกลูกค้า #A117", exact=True, wait=0.5)
+    # ใบนี้อยู่ท้ายช่อง ต้องเลื่อนลงไปหาก่อน
+    down("เรียกลูกค้า #A117")
+    press("เรียกลูกค้า #A117", exact=True, scroll=True, wait=0.5)
     shot("09a-undo")
     press("ย้อนกลับ", exact=True, scroll=False, wait=3)
+    down("เรียกลูกค้า #A117")
     see("เรียกลูกค้า #A117", why="ย้อนแล้วใบต้องกลับมาช่องกำลังทำ")
     see("แจ้งลูกค้าในอีก", there=False, why="ย้อนแล้วแถบนับต้องหาย")
     shot("09b-undone")
