@@ -958,12 +958,6 @@
   stroke-linecap: round;
   opacity: 0;
 }
-.ak-t1 {
-  transform-origin: 256px 253px;
-}
-.ak-pinto.m-error .ak-t1 {
-  transform: translate(4px, -2px) rotate(5deg);
-}
 .ak-steps {
   position: relative;
 }
@@ -1204,14 +1198,6 @@
     --up: -118px;
     animation-name: ak-lift;
   }
-  .ak-pinto.m-open .ak-t1 {
-    --up: -52px;
-    animation-name: ak-lift;
-  }
-  .ak-pinto.m-open .ak-t2 {
-    --up: -26px;
-    animation-name: ak-lift;
-  }
   .ak-pinto.m-open .ak-body {
     animation-name: ak-squash;
   }
@@ -1259,35 +1245,17 @@
   .ak-pinto.m-idle :is(.ak-t1, .ak-t2, .ak-t3) {
     animation: ak-wave 3.6s ease-in-out infinite;
   }
-  .ak-pinto.m-idle .ak-t2 {
-    animation-delay: 0.18s;
-  }
-  .ak-pinto.m-idle .ak-t3 {
-    animation-delay: 0.36s;
-  }
   .ak-pinto.m-busy :is(.ak-t1, .ak-t2, .ak-t3) {
     animation: ak-fill 1.5s ease-in-out infinite;
   }
   .ak-pinto.m-wait :is(.ak-t1, .ak-t2, .ak-t3) {
     animation: ak-fill 1.8s ease-in-out infinite;
   }
-  .ak-pinto:is(.m-busy, .m-wait) .ak-t2 {
-    animation-delay: 0.22s;
-  }
-  .ak-pinto:is(.m-busy, .m-wait) .ak-t1 {
-    animation-delay: 0.44s;
-  }
   .ak-pinto.m-error .ak-body {
     animation: ak-shake 0.55s ease-in-out 0.1s;
   }
   .ak-pinto.m-done :is(.ak-t1, .ak-t2, .ak-t3) {
     animation: ak-fall 0.55s var(--ak-back) 0.1s both;
-  }
-  .ak-pinto.m-done .ak-t2 {
-    animation-delay: 0.24s;
-  }
-  .ak-pinto.m-done .ak-t1 {
-    animation-delay: 0.38s;
   }
   .ak-pinto.m-done .ak-frame {
     animation: ak-fall 0.5s var(--ak-back) 0.75s both;

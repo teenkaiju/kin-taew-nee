@@ -1,0 +1,49 @@
+name: e2e
+# เปิดหน้าเว็บแล้วกดจริงกับหลังบ้านจำลองในเครื่องของ Actions (tests/e2e) · ไม่แตะเว็บจริงหรือฐานข้อมูลจริง
+on:
+  pull_request:
+    paths-ignore:
+      - "ios/**"
+      - "ios-shop/**"
+      - "android-native/**"
+      - "android-shop-native/**"
+      - "docs/**"
+      - "**/*.md"
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run build
+      - name: หลังบ้านจำลองพร้อมข้อมูลตัวอย่าง
+        run: |
+          bash scripts/ci-shop-backend.sh
+          for f in seed-ci-customer seed-e2e; do
+            npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file "scripts/db/$f.sql" > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
+          done
+      - run: npx playwright test
+      - name: หลังบ้านบอกว่าอะไรพัง
+        if: failure()
+        run: grep -iE "error|exception| 5[0-9][0-9] " backend.log | tail -40 || true
+      - name: เก็บภาพหน้าจอเมื่อไม่ผ่าน
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-shots
+          path: shots/e2e
+          retention-days: 7
