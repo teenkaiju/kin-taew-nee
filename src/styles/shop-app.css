@@ -204,7 +204,6 @@ button.sa-note {
   border-radius: 13px;
 }
 .sa .card,
-.sa .sv2-card,
 .sa .shop-panel,
 .sa .shop-job,
 .sa-card {
@@ -349,20 +348,6 @@ button.sa-note {
 }
 .sa-chev {
   color: var(--sa-dim);
-}
-.sa-file {
-  position: relative;
-}
-.sa-file input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.sa-file:focus-within {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-  border-radius: 10px;
 }
 
 /* สวิตช์ */
@@ -1886,19 +1871,9 @@ body:has(.sa-bulk) .toast:not(.top) {
   border: 1.5px dashed var(--sa-dim);
   color: var(--sa-muted);
 }
-.sa-price {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding-bottom: 8px;
-}
-.sa-price .field {
-  flex: 1;
-}
 
 /* รายงาน: กล่องตัวเลขขาวเหมือนการ์ดอื่น */
-.sa .stat,
-.sa .shop-stat {
+.sa .stat {
   border: 0;
   border-radius: 20px;
   background: #fff;
@@ -2572,10 +2547,6 @@ body:has(.sa-bulk) .toast:not(.top) {
 .sa-setup .step .txt span {
   font-size: 13px;
   color: var(--muted);
-}
-.shop-call {
-  min-height: 44px;
-  gap: 8px;
 }
 
 /* ---------- งานส่งของคนส่ง ---------- */
