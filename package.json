@@ -11,7 +11,7 @@
     "test:split": "SPLIT_DB=1 npm test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm test && npm run test:split && npm run i18n:check && npm run features:check && npm run versions:check && npm run format:check && npm run build",
+    "check": "npm run typecheck && npm test && npm run test:split && npm run i18n:check && npm run features:check && npm run api:check && npm run versions:check && npm run format:check && npm run build",
     "db:migrate:local": "wrangler d1 migrations apply kin-taew-nee --local",
     "db:migrate:remote": "wrangler d1 migrations apply kin-taew-nee --remote && npm run db:migrate:sides",
     "db:backup-to-sql": "node --experimental-strip-types scripts/backup-to-sql.mjs",
@@ -23,6 +23,9 @@
     "deploy:ci": "wrangler d1 migrations apply kin-taew-nee --remote && npm run db:migrate:sides && wrangler deploy",
     "i18n:check": "node --experimental-strip-types scripts/i18n-check.mjs",
     "features:check": "node scripts/features-check.mjs",
+    "api:list": "node scripts/api-list.mjs",
+    "api:check": "node scripts/api-list.mjs check",
+    "api:shapes": "UPDATE_SHAPES=1 node --test --experimental-strip-types tests/unit/api-shape.test.ts",
     "versions:check": "node --experimental-strip-types scripts/versions.mjs check",
     "version:get": "node --experimental-strip-types scripts/versions.mjs get",
     "version:bump": "node --experimental-strip-types scripts/versions.mjs bump"
