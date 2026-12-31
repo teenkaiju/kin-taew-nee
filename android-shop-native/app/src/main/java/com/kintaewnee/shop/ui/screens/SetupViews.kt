@@ -54,15 +54,15 @@ import com.kintaewnee.shop.ui.theme.medium
 
 // ตั้งร้านให้ครบ และหมวดในหน้าแรกของลูกค้า (คู่กับ ios-shop/.../SetupViews.swift · เว็บ SetupCard.tsx GroupPicker.tsx)
 
-private class Step(val done: Boolean, val title: String, val why: String, val menu: Boolean)
+private class SetupStep(val done: Boolean, val title: String, val why: String, val menu: Boolean)
 
-private val ShopSetup.list: List<Step>
+private val ShopSetup.list: List<SetupStep>
     get() = listOf(
-        Step(steps.menu, "เพิ่มเมนูแรก", "ลูกค้าสั่งได้เมื่อมีเมนู", true),
-        Step(steps.cover, "ใส่รูปหน้าร้าน", "ขึ้นในหน้าแรกของลูกค้า", false),
-        Step(steps.photos, "ใส่รูปเมนูอย่างน้อยครึ่งหนึ่ง", "มีรูปแล้ว $photos จาก $menus เมนู", true),
-        Step(steps.hours, "ตั้งเวลาเปิด-ปิด", "ร้านเปิดและปิดเองตามเวลา", false),
-        Step(steps.groups, "เลือกหมวดอาหาร", "ลูกค้าแตะหมวดแล้วเจอร้านนี้", false),
+        SetupStep(steps.menu, "เพิ่มเมนูแรก", "ลูกค้าสั่งได้เมื่อมีเมนู", true),
+        SetupStep(steps.cover, "ใส่รูปหน้าร้าน", "ขึ้นในหน้าแรกของลูกค้า", false),
+        SetupStep(steps.photos, "ใส่รูปเมนูอย่างน้อยครึ่งหนึ่ง", "มีรูปแล้ว $photos จาก $menus เมนู", true),
+        SetupStep(steps.hours, "ตั้งเวลาเปิด-ปิด", "ร้านเปิดและปิดเองตามเวลา", false),
+        SetupStep(steps.groups, "เลือกหมวดอาหาร", "ลูกค้าแตะหมวดแล้วเจอร้านนี้", false),
     )
 
 private fun prefs() = App.context.getSharedPreferences("ktn.shop", Context.MODE_PRIVATE)
