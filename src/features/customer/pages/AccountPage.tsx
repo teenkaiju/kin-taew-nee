@@ -304,7 +304,7 @@ export default function AccountPage() {
           <section aria-labelledby="acct-pay">
             <AcctSection id="acct-pay">{t("การจ่ายเงิน")}</AcctSection>
             <div className="acct-card">
-              <AcctRow icon="receipt" label={t("ประวัติการจ่าย")} href="/account/payments" />
+              <AcctRow icon="receipt" label={t("ใบเสร็จ")} href="/account/payments" />
               {refundAcct && (
                 <div className="acct-row static">
                   <AcctIcon name="wallet" />

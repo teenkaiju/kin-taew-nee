@@ -132,7 +132,7 @@ extension AccountView {
                 .buttonStyle(RowPress())
                 RowLine()
             }
-            link("creditcard", "ประวัติการจ่าย") { PaymentsView() }
+            link("doc.text", "ใบเสร็จ") { ReceiptsView() }
             RowLine()
             link("clock.arrow.circlepath", "ประวัติการสั่ง") { AcctHistoryView() }
         }
