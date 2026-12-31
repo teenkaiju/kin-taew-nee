@@ -409,7 +409,10 @@ fun PlaceThumb(point: MapPoint, modifier: Modifier = Modifier, height: Dp = 110.
                     MapSnapshotter.Options(w, h).withPixelRatio(density).withLogo(false)
                         .withStyleBuilder(Style.Builder().fromUri(MapStyle.URL))
                         .withCameraPosition(CameraPosition.Builder().target(LatLng(point.lat, point.lng)).zoom(16.0).build()),
-                ).also { m -> m.start({ s -> shots.put(key, s.bitmap); shot = s.bitmap }) }
+                ).also { m ->
+                    // ได้ภาพแล้วปล่อยตัววาดทันที: ถือไว้จนออกจากหน้า หน่วยความจำของการ์ดจอจะค้าง และถูกคืนชนกับตอนเปิดแผนที่จริง
+                    m.start({ s -> shots.put(key, s.bitmap); shot = s.bitmap; maker = null })
+                }
             }
             onDispose { maker?.cancel() }
         }
