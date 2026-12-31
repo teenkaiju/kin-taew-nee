@@ -547,6 +547,20 @@ def pending():
     sql("UPDATE shops SET status = 'approved' WHERE id = 'demo-shop-1'")
 
 
-for part in (orders, owner, holidays, deals, staff, widget, many, setup, pending, entry):
+def unpaid():
+    """แจ้งว่าไม่ได้รับเงินได้ออเดอร์ละครั้ง: แจ้งแล้วขึ้นสถานะแทนปุ่ม"""
+    open_page("orders")
+    press("เสร็จ", exact=True)
+    press("#A085")
+    press("แจ้งว่าไม่ได้รับเงิน", exact=True)
+    see("ทีมงานจะติดต่อกลับ")
+    press("แจ้งแอดมิน", exact=True, wait=5)
+    press("#A085")
+    see("แจ้งแอดมินว่าไม่ได้รับเงินแล้ว รอตรวจ")
+    see("แจ้งว่าไม่ได้รับเงิน", there=False, why="แจ้งไปแล้วปุ่มต้องหาย")
+    shot("06b-reported")
+
+
+for part in (orders, owner, holidays, deals, staff, widget, many, unpaid, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)

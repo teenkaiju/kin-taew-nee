@@ -474,7 +474,10 @@ private fun PhoneClosed(o: ShopOrder, onClose: () -> Unit, unpaid: () -> Unit) =
                 close()
                 App.router.openChat(o.id)
             }
-            if (App.store.isOwner && o.paidAt != null && o.status == "completed")
+            val note = o.unpaidNote
+            if (App.store.isOwner && note != null)
+                Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), Alignment.Center) { T(note, b(15), K.colors.muted) }
+            else if (App.store.isOwner && o.canReportUnpaid)
                 Box(Modifier.fillMaxWidth().height(44.dp).tap(onClick = unpaid), Alignment.Center) { T("แจ้งว่าไม่ได้รับเงิน", b(15, W6), K.colors.bad) }
         }
     }

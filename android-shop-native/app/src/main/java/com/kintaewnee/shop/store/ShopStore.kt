@@ -421,6 +421,7 @@ class ShopStore {
             false
         }
         resync()
+        if (action == "not-paid") loadDone() // ออเดอร์ที่ปิดนานแล้วมาจากรายการทั้งวัน
         return ok
     }
 

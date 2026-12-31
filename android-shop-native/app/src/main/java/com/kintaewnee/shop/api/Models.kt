@@ -345,6 +345,8 @@ data class ShopOrder(
     val hasRestSlip: Flag = false,
     /** ส่วนที่ลูกค้าจ่ายเพิ่มในแชทแล้ว (ไม่รวมใน total) */
     val extrasPaid: Int? = null,
+    /** ร้านแจ้งว่าไม่ได้รับเงินแล้ว: "open" รอแอดมินตรวจ · "closed" แอดมินปิดเรื่องแล้ว แจ้งซ้ำไม่ได้ */
+    val notPaidReport: String? = null,
     val items: List<Item> = emptyList(),
 ) {
     @Serializable data class Item(val menuItemId: String? = null, val name: String, val qty: Int, val optionsText: String? = null, val note: String? = null,
@@ -367,6 +369,10 @@ data class ShopOrder(
     val free: Boolean get() = total == 0
     /** ยอดที่ต้องคืนถ้ายกเลิกตอนนี้ (รวมส่วนที่จ่ายเพิ่มในแชทแล้ว) */
     val refundDue: Int get() = total + (extrasPaid ?: 0)
+    /** แจ้งว่าไม่ได้รับเงินได้: ออเดอร์จบแล้ว และยังไม่เคยแจ้ง (เฉพาะเจ้าของ) */
+    val canReportUnpaid: Boolean get() = paidAt != null && status == "completed" && notPaidReport == null
+    /** ขึ้นแทนปุ่มหลังแจ้งไปแล้ว */
+    val unpaidNote: String? get() = notPaidReport?.let { if (it == "open") "แจ้งแอดมินว่าไม่ได้รับเงินแล้ว รอตรวจ" else "แอดมินตรวจเรื่องไม่ได้รับเงินแล้ว" }
     /** ธนาคารยืนยันสลิปแล้ว */
     val bankOK: Boolean get() = slipCheck?.bank?.state == "ok"
     /** สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงิน */

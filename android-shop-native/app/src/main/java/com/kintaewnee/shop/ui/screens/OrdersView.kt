@@ -127,7 +127,9 @@ fun DoneList(list: List<ShopOrder>, onSheet: (OrderSheet) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     T("#${o.code} · ${o.customer}", KType.subheadline.semibold())
                     Hint("${Labels.method(o.method)} · ${Labels.status(o.status)} ${closedTime(o)}")
-                    if (App.store.isOwner && o.paidAt != null && o.status == "completed") TextBtn("แจ้งว่าไม่ได้รับเงิน", color = K.colors.bad) { onSheet(OrderSheet.ReportUnpaid(o)) }
+                    val note = o.unpaidNote
+                    if (App.store.isOwner && note != null) Hint(note)
+                    else if (App.store.isOwner && o.canReportUnpaid) TextBtn("แจ้งว่าไม่ได้รับเงิน", color = K.colors.bad) { onSheet(OrderSheet.ReportUnpaid(o)) }
                 }
                 T(baht(o.total), KType.subheadline.semibold())
             }
