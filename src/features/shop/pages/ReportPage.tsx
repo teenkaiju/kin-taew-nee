@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, baht, METHOD_TH } from "@/lib/api.ts";
+import { baht, METHOD_TH } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { getLang, t, locale } from "@/lib/i18n.ts";
+import { t, locale } from "@/lib/i18n.ts";
 import { useWide } from "@/lib/use-wide.ts";
 
 type Report = {

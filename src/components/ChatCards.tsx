@@ -33,13 +33,16 @@ export function ChatCard({
   );
 }
 
-/** จบเรื่องแล้ว: แถบเดียว */
-export function DoneCard({ tone = "ok", title, sub }: { tone?: Tone; title: ReactNode; sub?: ReactNode }) {
+/** จบเรื่องแล้ว: แถบเดียว · link = ทางไปดูต่อ เช่น ใบเสร็จ */
+export function DoneCard({ tone = "ok", title, sub, link }: { tone?: Tone; title: ReactNode; sub?: ReactNode; link?: ReactNode }) {
   return (
     <div className={`kc-done ${tone}`}>
       {kcIcon(TONE_ICON[tone], 18)}
-      <strong>{title}</strong>
-      {sub && <small>{sub}</small>}
+      <span className="t">
+        <strong>{title}</strong>
+        {sub && <small>{sub}</small>}
+        {link}
+      </span>
     </div>
   );
 }
