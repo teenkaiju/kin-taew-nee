@@ -119,7 +119,7 @@ part_live() {
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
   login --ei ktn.tab 2; sleep 2; tap "รอจ่ายเงิน" first 3; shade; noted "โอน 100฿" "แจ้งเตือนสดตอนจ่ายเงิน"; noted "รหัสรับ 4821" "แจ้งเตือนสดตอนพร้อมรับ"; noted "แนบสลิป" "ปุ่มของแจ้งเตือนสดตอนจ่ายเงิน"; shot 39a-live; unshade
   # ปุ่ม "แนบสลิป" ในแจ้งเตือนส่งลิงก์นี้มาที่แอป
-  adb shell "am start -n $PKG/.MainActivity --es url '/orders/ci-p1?ask=slip'" > /dev/null; sleep 4; [ "$(adb shell dumpsys activity activities | grep -ci "photopicker")" -gt 0 ] || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
+  adb shell "am start -n $PKG/.MainActivity --activity-single-top --es url '/orders/ci-p1?ask=slip'" > /dev/null; sleep 4; [ "$(adb shell dumpsys activity activities | grep -ci "photopicker")" -gt 0 ] || bad "กดแนบสลิปจากแจ้งเตือนแล้วตัวเลือกรูปไม่เปิด"; shot 39b-live-picker; back
   adb shell input keyevent HOME; sleep 80; shade; sees "จ่ายแล้วแนบสลิปได้เลย" "แจ้งเตือนสดหลัง QR หมดอายุ"; shot 39c-live-expired; unshade
   sql "UPDATE orders SET qr_expires_at = unixepoch() + 3600 WHERE id = 'ci-p1'"
 }
@@ -142,7 +142,10 @@ part_places() {
   # GPS ของเครื่องจำลองใช้เวลากว่าจะได้ตำแหน่งครั้งแรก
   login; for _ in $(seq 12); do adb emu geo fix 100.5160 13.8230 > /dev/null; sleep 4; dump; [ -n "$(at "หอทดสอบหลังมอ")" ] && break; done
   sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
-  tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet; up; tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
+  tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet
+  # เลื่อนจากหัวข้อ ไม่ใช่บนแผนที่ (ลากแผนที่ = ย้ายหมุดไปที่อื่น)
+  local t; dump; t=$(at "ที่นี่คือที่ไหน"); [ -n "$t" ] && adb shell input swipe $t ${t% *} 160 300; sleep 1
+  tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
   login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 2; shot 49-cart-saved
   tap "ใส่"; sleep 4; sees "ชื่อหอ ตึก หรือสถานที่" "หน้าปักหมุด"; shot 49a-address-saved; adb shell input swipe 443 500 300 420 300; sleep 5; sees "ใกล้หมุด" "ชื่อใกล้หมุดหลังลากแผนที่"; shot 49b-address-near
 }
