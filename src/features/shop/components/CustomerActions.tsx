@@ -1,7 +1,7 @@
 /** ปุ่ม ⋯ ในห้องแชทลูกค้า: แจ้งทีมงานและลบแชท (เจ้าของและหน้าร้าน) · บล็อก (เจ้าของร้าน) */
 import { useState } from "react";
 import { api } from "@/lib/api.ts";
-import { kcIcon } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
 import { Sheet, SheetRow } from "@/features/shop/components/Sheet.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { t } from "@/lib/i18n.ts";
