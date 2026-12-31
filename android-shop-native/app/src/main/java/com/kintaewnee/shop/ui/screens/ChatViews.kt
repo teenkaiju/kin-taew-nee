@@ -12,7 +12,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -77,7 +76,6 @@ import com.kintaewnee.shop.api.ChatMessage
 import com.kintaewnee.shop.api.ChatResponse
 import com.kintaewnee.shop.api.ChatSettings
 import com.kintaewnee.shop.api.ChatSocket
-import com.kintaewnee.shop.api.OrderExtra
 import com.kintaewnee.shop.api.Role
 import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.api.SupportMessage
@@ -141,7 +139,6 @@ import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.b
-import com.kintaewnee.shop.ui.theme.bold
 import com.kintaewnee.shop.ui.theme.semibold
 import com.kintaewnee.shop.ui.waitText
 import com.kintaewnee.shop.userMessage
@@ -360,12 +357,21 @@ private sealed interface RowItem {
 
     data class Day(val sec: Long) : RowItem { override val key get() = "d${BKK.ymd(sec)}" }
     data class Event(val at: Long, val text: String) : RowItem { override val key get() = "e$at$text" }
+    data class Placed(val o: ChatResponse.Info) : RowItem { override val key get() = "placed" }
+    data class Refund(val r: ChatResponse.Refund) : RowItem { override val key get() = "refund" }
     /** joined = ข้อความถัดไปเป็นของคนเดียวกันในนาทีเดียวกัน (ชิดกัน ไม่ต้องโชว์เวลาซ้ำ) · read = ขึ้นคำว่า ส่งแล้ว/อ่านแล้ว ใต้ตัวนี้ */
     data class Msg(val m: ChatMessage, val joined: Boolean = false, val read: Boolean? = null) : RowItem { override val key get() = m.id }
 }
 
 private fun rows(d: ChatResponse): List<RowItem> {
-    val all = d.events.orEmpty().map { Triple(it.at, 0, RowItem.Event(it.at, it.text) as RowItem) } + d.messages.map { Triple(it.createdAt, 1, RowItem.Msg(it) as RowItem) }
+    val all = mutableListOf<Triple<Long, Int, RowItem>>()
+    d.order?.let { o ->
+        o.placedAt?.let { all += Triple(it, 0, RowItem.Placed(o)) }
+        val end = d.events.orEmpty().lastOrNull { it.key == "cancelled" || it.key == "rejected" }
+        if (o.refund != null && end != null) all += Triple(end.at, 2, RowItem.Refund(o.refund))
+    }
+    d.events.orEmpty().forEach { all += Triple(it.at, 1, RowItem.Event(it.at, it.text)) }
+    d.messages.forEach { all += Triple(it.createdAt, 2, RowItem.Msg(it)) }
     val out = mutableListOf<RowItem>()
     var last = ""
     all.sortedWith(compareBy({ it.first }, { it.second })).forEach { (at, _, row) ->
@@ -442,13 +448,21 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
             val list = rememberLazyListState()
             val rows = remember(data) { data?.let { rows(it) }.orEmpty() }
             val follow = rememberFollowChat(list, data?.let { it.messages.lastOrNull { m -> !m.mine }?.id.orEmpty() }, pending.size, reversed = true)
+            // การ์ดออเดอร์: รอตรวจสลิป = ปุ่มพาไปตรวจ (คนส่งไม่มี) · มือถือแตะเพื่อดูออเดอร์และทำขั้นต่อไป
+            val placed: @Composable (ChatResponse.Info) -> Unit = { o ->
+                val counts = App.store.role != Role.Delivery && data?.courier != true
+                PlacedCard(
+                    o, onReview = if (counts && order != null) ({ sheet = OrderSheet.Slip(order) }) else null,
+                    onOpen = if (phone && order?.active == true && !(counts && o.status == "slip_review")) ({ sheet = OrderSheet.Detail(order.id) }) else null,
+                )
+            }
             // เรียงจากล่างขึ้นบน: เปิดมาเห็นข้อความล่าสุดเสมอ และแป้นพิมพ์ดันรายการขึ้นเอง
             Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (room.peerTyping && data?.open == true) item("typing") { TypingBubble("ลูกค้า") }
                 for (i in pending.indices.reversed()) item(pending[i].id) { Box(Modifier.padding(bottom = 8.dp)) { PendingRow(pending[i], pending.getOrNull(i + 1)) { text = it } } }
-                items(rows.asReversed(), key = { it.key }) { r -> Box(Modifier.padding(bottom = if ((r as? RowItem.Msg)?.joined == true) 0.dp else 8.dp)) { RowView(r, data, room, { viewing = it }, { slip = it }) } }
-                if (phone && order != null) item("order") { Box(Modifier.padding(bottom = 8.dp)) { OrderChip(order) { sheet = OrderSheet.Detail(order.id) } } }
+                items(rows.asReversed(), key = { it.key }) { r -> Box(Modifier.padding(bottom = if ((r as? RowItem.Msg)?.joined == true) 0.dp else 8.dp)) { RowView(r, data, room, { viewing = it }, { slip = it }, placed) } }
+                if (phone && order != null && data?.order?.placedAt == null) item("order") { Box(Modifier.padding(bottom = 8.dp)) { OrderChip(order) { sheet = OrderSheet.Detail(order.id) } } }
                 if (data == null) item("load") { LoadingOrError(room.error) { room.load() } }
                 else if (rows.isEmpty() && pending.isEmpty()) item("empty") { Hint("ยังไม่มีข้อความ\nแชทนี้ลบเองหลังออเดอร์จบ 24 ชม.", Modifier.padding(bottom = 40.dp), TextAlign.Center) }
             }
@@ -503,10 +517,12 @@ private fun RoomHeader(room: RoomState, order: ShopOrder?, online: Boolean, acti
 }
 
 @Composable
-private fun RowView(r: RowItem, d: ChatResponse?, room: RoomState, onPhoto: (ChatMessage) -> Unit, onSlip: (String) -> Unit) {
+private fun RowView(r: RowItem, d: ChatResponse?, room: RoomState, onPhoto: (ChatMessage) -> Unit, onSlip: (String) -> Unit, placed: @Composable (ChatResponse.Info) -> Unit) {
     when (r) {
         is RowItem.Day -> Center { DayPill(r.sec) }
         is RowItem.Event -> Center { T("${BKK.time(r.at)} · ${r.text}", KType.caption, K.colors.muted, align = TextAlign.Center) }
+        is RowItem.Placed -> Side(false) { placed(r.o) }
+        is RowItem.Refund -> Side(false) { RefundCard(r.r) }
         is RowItem.Msg -> {
             val m = r.m
             if (m.kind == "extra_update") return Center { T(m.body, KType.caption, K.colors.muted, align = TextAlign.Center) }
@@ -530,93 +546,17 @@ private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, onPhoto: (
     val meta = m.meta
     when (m.kind ?: "text") {
         "image" -> ChatThumb("/orders/${room.orderId}/messages/${m.id}/photo", if (m.mine) "รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ" else "รูปจากลูกค้า แตะเพื่อดูเต็มจอ") { onPhoto(m) }
-        "order" -> ChatCard("ออเดอร์ #${meta?.code.orEmpty()}") {
-            T(meta?.items.orEmpty().joinToString(" · ") { "${it.name} ×${it.qty}" }, KType.subheadline)
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                T(baht(meta?.total ?: 0), KType.headline)
-                meta?.status?.let { Pill(Labels.status(it), orderTone(it)) }
-            }
-            if (!meta?.pickupCode.isNullOrEmpty()) Hint("รหัสรับ ${meta?.pickupCode}")
-        }
-        "pickup" -> ChatCard("จุดรับของ") {
-            if (!meta?.note.isNullOrEmpty()) T(meta?.note.orEmpty(), KType.subheadline)
-            if (meta?.lat != null && meta.lng != null) TextBtn("เปิดแผนที่") { context.openUrl("https://www.google.com/maps?q=${meta.lat},${meta.lng}") }
-        }
-        "arrived" -> ChatCard("ลูกค้าถึงร้านแล้ว", tint = true) {
-            T("#${meta?.code ?: d?.order?.code.orEmpty()}" + if (meta?.pickupCode.isNullOrEmpty()) "" else " · รหัสรับ ${meta?.pickupCode}", KType.subheadline)
-        }
+        "order" -> OrderSentCard(meta)
+        "pickup" -> PickupCard(meta) { context.openUrl(it) }
+        "arrived" -> ArrivedCard(meta)
         "extra" -> {
             val ex = d?.extras?.firstOrNull { it.id == meta?.extraId }
-            if (ex != null) ExtraCard(ex, d, room, onSlip) else TextBubble(m.body, m.mine)
+            if (ex == null) TextBubble(m.body, m.mine)
+            else ExtraCard(ex, ex.status == "paid_review" && (d.courier || App.store.role == Role.Delivery), room.busy, { onSlip("/orders/${room.orderId}/extras/${ex.id}/slip") }) { what, body -> room.act("extras/${ex.id}/$what", body) }
         }
-        "swap" -> ChatCard("เสนอเมนูแทน") {
-            T("${meta?.from.orEmpty()} หมด เปลี่ยนเป็น ${meta?.to.orEmpty()} ×${meta?.qty ?: 1}", KType.subheadline)
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                T("ราคาเท่าเดิม ${baht((meta?.price ?: 0) * (meta?.qty ?: 1))}", KType.subheadline.semibold())
-                when {
-                    meta?.status == "accepted" -> Pill("ตกลงแล้ว", Tone.Ok)
-                    meta?.status == "rejected" -> Pill("ไม่เปลี่ยน", Tone.Bad)
-                    meta?.status == "pending" && d?.order?.status in swapOk -> Pill("รอลูกค้าตอบ", Tone.Warn)
-                    else -> Pill("หมดเวลาตอบ")
-                }
-            }
-        }
-        "problem" -> {
-            val (label, tone) = problemPill(meta)
-            val lines = m.body.split("\n", limit = 2)
-            ChatCard("ลูกค้าแจ้งปัญหา") {
-                T(meta?.title ?: lines[0].removePrefix("แจ้งปัญหา: "), KType.headline)
-                val note = meta?.note ?: lines.getOrNull(1).orEmpty()
-                if (note.isNotEmpty()) T(note, KType.subheadline)
-                Pill(label, tone)
-                if (tone == Tone.Bad) Hint("ตอบในแชทนี้ภายใน 24 ชม. ไม่ตอบ แอดมินจะเข้ามาช่วยดู")
-            }
-        }
+        "swap" -> SwapCard(meta, d?.order?.status in swapOk)
+        "problem" -> ProblemCard(m)
         else -> TextBubble(m.body, m.mine, onLong = { context.copyText(m.body) })
-    }
-}
-
-/** แจ้งปัญหาถึงขั้นไหน (คู่กับ PROBLEM_PILL ใน ChatPanel.tsx) */
-private fun problemPill(m: ChatMessage.Meta?): Pair<String, Tone> = when (m?.status ?: "open") {
-    "closed" -> "จบแล้ว" to Tone.Ok
-    "escalated", "following" -> "แอดมินช่วยดูอยู่" to Tone.Brand
-    else -> if (m?.replied == true) "ร้านตอบแล้ว" to Tone.Warn else "รอร้านตอบ" to Tone.Bad
-}
-
-@Composable
-internal fun ChatCard(title: String, tint: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(Modifier.width(280.dp).clip(shape).background(if (tint) K.colors.brandTint else K.colors.surface).border(1.dp, K.colors.line, shape).padding(12.dp), Arrangement.spacedBy(8.dp)) {
-        T(title, KType.subheadline.bold(), if (tint) K.colors.brandDark else K.colors.ink)
-        content()
-    }
-}
-
-/** ลูกค้าขอเพิ่มเมนู: ร้านรับ/ไม่รับ แล้วลูกค้าจ่ายส่วนเพิ่ม ร้านเช็กเงินแล้วยืนยัน */
-@Composable
-private fun ExtraCard(ex: OrderExtra, d: ChatResponse, room: RoomState, onSlip: (String) -> Unit) = ChatCard(if (ex.status == "paid_review") "ลูกค้าจ่ายส่วนเพิ่มแล้ว" else "ลูกค้าขอเพิ่มเมนู") {
-    // คนส่งไม่เห็นสลิปและยืนยันเงินไม่ได้: เห็นแค่ว่าหน้าร้านกำลังเช็ก
-    val counting = ex.status == "paid_review" && (d.courier || App.store.role == Role.Delivery)
-    T(ex.items.joinToString(" · ") { "${it.name} ×${it.qty}" }, KType.subheadline)
-    if (!ex.note.isNullOrEmpty()) Hint("หมายเหตุ: ${ex.note}")
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        T("ส่วนเพิ่ม ${baht(ex.amount)}", KType.subheadline.semibold())
-        if (counting) Pill("หน้าร้านกำลังเช็ก", Tone.Warn) else Pill(ex.pill.first, ex.pill.second)
-    }
-    if (ex.ended == true) Hint("ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม")
-    if (counting) Hint("เจ้าของหรือหน้าร้านเป็นคนยืนยันเงิน")
-    if (ex.status == "pending") {
-        d.order?.let { Hint("ยอดใหม่ ${baht((it.newTotal ?: it.total) + ex.amount)} · ถ้ารับ ลูกค้าจะสแกนจ่ายส่วนเพิ่มในแชท") }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton("รับคำขอ", Modifier.weight(1f), !room.busy, 42.dp) { room.act("extras/${ex.id}/answer", mapOf("accept" to true)) }
-            SecondaryButton("ไม่รับ", Modifier.weight(1f), enabled = !room.busy, height = 42.dp) { room.act("extras/${ex.id}/answer", mapOf("accept" to false)) }
-        }
-    }
-    if (ex.status == "paid_review" && !counting) {
-        Hint("เช็กยอดเงินเข้าในแอปธนาคารก่อนกด")
-        SecondaryButton("ดูสลิป", height = 42.dp) { onSlip("/orders/${room.orderId}/extras/${ex.id}/slip") }
-        PrimaryButton("ได้รับเงินแล้ว", enabled = !room.busy, height = 42.dp) { room.act("extras/${ex.id}/confirm", mapOf("ok" to true)) }
-        SecondaryButton("ไม่พบเงินเข้า", danger = true, enabled = !room.busy, height = 42.dp) { room.act("extras/${ex.id}/confirm", mapOf("ok" to false)) }
     }
 }
 
@@ -902,19 +842,20 @@ private fun Grant(d: SupportResponse, busy: Boolean, act: (String) -> Unit) {
 
 /** แอดมินขอสิทธิ์ช่วยตั้งค่า: ร้านกดตอบในการ์ดได้เลย ตอบแล้วบอกผลและทุกจุดที่แก้ (คู่กับ GrantCard ใน SupportPage.tsx) */
 @Composable
-private fun GrantCard(g: SupportMessage.Meta, busy: Boolean, act: (String) -> Unit) = Card(Modifier.widthIn(max = 340.dp)) {
-    T("คำขอเข้าช่วยตั้งค่าร้าน", KType.headline)
+private fun GrantCard(g: SupportMessage.Meta, busy: Boolean, act: (String) -> Unit) {
     val done = g.grantResult(nowSec())
-    if (done == null) {
-        T("ทีมกินแถวนี้ขอสิทธิ์แก้การตั้งค่าร้านของคุณ 1 ชั่วโมง", KType.subheadline)
-        Scope()
-        Answer(g.grant.orEmpty(), busy, act)
-        return@Card
-    }
-    T(done, KType.subheadline)
     val edits = g.edits.orEmpty()
-    if (g.status == "granted" || edits.isNotEmpty()) {
-        Line()
+    if (done != null && g.status != "granted" && edits.isEmpty()) return DoneCard(done, ok = false)
+    ChatCard("คำขอเข้าช่วยตั้งค่าร้าน") {
+        T(done ?: "ใช้ได้ 1 ชั่วโมงหลังอนุญาต", KType.subheadline, K.colors.muted)
+        if (done == null) {
+            Scope()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardButton("ไม่อนุญาต", Modifier.weight(1f), enabled = !busy) { act("/shop/support/grants/${g.grant.orEmpty()}/decline") }
+                CardButton("อนุญาต", Modifier.weight(1f), main = true, enabled = !busy) { act("/shop/support/grants/${g.grant.orEmpty()}/accept") }
+            }
+            return@ChatCard
+        }
         T(if (edits.isEmpty()) "ยังไม่ได้แก้อะไร" else "แก้ไปแล้ว ${edits.size} จุด", KType.subheadline.semibold())
         edits.forEach { e ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -939,7 +880,7 @@ private fun SupportRow(m: SupportMessage, read: Boolean?, busy: Boolean, act: (S
         when {
             m.kind == "image" -> ChatThumb("/shop/support/photos/${m.id}", if (m.mine) "รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ" else "รูปจากแอดมิน แตะเพื่อดูเต็มจอ", onPhoto)
             m.kind == "unsent" -> T("ยกเลิกข้อความแล้ว", KType.subheadline, K.colors.muted)
-            meta != null -> ChatCard(supportCardTitle(m.kind, meta)) { SupportCardBody(m.kind, meta) }
+            meta != null -> SupportCard(m.kind, meta)
             else -> TextBubble(m.body, m.mine) { context.copyText(m.body) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -416,7 +416,8 @@ private fun PhoneProblem(o: ShopOrder, onClose: () -> Unit) {
         AnimatedVisibility(why == Why.Other, enter = Motion.open, exit = Motion.close) { PlainInput(other, { other = it.take(200) }, "บอกลูกค้าสั้น ๆ", Modifier.padding(top = 10.dp), lines = 3) }
         why?.let { w ->
             T(
-                if (w != Why.Unpaid) "ลูกค้าจ่ายแล้ว ร้านต้องโอนคืน ${baht(o.total)} ภายใน 24 ชม. หลังลูกค้าส่งบัญชีมา"
+                if (o.refundDue == 0) "ออเดอร์ฟรี ไม่ต้องคืนเงิน"
+                else if (w != Why.Unpaid) "ลูกค้าจ่ายแล้ว ร้านต้องโอนคืน ${baht(o.refundDue)} ภายใน 24 ชม. หลังลูกค้าส่งบัญชีมา"
                 else if ((o.slipGap ?: 0) > 0) "ถ้ามีเงินเข้ามาบางส่วน ตกลงคืนกับลูกค้าในแชท ระบบไม่เปิดเรื่องคืนเงินให้"
                 else "ใช้เมื่อไม่พบเงินเข้า ${baht(o.total)} ร้านไม่ต้องโอนคืน",
                 b(14), K.colors.muted, Modifier.padding(top = 12.dp),

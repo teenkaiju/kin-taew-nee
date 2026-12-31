@@ -132,12 +132,12 @@ def owner():
     open_page("support")
     W, H = screen()
     for _ in range(5):
-        if any("อนุญาต 1 ชั่วโมง" in n[0] for n in nodes()):
+        if any(n[0] == "อนุญาต" for n in nodes()):
             break
         adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.4)), str(W // 2), str(int(H * 0.7)), "400")
         time.sleep(1)
     shot("38-grant-card")
-    press("อนุญาต 1 ชั่วโมง", wait=4)
+    press("อนุญาต", exact=True, wait=4)
     see("อนุญาตแล้ว ใช้ได้ถึง")
     shot("38b-grant-allowed")
     # สถานะร้าน: ปิดรับชั่วคราวแล้วขึ้นแถบเตือน เปิดกลับได้ · แท็บแจ้งเตือน
@@ -236,6 +236,20 @@ def owner():
     press("ข้าวมันไก่สับ", exact=True, wait=4)
     see("รอลูกค้าตอบ")
     shot("37d-chat-swap-sent")
+    # การ์ดออเดอร์ขึ้นเองบนสุดของห้อง แตะแล้วเปิดออเดอร์ · ออเดอร์ที่ร้านทำให้ไม่ได้มีการ์ดพาไปโอนคืน
+    W, H = screen()
+    for _ in range(3):
+        adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.35)), str(W // 2), str(int(H * 0.7)), "300")
+    time.sleep(1)
+    see("ออเดอร์ #A102")
+    see("กำลังทำ")
+    shot("37e-chat-card")
+    open_page("?chat=ci-o6")
+    see("ออเดอร์ #A106")
+    see("โอนคืนและแนบสลิป")
+    shot("37f-chat-refund")
+    press("โอนคืนและแนบสลิป")
+    see("แอดมินกำลังตรวจเรื่องนี้")
     open_page("more")
     press("โอนคืน ")
     see("แนบสลิปโอนคืน")

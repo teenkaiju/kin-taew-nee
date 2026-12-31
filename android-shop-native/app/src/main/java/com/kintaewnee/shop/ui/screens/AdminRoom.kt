@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.HelpTopic
 import com.kintaewnee.shop.api.SupportCase
-import com.kintaewnee.shop.api.SupportMessage
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
@@ -81,7 +80,6 @@ import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
-import com.kintaewnee.shop.ui.theme.bold
 import com.kintaewnee.shop.ui.theme.semibold
 
 // ห้องแชทแอดมินของร้าน: เมนูช่วยเหลือก่อนคุย · ให้ดาวหลังปิดเคส · การ์ดและแผงเมนู ＋ (คู่กับ CaseHelp.tsx, AdminPanel.tsx และ AdminRoom.swift)
@@ -188,19 +186,6 @@ fun RateCase(k: SupportCase, busy: Boolean, send: (Int, String) -> Unit) {
     }
 }
 
-internal fun supportCardTitle(kind: String?, m: SupportMessage.Meta): String = when (kind) {
-    "order" -> "ออเดอร์ #${m.code.orEmpty()}"
-    "callback" -> "ขอให้โทรกลับ"
-    "setup" -> "ขอให้ทีมช่วยตั้งค่า"
-    else -> "แจ้งปัญหา: ${m.title.orEmpty()}"
-}
-
-/** คำขอช่วยตั้งค่าถึงขั้นไหน (คู่กับ SETUP_STATE ใน CaseHelp.tsx) */
-private val setupSteps = mapOf(
-    "waiting" to "ส่งแล้ว รอแอดมิน", "asked" to "แอดมินขอสิทธิ์แล้ว รอร้านกดอนุญาต", "allowed" to "แอดมินกำลังช่วยอยู่",
-    "done" to "ช่วยเสร็จแล้ว", "declined" to "ร้านไม่อนุญาต", "closed" to "ปิดเคสแล้ว",
-)
-
 /** เคสปิดแล้ว: แชทลบเอง หรือกดลบเองได้เลย */
 @Composable
 internal fun ClosedChatRow(deletesAt: Long, busy: Boolean, clear: () -> Unit) {
@@ -210,22 +195,6 @@ internal fun ClosedChatRow(deletesAt: Long, busy: Boolean, clear: () -> Unit) {
         TextBtn("ลบแชท", color = K.colors.bad, enabled = !busy) { ask = Ask("ลบแชทนี้?", "ข้อความหายจากเครื่องของคุณทันที", "ลบแชท", action = clear) }
     }
     AskDialog(ask) { ask = null }
-}
-
-@Composable
-internal fun SupportCardBody(kind: String?, m: SupportMessage.Meta) {
-    if (kind == "order") {
-        T(m.items.orEmpty().joinToString(" · ") { "${it.name} ×${it.qty}" }, KType.subheadline)
-        Hint("${Labels.method(m.method.orEmpty())} · ${Labels.status(m.status.orEmpty())}")
-        return
-    }
-    if (kind == "callback") {
-        T(m.phone.orEmpty(), KType.body.bold())
-        Hint(m.at.orEmpty())
-    }
-    if (!m.note.isNullOrEmpty()) T(m.note, KType.subheadline)
-    m.calledAt?.let { T("โทรแล้ว ${BKK.time(it)}", KType.footnote.bold()) }
-    if (kind == "setup") setupSteps[m.state]?.let { T(it, KType.footnote.bold()) }
 }
 
 enum class AdminForm(val kind: String, val title: String) {

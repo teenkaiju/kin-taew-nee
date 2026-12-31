@@ -343,6 +343,8 @@ data class ShopOrder(
     val chatHidden: Flag = false,
     /** ลูกค้าส่งสลิปส่วนที่ขาดมาแล้ว */
     val hasRestSlip: Flag = false,
+    /** ส่วนที่ลูกค้าจ่ายเพิ่มในแชทแล้ว (ไม่รวมใน total) */
+    val extrasPaid: Int? = null,
     val items: List<Item> = emptyList(),
 ) {
     @Serializable data class Item(val menuItemId: String? = null, val name: String, val qty: Int, val optionsText: String? = null, val note: String? = null,
@@ -363,6 +365,8 @@ data class ShopOrder(
     val autoPassed: Boolean get() = slipCheck?.autoPassed == true
     /** ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้เช็กหรือคืน */
     val free: Boolean get() = total == 0
+    /** ยอดที่ต้องคืนถ้ายกเลิกตอนนี้ (รวมส่วนที่จ่ายเพิ่มในแชทแล้ว) */
+    val refundDue: Int get() = total + (extrasPaid ?: 0)
     /** ธนาคารยืนยันสลิปแล้ว */
     val bankOK: Boolean get() = slipCheck?.bank?.state == "ok"
     /** สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงิน */
@@ -561,23 +565,14 @@ data class ChatMessage(val id: String, val body: String = "", val createdAt: Lon
         // ลูกค้าแจ้งปัญหา (kind = problem)
         val title: String? = null, val replied: Boolean? = null,
     )
-    @Serializable data class Line(val name: String, val qty: Int)
+    @Serializable data class Line(val name: String, val qty: Int, val note: String? = null)
 }
 
 @Serializable
-data class OrderExtra(val id: String, val items: List<ChatMessage.Line> = emptyList(), val note: String? = null, val amount: Int, val status: String, val ended: Boolean? = null) {
-    val pill: Pair<String, Tone>
-        get() = when (status) {
-            "pending" -> "รอร้านตอบ" to Tone.Warn
-            "accepted" -> "ร้านรับแล้ว" to Tone.Ok
-            "rejected" -> "ร้านไม่รับ" to Tone.Bad
-            "paid_review" -> "รอร้านเช็กเงินส่วนเพิ่ม" to Tone.Warn
-            "paid" -> "จ่ายส่วนเพิ่มแล้ว" to Tone.Ok
-            else -> "ยกเลิกแล้ว" to Tone.Gray
-        }
-}
+data class OrderExtra(val id: String, val items: List<ChatMessage.Line> = emptyList(), val note: String? = null, val amount: Int, val status: String, val ended: Boolean? = null)
 
-@Serializable data class ChatEvent(val at: Long, val text: String)
+/** key = เรื่องอะไร เช่น cancelled rejected (การ์ดคืนเงินขึ้นตรงนี้) */
+@Serializable data class ChatEvent(val at: Long, val text: String, val key: String? = null)
 
 @Serializable
 data class ChatResponse(
@@ -597,7 +592,12 @@ data class ChatResponse(
     val courier: Flag = false,
 ) {
     @Serializable data class Place(val lat: Double? = null, val lng: Double? = null)
-    @Serializable data class Info(val code: String, val status: String, val method: String, val total: Int, val newTotal: Int? = null, val pickupCode: String? = null)
+    @Serializable data class Info(
+        val code: String, val status: String, val method: String, val total: Int, val newTotal: Int? = null, val pickupCode: String? = null,
+        /** การ์ดออเดอร์ที่ขึ้นเอง: เวลาที่ลูกค้าจ่าย รายการ เหตุผลที่ยกเลิก และเรื่องคืนเงิน (คนส่งไม่เห็นเงินคืน) */
+        val placedAt: Long? = null, val items: List<ChatMessage.Line>? = null, val reason: String? = null, val refund: Refund? = null,
+    )
+    @Serializable data class Refund(val amount: Int, val status: String)
 }
 
 /** รายการในออเดอร์กับเมนูราคาเท่ากันที่เสนอแทนได้ (GET /orders/:id/swaps) */
