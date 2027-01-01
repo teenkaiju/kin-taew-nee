@@ -114,7 +114,8 @@ final class PhoneTests: XCTestCase {
         // แถวเมนูในการ์ดร้าน: แตะแล้วเปิดเมนูนั้นเลย
         tap("ข้าวมันไก่ต้ม", "ในการ์ดร้านหน้าแรก")
         shot("03a-home-menu-open")
-        XCTAssertTrue(wait(20) { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ตะกร้า")).allElementsBoundByIndex.first { $0.isHittable } } != nil, "แตะเมนูในการ์ดแล้วไม่เปิดเมนู")
+        // เมนูนี้ต้องเลือกขนาดก่อน ปุ่มจึงยังไม่ใช่คำว่าใส่ตะกร้า
+        sees("เลือกขนาดก่อน", "แตะเมนูในการ์ดแล้วต้องเปิดเมนูนั้น")
         launch()
         home()
         sleep(1)
@@ -328,7 +329,7 @@ final class PhoneTests: XCTestCase {
         back()
         // ถามก่อนสั่ง: ข้อความสั้นและยาวต้องได้กรอบไม่เท่ากัน
         sees("ร้าน: ได้เลย เลือกความหวาน", "หน้ารวมแชทต้องบอกว่าร้านเป็นคนพิมพ์")
-        tap("ยังไม่สั่ง", "แถวถามก่อนสั่ง")
+        tap("ยังไม่ได้สั่ง", "แถวถามก่อนสั่ง")
         sees("หวานน้อยได้ไหม", "ห้องถามก่อนสั่ง")
         app.textFields["พิมพ์ข้อความ"].firstMatch.tap()
         app.typeText("ok")
@@ -585,15 +586,18 @@ final class PhoneTests: XCTestCase {
         launch()
         home()
         button("สั่งจาก")
-        sees("คุณอยู่ที่ไหน", "หน้าปักหมุด")
+        // บัญชีทดสอบมีที่อยู่บันทึกไว้: เริ่มที่รายการนั้น
+        sees("สั่งจากที่ไหน", "หน้าปักหมุด")
         shot("51-place")
-        button("ใช้ตำแหน่งของฉัน")
+        button("ตำแหน่งตอนนี้")
         sees("หาตำแหน่งไม่ได้", "เครื่องไม่ให้ตำแหน่ง")
         shot("52-place-denied")
         button("เลือกบนแผนที่เอง")
         sleep(3)
+        sees("คุณอยู่ที่ไหน", "ปักหมุดเอง")
         shot("53-place-pin")
-        app.swipeUp(velocity: 300)
+        let map = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35))
+        map.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.2)))
         sleep(2)
         shot("54-place-moved")
     }
