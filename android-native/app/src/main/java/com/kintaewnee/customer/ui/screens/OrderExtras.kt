@@ -537,7 +537,7 @@ fun ReceiptScreen(orderId: String) {
     }
 }
 
-private fun receiptWhen(s: Long) = SimpleDateFormat("d MMM yyyy HH:mm", Locale("th", "TH")).format(Date(s * 1000))
+private fun receiptWhen(s: Long) = com.kintaewnee.customer.ui.withThaiYear(Date(s * 1000), "d MMM", java.util.TimeZone.getDefault()) + " " + SimpleDateFormat("HH:mm", Locale("th", "TH")).format(Date(s * 1000))
 
 private fun receiptLines(d: OrderDetail): List<Pair<String, String>> {
     val o = d.order

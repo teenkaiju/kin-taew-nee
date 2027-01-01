@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.kintaewnee.customer.ui.initial
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -381,7 +382,7 @@ fun Avatar(path: String?, name: String, size: Dp) {
         RemoteImage(path, Modifier.size(size).clip(CircleShape))
     } else {
         Box(Modifier.size(size).clip(CircleShape).background(c.brandTint), contentAlignment = Alignment.Center) {
-            Text(name.take(1), style = KType.headline, color = c.brand)
+            Text(name.initial, style = KType.headline, color = c.brand)
         }
     }
 }

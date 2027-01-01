@@ -75,7 +75,7 @@ part1() {
   sees "คุณ: ok" "แถวทีมงานในรายการแชท"
   # ถามร้านก่อนสั่ง: อยู่ในรายการเดียวกัน ป้าย "ยังไม่สั่ง" · ลบฝั่งเราได้
   sees "ยังไม่สั่ง" "แถวถามก่อนสั่ง"; tap "ยังไม่สั่ง"; sees "ได้เลย เลือกความหวานตอนสั่งได้" "ห้องถามก่อนสั่ง"; shot 17d-ask; tap "ตัวเลือกแชท"; tap "ลบแชท"; sees "ร้านยังเห็นข้อความเดิม" "ถามก่อนลบแชท"; shot 17e-delete; tap "ยกเลิก" last; back
-  tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end
+  tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end; adb shell input swipe 443 600 443 1500 200; sleep 1; tap "การแจ้งเตือน"; sees "แจ้งเรื่องอะไรบ้าง" "หน้าการแจ้งเตือน"; shot 21-notify; back
 }
 part2() {
   login --ei ktn.tab 2; tap "รอจ่ายเงิน"; sees "QR ใช้ได้อีก" "หน้าจ่ายเงิน"; sleep 2; shot 30-pay; back

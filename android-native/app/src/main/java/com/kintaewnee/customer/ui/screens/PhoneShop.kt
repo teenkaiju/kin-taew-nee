@@ -140,6 +140,8 @@ fun PhoneShop(
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val shop = d.shop
+    var codes by remember { mutableStateOf<List<PublicCode>>(emptyList()) }
+    LaunchedEffect(shopId) { codes = runCatching { Api.get<CodesResponse>("/shops/$shopId/codes").codes }.getOrDefault(emptyList()) }
     val list = rememberLazyListState()
     val items = remember(d, category) { d.items.filter { category == "all" || it.categoryId == category } }
     // เลื่อนพ้นรูปร้านแล้ว: ขึ้นแถบชื่อร้านใต้ปุ่มกลับ
@@ -154,7 +156,7 @@ fun PhoneShop(
                     Box(Modifier.padding(top = 206.dp).fillMaxWidth().height(27.dp).clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(c.surface))
                 }
             }
-            item(key = "info") { ShopHead(d) }
+            item(key = "info") { ShopHead(d, codes) }
             item(key = "tabs") { CategoryTabs(listOf("all" to "ทั้งหมด") + d.categories.map { it.id to it.name }, category, setCategory) }
             items(items, key = { it.id }, contentType = { "menu" }) { item ->
                 PhoneMenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen, { onOpen(item) }) { if (item.hasOptions) onOpen(item) else onAdd(item) }
@@ -207,49 +209,70 @@ fun PhoneShop(
 }
 
 @Composable
-private fun ShopHead(d: ShopDetail) {
+private fun ShopHead(d: ShopDetail, codes: List<PublicCode>) {
     val c = K.colors
     val shop = d.shop
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(shop.name, style = KType.title2.copy(fontSize = 24.sp, lineHeight = 32.sp), color = c.ink, modifier = Modifier.semantics { heading() })
-            Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                if (shop.rating != null) {
-                    Icon(Icons.Filled.Star, null, Modifier.size(17.dp), tint = P.star)
-                    Text(String.format(java.util.Locale.US, "%.1f", shop.rating), style = KType.callout.bold(), color = c.ink)
-                    if ((shop.ratingCount ?: 0) > 0) Text("${shop.ratingCount} รีวิว", style = KType.subheadline, color = c.muted)
-                }
-                Text(openWords(shop), style = KType.subheadline, color = if (shop.isOpen) c.muted else c.bad, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (shop.description.isNotEmpty()) Text(shop.description, style = KType.subheadline, color = c.muted)
-        }
-        shop.closure?.let { ClosureBox(it) }
-        if (shop.closure?.now != true) shop.closurePart?.let { PartClosureBox(it) }
-        if (!shop.isOpen && shop.closure?.now != true) NoteBox("ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้", Tone.Warn)
-        val until = shop.busy?.deliveryPausedUntil
-        if (shop.isOpen && shop.busy?.deliveryOffered == true && until != null) NoteBox("ร้านพักการส่งชั่วคราวถึง ${fmtMinute(bkkClock(until).second)} รับที่ร้านหรือกินที่ร้านได้ตามปกติ", Tone.Warn)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("คิวตอนนี้", if (!shop.isOpen) "ปิดอยู่" else if (shop.queueCount > 0) "${shop.queueCount} คิว" else "ไม่มีคิว", if (!shop.isOpen) c.muted else if (shop.queueCount > 0) c.warn else c.ok)
-            val tiers = shop.delivery?.feeTiers.orEmpty()
-            val fee = tiers.minByOrNull { it.upToKm }?.fee
-            if (shop.methods.delivery && fee != null) Tile("ค่าส่ง", if (fee == 0) "ส่งฟรี" else if (tiers.size > 1) "เริ่ม ${baht(fee)}" else baht(fee), c.ink)
-            else Tile("กินที่ร้าน", if (shop.methods.dinein) "ได้" else "ไม่มีที่นั่ง", if (shop.methods.dinein) c.ink else c.muted)
-            Tile("รับที่ร้าน", if (shop.methods.pickup) "ได้" else "ไม่ได้", if (shop.methods.pickup) c.ink else c.muted)
-        }
-        val t = shop.delivery?.text
-        if (shop.methods.delivery && !t.isNullOrEmpty()) Text(t, style = KType.footnote, color = c.muted)
-        val promos = d.promos.orEmpty()
-        if (promos.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            promos.forEach { p ->
-                Row(Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(14.dp)).background(c.brandTint).padding(horizontal = 12.dp, vertical = 8.dp).alpha(if (p.available == false) 0.5f else 1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Icon(Icons.Filled.LocalOffer, null, Modifier.size(17.dp), tint = c.brandDark)
-                    Column {
-                        Text(p.name, style = KType.subheadline.semibold(), color = c.brandDark)
-                        if (p.text != null) Text(p.text, style = KType.caption, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(shop.name, style = KType.title2.copy(fontSize = 24.sp, lineHeight = 32.sp), color = c.ink, modifier = Modifier.semantics { heading() })
+                Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    if (shop.rating != null) {
+                        Icon(Icons.Filled.Star, null, Modifier.size(17.dp), tint = P.star)
+                        Text(String.format(java.util.Locale.US, "%.1f", shop.rating), style = KType.callout.bold(), color = c.ink)
+                        if ((shop.ratingCount ?: 0) > 0) Text("${shop.ratingCount} รีวิว", style = KType.subheadline, color = c.muted)
                     }
+                    Text(openWords(shop), style = KType.subheadline, color = if (shop.isOpen) c.muted else c.bad, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (shop.description.isNotEmpty()) Text(shop.description, style = KType.subheadline, color = c.muted)
             }
+            shop.closure?.let { ClosureBox(it) }
+            if (shop.closure?.now != true) shop.closurePart?.let { PartClosureBox(it) }
+            if (!shop.isOpen && shop.closure?.now != true) NoteBox("ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้", Tone.Warn)
+            val until = shop.busy?.deliveryPausedUntil
+            if (shop.isOpen && shop.busy?.deliveryOffered == true && until != null) NoteBox("ร้านพักการส่งชั่วคราวถึง ${fmtMinute(bkkClock(until).second)} รับที่ร้านหรือกินที่ร้านได้ตามปกติ", Tone.Warn)
         }
+        Deals(d.promos.orEmpty(), codes)
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tile("คิวตอนนี้", if (!shop.isOpen) "ปิดอยู่" else if (shop.queueCount > 0) "${shop.queueCount} คิว" else "ไม่มีคิว", if (!shop.isOpen) c.muted else if (shop.queueCount > 0) c.warn else c.ok)
+                val tiers = shop.delivery?.feeTiers.orEmpty()
+                val fee = tiers.minByOrNull { it.upToKm }?.fee
+                if (shop.methods.delivery && fee != null) Tile("ค่าส่ง", if (fee == 0) "ส่งฟรี" else if (tiers.size > 1) "เริ่ม ${baht(fee)}" else baht(fee), c.ink)
+                else Tile("กินที่ร้าน", if (shop.methods.dinein) "ได้" else "ไม่มีที่นั่ง", if (shop.methods.dinein) c.ink else c.muted)
+                Tile("รับที่ร้าน", if (shop.methods.pickup) "ได้" else "ไม่ได้", if (shop.methods.pickup) c.ink else c.muted)
+            }
+            val t = shop.delivery?.text
+            if (shop.methods.delivery && !t.isNullOrEmpty()) Text(t, style = KType.footnote, color = c.muted)
+        }
+    }
+}
+
+/** โปรและโค้ดแถวเดียวเลื่อนข้าง ให้เห็นเมนูตั้งแต่จอแรก · แตะโค้ด = คัดลอก */
+@Composable
+private fun Deals(promos: List<PublicPromo>, codes: List<PublicCode>) {
+    val live = promos.filter { it.available != false }
+    if (live.isEmpty() && codes.isEmpty()) return
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
+    var copied by remember { mutableStateOf<String?>(null) }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+        live.forEach { p -> DealChip(p.name, p.text.orEmpty()) }
+        codes.forEach { k ->
+            DealChip(k.code, if (copied == k.code) "คัดลอกแล้ว" else k.description, Modifier.clickable(onClickLabel = "คัดลอกโค้ด", role = Role.Button) {
+                clip.setText(androidx.compose.ui.text.AnnotatedString(k.code)); copied = k.code
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            })
+        }
+    }
+}
+
+@Composable
+private fun DealChip(title: String, sub: String, tap: Modifier = Modifier) {
+    val c = K.colors
+    Column(Modifier.widthIn(max = 210.dp).heightIn(min = 50.dp).clip(RoundedCornerShape(12.dp)).background(c.brandTint).then(tap).padding(horizontal = 12.dp, vertical = 7.dp).semantics(mergeDescendants = true) {}, Arrangement.Center) {
+        Text(title, style = KType.subheadline.semibold(), color = c.brandDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (sub.isNotEmpty()) Text(sub, style = KType.caption, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
