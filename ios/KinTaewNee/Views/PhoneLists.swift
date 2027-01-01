@@ -402,6 +402,7 @@ struct PhoneNotifications: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .onAppear { orders.poke() }
+        .phoneBar("แจ้งเตือน")
     }
 
     private func refund(_ o: OrderRow) -> some View {
