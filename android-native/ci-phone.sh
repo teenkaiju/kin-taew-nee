@@ -114,7 +114,7 @@ part3() {
   login --es url /shops/demo-shop-1; tap "คะแนน "; sees "แจ้งรีวิวนี้" "แผ่นรีวิว"; shot 40a-reviews; adb shell input swipe 443 420 443 120 300; sleep 2; sees "รายละเอียดร้าน" "ลากแผ่นรีวิวขึ้นสุด"; sees "แจ้งรีวิวนี้" "ช่วงรีวิวในหน้ารายละเอียด"; shot 40b-reviews-full
   back; sees "ทั้งหมด" "กลับหน้าร้านจากรีวิว"; tap "รายละเอียด"; sees "เวลาเปิดร้าน" "หน้ารายละเอียดร้าน"; sees "นำทางไปร้าน" "ที่ตั้งร้าน"; sleep 3; shot 40c-details; back; sees "ทั้งหมด" "กลับหน้าร้าน"; tidy
   # หน้าเลือกเมนู: ยังไม่เลือกหัวข้อที่ต้องเลือก ปุ่มบอกว่าขาดอะไร · เลือกครบแล้วราคารวมเปลี่ยน
-  up 1000; tap "เพิ่ม ข้าวมันไก่ต้ม"; sees "เลือกขนาดก่อน" "ปุ่มบอกว่ายังขาดขนาด"; shot 40d-item; tap "เลือกขนาดก่อน"; tap "จานใหญ่"; tap "ไข่ต้ม"; sees "ใส่ตะกร้า" "เลือกครบแล้ว"; shot 40e-item-picked; tap "ใส่ตะกร้า"; sees "ดูตะกร้า" "ใส่ตะกร้าจากหน้าเลือกเมนู"; shot 40f-added
+  tap "เพิ่ม ข้าวมันไก่ต้ม"; sees "เลือกขนาดก่อน" "ปุ่มบอกว่ายังขาดขนาด"; shot 40d-item; tap "เลือกขนาดก่อน"; tap "จานใหญ่"; tap "ไข่ต้ม"; sees "ใส่ตะกร้า" "เลือกครบแล้ว"; shot 40e-item-picked; tap "ใส่ตะกร้า"; sees "ดูตะกร้า" "ใส่ตะกร้าจากหน้าเลือกเมนู"; shot 40f-added
   login --es url /shops/demo-shop-4; up; shot 41-shop-menu
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
   tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
