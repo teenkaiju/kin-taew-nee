@@ -66,7 +66,16 @@ tidy() { adb shell "run-as $PKG kill -10 \$(pidof $PKG)" || echo "tidy ไม่
 TABS=(หน้าแรก จับฉลาก ออเดอร์ แชท บัญชี)
 tab() { tap "${TABS[$1]}" last 3; }
 
+# อ่านสลิปตัวอย่างในเครื่อง: เซิร์ฟเวอร์ทดสอบไม่มีไฟล์ตัวอ่าน (เว็บจริงใส่ตอน build) จึงวางให้ก่อน
+part_slip() {
+  mkdir -p dist/client/ocr/7; cp node_modules/@tesseract.js-data/{tha,eng}/4.0.0_best_int/*.traineddata.gz dist/client/ocr/7/ || bad "ไม่มีไฟล์ตัวอ่านสลิป"
+  for _ in $(seq 20); do [ "$(curl -s http://localhost:8787/ocr/7/tha.traineddata.gz | wc -c)" -gt 500000 ] && break; sleep 1; done
+  launch --ez ktn.slip_read true; for _ in $(seq 10); do dump; grep -q "ใช้เวลา" ui.xml && break; sleep 2; done
+  echo "SLIP $(texts)"; shot 08-slip-read
+  sees "โอนเงิน" "อ่านไทยบนสลิป"; sees "016360120355APP08417" "อ่านเลขที่รายการบนสลิป"; sees "179.00" "อ่านยอดบนสลิป"
+}
 part1() {
+  part_slip
   node scripts/ci-chat-photos.mjs shop2 ci-p2 4 || bad "ใส่รูปในแชทไม่ได้"
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"

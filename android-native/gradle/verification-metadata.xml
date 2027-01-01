@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ตรวจลายนิ้วมือเฉพาะของที่มาจาก JitPack (ตัวอ่านสลิป) · เปลี่ยนรุ่นแล้วต้องเปลี่ยนค่าที่นี่ด้วย -->
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust group="^(?!cz\.adaptech\.).*$" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="cz.adaptech.tesseract4android" name="tesseract4android" version="4.9.0">
+         <artifact name="tesseract4android-4.9.0.aar">
+            <sha256 value="0000000000000000000000000000000000000000000000000000000000000000" origin="รอค่าจริงจากรอบแรก"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>
