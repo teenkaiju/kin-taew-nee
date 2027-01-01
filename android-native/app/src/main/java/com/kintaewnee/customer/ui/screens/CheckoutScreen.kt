@@ -254,6 +254,7 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
             { id, at, text, tel, by -> placeBy = by; chosen = saved.firstOrNull { it.id == id }; if (chosen == null) picked = at; note = text; phone = tel },
             { p -> Api.post<Quote>("/quote", body(mapOf("lat" to p.lat, "lng" to p.lng))) },
             code, { code = it }, codes, diet, sendDiet, { sendDiet = it }, quote, quoteError, error, me?.user != null, canOrder, press, { placeOrder() },
+            remember(data) { data?.items.orEmpty().mapNotNull { m -> m.imageUrl?.let { m.id to it } }.toMap() },
         ))
         return
     }

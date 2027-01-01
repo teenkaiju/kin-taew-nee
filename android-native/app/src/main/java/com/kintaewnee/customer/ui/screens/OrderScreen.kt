@@ -366,6 +366,26 @@ fun SaveQrButton(bmp: Bitmap, name: String) {
 }
 
 /** การ์ดชวนเปิดแจ้งเตือน (ซ่อนเมื่อเปิดแล้ว) */
+/** ชวนเปิดแจ้งเตือน: null = เปิดอยู่แล้ว · กดครั้งแรกขอสิทธิ์ เคยขอแล้วหรือเครื่องรุ่นเก่าพาไปหน้าตั้งค่า */
+@Composable
+fun rememberPushAsk(): (() -> Unit)? {
+    val ctx = LocalContext.current
+    val allowed by Push.allowed.collectAsState()
+    val scope = rememberCoroutineScope()
+    var asked by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        asked = true
+        Push.refreshPermission()
+        if (ok) scope.launch { Push.upload() }
+    }
+    if (allowed) return null
+    return {
+        if (asked || Build.VERSION.SDK_INT < 33) runCatching {
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null)))
+        } else launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+}
+
 @Composable
 fun PushPromptCard(text: String) {
     val c = K.colors

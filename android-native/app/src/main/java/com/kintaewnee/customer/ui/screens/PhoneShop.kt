@@ -203,13 +203,13 @@ fun PhoneShop(
             enter = slideInVertically(slide()) { it } + fadeIn(tween(200)), exit = slideOutVertically(slide()) { it } + fadeOut(tween(200)),
         ) {
             Row(
-                Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 8.dp).fillMaxWidth().pressable { nav.navigate(Routes.checkout(shopId)) }
-                    .shadow(12.dp, CircleShape, spotColor = c.brandDeep.copy(alpha = 0.5f)).clip(CircleShape).background(c.brand).heightIn(min = 58.dp).padding(start = 14.dp, end = 20.dp),
+                Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().pressable { nav.navigate(Routes.checkout(shopId)) }
+                    .shadow(10.dp, CircleShape).clip(CircleShape).background(c.brand).heightIn(min = 58.dp).padding(start = 12.dp, end = 20.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
-                Box(Modifier.heightIn(min = 32.dp).widthIn(min = 32.dp).background(Color.White, CircleShape).padding(horizontal = 6.dp), Alignment.Center) { Text("$count", style = KType.headline.bold(), color = c.brand) }
+                Box(Modifier.heightIn(min = 34.dp).widthIn(min = 34.dp).background(Color.White.copy(alpha = 0.22f), CircleShape).padding(horizontal = 6.dp), Alignment.Center) { Text("$count", style = KType.headline.bold(), color = Color.White) }
                 Text("ดูตะกร้า", style = KType.headline.bold().copy(fontSize = 17.sp), color = Color.White, modifier = Modifier.weight(1f))
-                SoftPrice(total, KType.headline.bold().copy(fontSize = 18.sp), Color.White)
+                SoftPrice(total, KType.headline.bold().copy(fontSize = 17.sp), Color.White)
             }
         }
       }
@@ -363,14 +363,20 @@ fun CategoryTabs(items: List<Pair<String, String>>, selected: String, onPick: (S
 
 private fun Modifier.onSizeChangedDp(density: androidx.compose.ui.unit.Density, f: (Dp) -> Unit) = onSizeChanged { s -> f(with(density) { s.width.toDp() }) }
 
+/** รูปเมนู · ไม่มีรูป = ช่องเทามีไอคอนช้อนส้อม */
+@Composable
+fun MenuPic(url: String?, size: Dp, radius: Dp, modifier: Modifier = Modifier) {
+    if (url != null) Thumb(url, size, modifier, radius)
+    else Box(modifier.size(size).clip(RoundedCornerShape(radius)).background(P.tile), Alignment.Center) { Icon(Icons.Outlined.Restaurant, null, Modifier.size(size / 3), tint = P.arrow) }
+}
+
 /** แถวเมนู: รูปซ้าย ชื่อ คำอธิบาย ราคา ปุ่ม + (ใส่แล้ว = วงส้มบอกจำนวน) · แตะแถว = ดูรายละเอียดและตัวเลือก */
 @Composable
 fun PhoneMenuRow(item: MenuItem, deal: Deal?, qty: Int, open: Boolean, onOpen: () -> Unit, onAdd: () -> Unit) {
     val c = K.colors
     val fg = if (item.isAvailable) c.ink else c.muted
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = "ดูรายละเอียดและตัวเลือก", role = Role.Button, onClick = onOpen).heightIn(min = 84.dp).padding(start = 16.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        if (item.imageUrl != null) Thumb(item.imageUrl, 72.dp, Modifier.alpha(if (item.isAvailable) 1f else 0.5f), 14.dp)
-        else Box(Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)).background(P.tile), Alignment.Center) { Icon(Icons.Outlined.Restaurant, null, Modifier.size(24.dp), tint = P.arrow) }
+        MenuPic(item.imageUrl, 72.dp, 14.dp, Modifier.alpha(if (item.isAvailable || item.imageUrl == null) 1f else 0.5f))
         Column(Modifier.weight(1f)) {
             Text(item.name, style = KType.headline, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!item.description.isNullOrBlank()) Text(item.description, style = KType.footnote, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
