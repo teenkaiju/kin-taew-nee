@@ -50,7 +50,7 @@ struct RootView: View {
         }
     }
 
-    var body: some View {
+    private var base: some View {
         ScreenReader { MainTabs(tab: $tab, chatUnread: chatUnread) }
         .environmentObject(orders)
         .environmentObject(chrome)
@@ -64,6 +64,11 @@ struct RootView: View {
             waited = true
         }
         .onChange(of: opening) { _, on in if !on { waited = true } }
+    }
+
+    // แบ่งสองช่วง: ต่อกันยาวเกินแล้ว Xcode ตรวจชนิดไม่ทัน
+    var body: some View {
+        base
         .fullScreenCover(isPresented: Binding(get: { gate != nil }, set: { _ in })) {
             GateView(gate: gate ?? lastGate, nick: hello ?? "") { welcomeSeen = true } onSave: { hello = $0 } onDone: { hello = nil }
         }

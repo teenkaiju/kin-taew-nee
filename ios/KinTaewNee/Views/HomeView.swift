@@ -41,7 +41,7 @@ struct HomeView: View {
     /// คำค้นอยู่ที่ Finder เพราะจอกว้างพิมพ์จากแถบบน · มือถือค้นหาที่หน้าค้นหา
     private var q: String { screen.wide ? finder.q : "" }
 
-    var body: some View {
+    private var base: some View {
         Group { if screen.wide { wideBody } else { phoneBody } }
         // เทียบเป็น true/false: ตอนข้อมูลผู้ใช้เพิ่งมา (nil → false) ไม่ต้องโหลดซ้ำ
         .task(id: session.user?.isDemo == true) { await load() }
@@ -51,6 +51,10 @@ struct HomeView: View {
         .task(id: q) { await search() }
         // มือถือมีแถบออเดอร์ของตัวเองเหนือแท็บ (OrderStatusBar) ไม่ต้องถามซ้ำ
         .task(id: "\(session.user?.id ?? "")-\(screen.wide)") { await mine.run(session.user?.id, live: screen.wide) }
+    }
+
+    var body: some View {
+        base
         .sheet(isPresented: $showLogin) { LoginView() }
         .fullScreenCover(isPresented: $naming) { PlacePinPage(loc: loc) }
         .sensoryFeedback(.selection, trigger: cuisine)
