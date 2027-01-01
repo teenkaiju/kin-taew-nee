@@ -794,7 +794,8 @@ private fun PickupPointSheet(onSend: (String, Double?, Double?) -> Unit) {
     val c = K.colors
     val scope = rememberCoroutineScope()
     val loc = AppState.location
-    val location by loc.location.collectAsState()
+    // ตำแหน่งเครื่องจริง ไม่ใช่จุดที่ปักไว้ตรง "สั่งจาก"
+    val location by loc.gps.collectAsState()
     val locError by loc.error.collectAsState()
     val place by loc.placeName.collectAsState()
     val denied by loc.denied.collectAsState()

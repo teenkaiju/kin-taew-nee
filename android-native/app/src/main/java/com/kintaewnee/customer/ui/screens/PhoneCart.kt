@@ -163,7 +163,7 @@ fun PhoneCart(f: CartForm) {
     val addressReady = f.method != "delivery" || (f.pin != null && !phoneShort)
     fun toShop() {
         val from = nav.previousBackStackEntry
-        if (from?.destination?.route == "shop/{id}" && from.arguments?.getString("id") == f.shopId) nav.popBackStack() else nav.navigate(Routes.shop(f.shopId))
+        if (from?.destination?.route?.startsWith("shop/{id}") == true && from.arguments?.getString("id") == f.shopId) nav.popBackStack() else nav.navigate(Routes.shop(f.shopId))
     }
     Box(Modifier.fillMaxSize().background(c.bgSoft)) {
         Column(Modifier.fillMaxSize()) {
@@ -428,7 +428,7 @@ private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUs
     val locError by loc.error.collectAsState()
     val telOK = tel.count { it.isDigit() } >= 9
 
-    fun move() = scope.launch { loc.fetch(exact = true); loc.location.value?.let { savedId = null; point = MapPoint.of(it.latitude, it.longitude) } }
+    fun move() = scope.launch { loc.fetch(exact = true); loc.gps.value?.let { savedId = null; point = MapPoint.of(it.latitude, it.longitude) } }
     val ask = rememberLocationRequest { ok -> if (ok) move() else loc.onDenied() }
     LaunchedEffect(Unit) { if (point == null && loc.hasPermission) move() }
     LaunchedEffect(point) {

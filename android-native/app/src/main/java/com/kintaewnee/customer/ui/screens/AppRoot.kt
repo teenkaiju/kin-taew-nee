@@ -243,7 +243,9 @@ fun AppRoot(activity: MainActivity) {
 
 /** ทุกหน้าที่เปิดซ้อนได้ (ใช้ทั้งเต็มจอ และในช่องขวาของหน้าสองช่อง) */
 private fun NavGraphBuilder.pages() {
-    composable("shop/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ShopScreen(it.arguments?.getString("id").orEmpty()) }
+    composable("shop/{id}?item={item}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("item") { type = NavType.StringType; nullable = true; defaultValue = null })) {
+        ShopScreen(it.arguments?.getString("id").orEmpty(), it.arguments?.getString("item"))
+    }
     composable("checkout/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
         val id = it.arguments?.getString("id").orEmpty()
         // จอกว้าง: ตะกร้าและการสั่งอยู่ข้างเมนูในหน้าร้าน
@@ -264,6 +266,11 @@ private fun NavGraphBuilder.pages() {
     composable(Routes.PAYMENTS) { ReceiptsScreen() }
     composable(Routes.PROFILE) { Readable { ProfileEditScreen(required = false) } }
     composable(Routes.SEARCH) { SearchScreen() }
+    composable(
+        Routes.PLACE,
+        enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, Motion.open()) },
+        popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(Motion.OPEN, easing = Motion.Out)) },
+    ) { PlaceScreen() }
     composable(Routes.SPIN) { Readable(640.dp) { SpinScreen(pushed = true) } }
     composable(Routes.ACCT_MORE) { Readable { AcctMoreScreen() } }
     composable(Routes.ACCT_SUMMARY) { Readable { AcctSummaryScreen() } }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.key
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.kintaewnee.customer.R
 import androidx.compose.ui.geometry.Offset
@@ -155,8 +156,8 @@ fun PlaceMap(point: MapPoint, modifier: Modifier = Modifier, label: String = "�
     var asked by remember { mutableStateOf(false) }
     val locError by loc.error.collectAsState()
     fun locate() {
-        loc.location.value?.let { me = MapPoint.of(it.latitude, it.longitude) }
-        scope.launch { loc.fetch(exact = true); loc.location.value?.let { me = MapPoint.of(it.latitude, it.longitude) } }
+        loc.gps.value?.let { me = MapPoint.of(it.latitude, it.longitude) }
+        scope.launch { loc.fetch(exact = true); loc.gps.value?.let { me = MapPoint.of(it.latitude, it.longitude) } }
     }
     val ask = rememberLocationRequest { ok -> if (ok) locate() else loc.onDenied() }
     MapFrame(point, 16.0, true, label, height, modifier, onHint = { hints++ }, onLocate = { asked = true; me = null; if (loc.hasPermission) locate() else ask() }, me = me) {
@@ -208,6 +209,10 @@ fun PinPicker(
     point: MapPoint?, onPick: (MapPoint) -> Unit, onLocate: () -> Unit, modifier: Modifier = Modifier, height: Dp? = 320.dp, inset: PaddingValues = PaddingValues(0.dp),
     /** ชื่อที่เลือกจากผลค้นหา (มีพิกัด) หรือชื่อที่พิมพ์แล้วไม่เจอ (null) · ไม่ส่งมา = หน้านี้ไม่มีช่องชื่อ */
     onName: ((String, MapPoint?) -> Unit)? = null,
+    /** bare = ไม่มีช่องค้นหาและปุ่มซูม (หน้าที่ใช้มีช่องค้นหาของตัวเอง) · onMoving = กำลังลากแผนที่อยู่ไหม */
+    bare: Boolean = false, onMoving: (Boolean) -> Unit = {},
+    /** false = ยังไม่ปักตรงไหน (กำลังขอหรือหาตำแหน่ง) */
+    pin: Boolean = true,
 ) {
     var located by remember { mutableStateOf(false) }
     /** เปลี่ยนเลข = เริ่มช่องค้นหาใหม่ (ล้างคำค้น) */
@@ -215,9 +220,9 @@ fun PinPicker(
     MapFrame(point, if (point == null) 15.0 else 17.0, false, "แผนที่ เลื่อนให้หมุดตรงจุดที่ต้องการ", height, modifier,
         // ลากแผนที่เอง: ล้างคำค้นหา (ไม่ใช่ที่ที่ค้นแล้ว)
         onDrag = { located = false; search++ },
-        onLocate = { located = true; search++; onLocate() }, located = located, onPick = onPick, inset = inset,
+        onLocate = { located = true; search++; onLocate() }, located = located, onPick = onPick, inset = inset, onMoving = onMoving, zoomable = !bare, pin = pin,
     ) {
-        key(search) { PlaceSearch({ located = false; onPick(it) }, onName, Modifier.align(Alignment.TopCenter).padding(inset).padding(8.dp)) }
+        if (!bare) key(search) { PlaceSearch({ located = false; onPick(it) }, onName, Modifier.align(Alignment.TopCenter).padding(inset).padding(8.dp)) }
     }
 }
 
@@ -237,10 +242,10 @@ fun PinStatus(set: Boolean) {
 data class NearPlace(val name: String, val lat: Double, val lng: Double)
 
 @Serializable
-private data class NearAnswer(val auto: String? = null, val list: List<NearPlace> = emptyList())
+data class NearAnswer(val auto: String? = null, val list: List<NearPlace> = emptyList())
 
 /** ชื่อจุดส่ง: ลากหมุดไปตรงไหนขึ้นชื่อตรงนั้น · ไม่ทับชื่อที่ลูกค้าพิมพ์เอง (กติกาเดียวกับเว็บ CheckoutPage และ iOS PlaceNamer) */
-class PlaceNamer {
+class PlaceNamer(private val wait: Long = 450, private val look: suspend (MapPoint) -> NearAnswer = { Api.post("/places/near", mapOf("lat" to it.lat, "lng" to it.lng)) }) {
     var near by mutableStateOf<List<NearPlace>>(emptyList())
     private var by: String? = null
     private var at: MapPoint? = null
@@ -262,9 +267,9 @@ class PlaceNamer {
 
     /** หมุดนิ่งแล้ว: คืนชื่อที่ควรใส่ในช่อง · null = ไม่ต้องเปลี่ยน · name อ่านค่าล่าสุดหลังได้คำตอบ */
     suspend fun moved(point: MapPoint, name: () -> String): String? {
-        delay(450)
+        delay(wait)
         val r = try {
-            Api.post<NearAnswer>("/places/near", mapOf("lat" to point.lat, "lng" to point.lng))
+            look(point)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { return null }
         near = r.list
         val now = source(name())
@@ -297,10 +302,13 @@ fun NearNames(list: List<NearPlace>, name: String, onPick: (NearPlace) -> Unit) 
 // ---------------- ค้นหาสถานที่ ----------------
 
 @Serializable
-private data class FoundPlace(val name: String, val detail: String = "", val lat: Double, val lng: Double)
+data class FoundPlace(val name: String, val detail: String = "", val lat: Double, val lng: Double)
 
 @Serializable
 private data class FoundPlaces(val places: List<FoundPlace> = emptyList())
+
+/** ค้นชื่อสถานที่ผ่านเซิร์ฟเวอร์เรา ส่งไปแค่คำที่พิมพ์ */
+suspend fun findPlaces(words: String): List<FoundPlace> = Api.post<FoundPlaces>("/places", mapOf("q" to words)).places
 
 /** พิมพ์ชื่อ → เลือก → แผนที่ไปที่นั่น แล้วเลื่อนหมุดต่อเองได้ (ค้นผ่านเซิร์ฟเวอร์เรา ส่งไปแค่คำที่พิมพ์) */
 @Composable
@@ -321,7 +329,7 @@ private fun PlaceSearch(onPick: (MapPoint) -> Unit, onName: ((String, MapPoint?)
         delay(450)
         if (found == null) note = "กำลังค้นหา…"
         try {
-            val r = Api.post<FoundPlaces>("/places", mapOf("q" to query)).places
+            val r = findPlaces(query)
             found = r
             note = if (r.isEmpty() && onName == null) "ไม่เจอชื่อนี้ ลองคำอื่น หรือเลื่อนแผนที่ปักหมุดเอง" else null
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
@@ -438,6 +446,9 @@ private fun MapFrame(
     onLocate: () -> Unit,
     located: Boolean = me != null,
     inset: PaddingValues = PaddingValues(0.dp),
+    zoomable: Boolean = true,
+    pin: Boolean = true,
+    onMoving: (Boolean) -> Unit = {},
     over: @Composable BoxScope.() -> Unit = {},
 ) {
     val c = K.colors
@@ -454,18 +465,20 @@ private fun MapFrame(
         onDispose { owner.lifecycle.removeObserver(watch); holder.close() }
     }
     LaunchedEffect(point) { holder.show(point) }
+    val movingNow by rememberUpdatedState(onMoving)
+    LaunchedEffect(holder.lifted) { movingNow(holder.lifted) }
     LaunchedEffect(me, holder.styled) { if (me != null) holder.showMe(me) }
     Box(modifier.fillMaxWidth().then(if (height == null) Modifier.fillMaxHeight() else Modifier.height(height).clip(RoundedCornerShape(14.dp))).background(c.fill).semantics { contentDescription = label }) {
         AndroidView({ holder.root }, Modifier.fillMaxSize())
         // ปักหมุด/ระหว่างโหลด = หมุดอยู่กลางจอ · ไว้ดู = หมุดติดพิกัด (คำนวณตอนวาด ไม่ต้องจัดหน้าใหม่ทุกเฟรมที่เลื่อนแผนที่)
         val lift by animateDpAsState(if (holder.lifted) (-10).dp else 0.dp, Motion.close(), label = "pin")
-        if (!pinned) Box(Modifier.align(Alignment.Center).size(10.dp, 5.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)))
-        Pin(Modifier.align(Alignment.Center).graphicsLayer {
+        if (!pinned && pin) Box(Modifier.align(Alignment.Center).size(10.dp, 5.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)))
+        if (pin) Pin(Modifier.align(Alignment.Center).graphicsLayer {
             val at = holder.pinAt?.takeIf { pinned }
             translationX = at?.x ?: 0f; translationY = (at?.y ?: 0f) + lift.toPx()
         })
         // ซูมมุมบนขวา (ใต้ช่องค้นหา) · ตำแหน่งของฉันมุมล่างขวา · เครดิตข้อมูลแผนที่ต้องแสดงเสมอ
-        Column(Modifier.align(Alignment.TopEnd).padding(inset).padding(top = if (pinned) 8.dp else 72.dp, end = 8.dp).shadow(3.dp, RoundedCornerShape(12.dp)).background(c.surface)) {
+        if (zoomable) Column(Modifier.align(Alignment.TopEnd).padding(inset).padding(top = if (pinned) 8.dp else 72.dp, end = 8.dp).shadow(3.dp, RoundedCornerShape(12.dp)).background(c.surface)) {
             MapButton(Icons.Filled.Add, "ซูมเข้า") { holder.zoom(1.0) }
             HorizontalDivider(Modifier.width(44.dp), color = c.line, thickness = 0.5.dp)
             MapButton(Icons.Filled.Remove, "ซูมออก") { holder.zoom(-1.0) }
@@ -474,7 +487,8 @@ private fun MapFrame(
             MapButton(Icons.Outlined.MyLocation, "ไปตำแหน่งของฉัน", if (located) Color(0xFF2563EB) else c.ink, onLocate)
         }
         Text(
-            "© OpenMapTiles © OpenStreetMap", fontSize = 10.sp, lineHeight = 15.sp, color = Color(0xFF44403C),
+            // ตัวหนังสือใหญ่สุดของเครื่องไม่ให้ทับปุ่มตำแหน่งของฉัน
+            "© OpenMapTiles © OpenStreetMap", fontSize = (10 * minOf(1f, 1.3f / LocalDensity.current.fontScale)).sp, lineHeight = 1.5.em, color = Color(0xFF44403C),
             modifier = Modifier.align(Alignment.BottomStart).padding(bottom = inset.calculateBottomPadding()).background(Color.White.copy(alpha = 0.82f), RoundedCornerShape(topEnd = 8.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
         )
         over()

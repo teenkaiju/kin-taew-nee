@@ -79,7 +79,14 @@ part1() {
   node scripts/ci-chat-photos.mjs shop2 ci-p2 4 || bad "ใส่รูปในแชทไม่ได้"
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
-  up; shot 03-home-list; for _ in 1 2; do adb shell input swipe 443 600 443 1600 300; sleep 1; done
+  up; shot 03-home-list
+  # แถวเมนูขายดีในการ์ดร้าน: แตะแล้วเปิดเมนูนั้นเลย (หลังบ้านรุ่นที่ยังไม่มี top_items ไม่มีแถวนี้)
+  local top; top=$(curl -s http://127.0.0.1:8787/api/shops | python3 -c 'import json,sys; print(next((i["name"] for s in json.load(sys.stdin)["shops"] if s["is_open"] for i in s.get("top_items") or []), ""))')
+  if [ -n "$top" ]; then
+    for _ in 1 2 3 4; do dump; [ -n "$(at "$top")" ] && break; up; done
+    tap "$top"; sees "ตะกร้า" "เมนูที่เปิดจากการ์ดร้าน"; shot 03a-home-menu-open; login
+  else echo "หลังบ้านยังไม่ส่ง top_items ข้ามแถวเมนูขายดี"; fi
+  for _ in 1 2; do adb shell input swipe 443 600 443 1600 300; sleep 1; done
   tap "ค้นหาร้านหรือเมนู"; sees "อีสาน" "หมวดในหน้าค้นหา"; shot 04-search; adb shell input text vulko; sleep 2; sees "ค้นหา “vulko”" "คำแนะนำระหว่างพิมพ์"; shot 05-search-typing
   tap "ล้างคำค้นหา"; tap "ก๋วยเตี๋ยว" first 3; sees "เจอ " "ผลค้นหาเป็นร้าน"; sees "ใกล้สุด" "ตัวกรองในผลค้นหา"; shot 05-search-found
   back
@@ -241,7 +248,12 @@ part_stickers() {
 # "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
 places_ready() {
   # ห่างจากที่อยู่ตัวอย่างที่บันทึกไว้เกิน 100 ม. ไม่งั้นขึ้นชื่อที่อยู่นั้นแทนชื่อหอ
-  CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "INSERT OR REPLACE INTO places (id, name, lat, lng, created_at) VALUES ('ci-pl1', 'หอทดสอบหลังมอ', 13.8230, 100.5160, 0), ('ci-pl3', 'ตึกทดสอบกลางมอ', 13.8196, 100.5145, 0), ('ci-pl2', 'ตึกทดสอบข้างหอ', 13.8198, 100.5146, 0)" > places.log 2>&1 || { tail -20 places.log; bad "ใส่สถานที่ทดสอบไม่ได้"; }
+  # ตึกทดสอบอยู่ใต้กลางแผนที่ตอนเปิดราว 50 ม. (จุดที่หมุดไปหยุดหลังลาก) ไม่งั้นได้ "ไปรษณีย์ มจพ." ที่มีในระบบ
+  CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "INSERT OR REPLACE INTO places (id, name, lat, lng, created_at) VALUES ('ci-pl1', 'หอทดสอบหลังมอ', 13.8230, 100.5160, 0), ('ci-pl3', 'ตึกทดสอบกลางมอ', 13.8192, 100.5145, 0), ('ci-pl2', 'ตึกทดสอบข้างหอ', 13.8190, 100.5145, 0)" > places.log 2>&1 || { tail -20 places.log; bad "ใส่สถานที่ทดสอบไม่ได้"; }
+  # ยังไม่ให้ตำแหน่ง ไม่ได้เข้าสู่ระบบ: ปักเองบนแผนที่ได้ ชื่อขึ้นตอนปล่อยนิ้ว
+  launch; tap "สั่งจาก"; sees "ใช้ตำแหน่งของฉัน" "หน้าสั่งจากตอนยังไม่ให้ตำแหน่ง"; shot 47a-place-ask
+  tap "เลือกบนแผนที่เอง"; sees "แถวหลัง มจพ." "หน้าสั่งจากตอนเลือกเอง"; sleep 3; adb shell input swipe 443 760 443 690 500; sleep 4; sees "ตึกทดสอบ" "ชื่อตรงหมุดหลังเลื่อนแผนที่"; sees "เข้าสู่ระบบแล้วไม่ต้องปักใหม่" "หน้าสั่งจากตอนยังไม่เข้าสู่ระบบ"; shot 47b-place-pin
+  tap "เปลี่ยน"; sees "เลือกชื่อสถานที่" "รายชื่อใกล้หมุด"; shot 47c-place-names; tap "เลือกชื่อนี้"; tap "ใช้ที่นี่" first 3; sees "ตึกทดสอบ" "สั่งจากหลังปักเอง"; shot 47d-place-used
   for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p; done
   adb shell cmd location set-location-enabled true; adb emu geo fix 100.5160 13.8230 > /dev/null
 }
@@ -252,10 +264,10 @@ part_places() {
   for _ in 1 2 3; do login; for _ in $(seq 10); do dump; [ -n "$(at "หอทดสอบหลังมอ")" ] && break 2; sleep 4; done; done
   kill $gps 2> /dev/null
   sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
-  tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet
-  # เลื่อนจากหัวข้อ ไม่ใช่บนแผนที่ (ลากแผนที่ = ย้ายหมุดไปที่อื่น)
-  local t; dump; t=$(at "ที่นี่คือที่ไหน"); [ -n "$t" ] && adb shell input swipe $t ${t% *} 160 300; sleep 1
-  tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
+  tap "สั่งจาก"; sees "ตำแหน่งตอนนี้" "รายการที่อยู่ในหน้าสั่งจาก"; shot 48a-place-list
+  tap "ค้นหาชื่อสถานที่"; adb shell input text "zzqq"; sleep 4; sees "แล้วปักหมุดเอง" "ค้นหาแล้วไม่เจอ"; shot 48c-place-search; tap "กลับ"
+  tap "ปักหมุดที่ใหม่" first 4; sees "หอทดสอบหลังมอ" "ชื่อตรงหมุด"; tap "ตั้งชื่อเรียก"; tap "บ้าน"; shot 48d-place-nick
+  tap "ใช้ที่นี่" first 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
   login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 10; shot 49-cart-saved; tidy
   tap "ใส่"; sleep 4; sees "ชื่อหอ ตึก หรือสถานที่" "หน้าปักหมุด"; shot 49a-address-saved; adb shell input swipe 443 500 300 420 300; sleep 5; sees "ใกล้หมุด" "ชื่อใกล้หมุดหลังลากแผนที่"; shot 49b-address-near
 }

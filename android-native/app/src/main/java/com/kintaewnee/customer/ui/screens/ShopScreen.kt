@@ -67,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -120,7 +121,7 @@ import com.kintaewnee.customer.api.Queue
 /** หน้าร้าน: รูป ชื่อ คะแนน คิว วิธีรับ โปร · หมวดเมนู · เมนู (+ ตัวเลือก) · แถบตะกร้าด้านล่าง */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShopScreen(shopId: String) {
+fun ShopScreen(shopId: String, open: String? = null) {
     val nav = LocalNav.current
     val c = K.colors
     val cart = AppState.cart
@@ -136,12 +137,18 @@ fun ShopScreen(shopId: String) {
     var category by remember { mutableStateOf("all") }
     var picking by remember { mutableStateOf<MenuItem?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    // เมนูที่แตะมาจากการ์ดร้าน: เปิดให้เลือกครั้งเดียวเมื่อเมนูมาแล้ว ถ้ายังสั่งได้
+    var opens by rememberSaveable(shopId) { mutableStateOf(open) }
     var confirmBlock by remember { mutableStateOf(false) }
     val count = carts[shopId].orEmpty().sumOf { it.qty }
     val total = carts[shopId].orEmpty().sumOf { it.qty * it.unitPrice }
     val fav = shopId in favIds
 
-    suspend fun load() { error = null; try { data = Api.fetch<ShopDetail>("/shops/$shopId") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message } }
+    suspend fun load() { error = null; try {
+        val d = Api.fetch<ShopDetail>("/shops/$shopId")
+        data = d
+        opens?.let { id -> opens = null; if (d.shop.isOpen) picking = d.items.firstOrNull { it.id == id && it.isAvailable } }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message } }
     LaunchedEffect(shopId) {
         Funnel.track("view_shop")
         load()

@@ -454,7 +454,7 @@ private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (Map<String
     fun usePhone() {
         scope.launch {
             AppState.location.fetch(exact = true)
-            AppState.location.location.value?.let { pin = it.latitude to it.longitude }
+            AppState.location.gps.value?.let { pin = it.latitude to it.longitude }
         }
     }
     val askLocation = rememberLocationRequest { ok -> if (ok) usePhone() else AppState.location.onDenied() }
