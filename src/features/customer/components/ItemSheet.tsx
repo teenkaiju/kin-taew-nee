@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n.ts";
 import { SoftPrice } from "@/lib/transitions.tsx";
 import { reducedMotion } from "@/lib/motion.tsx";
 import { initialOf } from "@/lib/initial.ts";
+import { PhIcon } from "@/features/customer/phone/kit.tsx";
 
 /** หน้าปรับแต่งเมนู (ขนาด / เพิ่มเติม / หมายเหตุ / จำนวน) */
 export function ItemSheet({
@@ -29,9 +30,9 @@ export function ItemSheet({
 }) {
   const groups: OptGroup[] = item.options ?? [];
   // ค่าเริ่มต้น: กลุ่มบังคับเลือก 1 → เลือกตัวแรกไว้ให้
-  // (ข้ามตัวเลือกที่หมด)
+  // (ข้ามตัวเลือกที่หมด · มือถือให้ลูกค้าเลือกเองทุกกลุ่ม ไม่เลือกให้)
   const [picked, setPicked] = useState<string[]>(() =>
-    groups
+    (quick ? [] : groups)
       .filter((g) => g.min >= 1 && g.max === 1)
       .flatMap((g) => {
         const first = g.choices.find((c) => !c.sold_out);
@@ -69,6 +70,8 @@ export function ItemSheet({
   const toggle = (g: OptGroup, cid: string) => {
     if (g.choices.find((c) => c.id === cid)?.sold_out) return;
     const k = `${g.id}:${cid}`;
+    // กลุ่มไม่บังคับ: แตะซ้ำ = เอาออก
+    if (picked.includes(k) && g.min < 1) return setPicked(picked.filter((p) => p !== k));
     if (g.max === 1) return setPicked([...picked.filter((p) => !p.startsWith(g.id + ":")), k]);
     if (picked.includes(k)) return setPicked(picked.filter((p) => p !== k));
     if (picked.filter((p) => p.startsWith(g.id + ":")).length >= g.max) return;
@@ -88,7 +91,7 @@ export function ItemSheet({
     <>
       <div className={`sheet-backdrop${leaving ? " leaving" : ""}`} onClick={close} aria-hidden="true" />
       <div
-        className={`sheet item-sheet${item.image_url ? "" : " plain"}${leaving ? " leaving" : ""}`}
+        className={`sheet item-sheet${quick ? " full" : ""}${item.image_url ? "" : " plain"}${leaving ? " leaving" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={t("ปรับแต่ง {0}", { 0: item.name })}
@@ -112,27 +115,37 @@ export function ItemSheet({
                 <h1 style={{ margin: 0, fontSize: 22 }}>{item.name}</h1>
                 {fav}
               </div>
-              <span className="small muted">
-                {shopName} {t("· เริ่มต้น")} {baht(minPrice)}
-              </span>
-              {item.description && <span className="small muted">{item.description}</span>}
+              {item.description && quick && <span className="small muted">{item.description}</span>}
+              {quick ? (
+                <strong className="price">{baht(item.price)}</strong>
+              ) : (
+                <span className="small muted">
+                  {shopName} {t("· เริ่มต้น")} {baht(minPrice)}
+                </span>
+              )}
+              {item.description && !quick && <span className="small muted">{item.description}</span>}
             </div>
 
             {groups.map((g) => {
-              const single = g.max === 1;
-              const base = single && g.min >= 1;
+              // วงกลม = ต้องเลือก เลือกได้อย่างเดียว · สี่เหลี่ยม = ติ๊กได้ตามที่ร้านตั้ง (เจ้าของสั่ง 1 ม.ค. 2570)
+              const single = g.max === 1 && g.min >= 1;
+              const base = single && !quick;
+              const done = picked.filter((p) => p.startsWith(g.id + ":")).length >= g.min;
               return (
                 <fieldset key={g.id} className="opt-group">
                   <legend>
                     <span className="opt-group-name">{g.name}</span>
+                    {quick && g.min >= 1 && (done ? <PhIcon name="check" size={16} width={2.6} /> : <span className="must">{t("ต้องเลือก")}</span>)}
                     <span className="pill">
                       {g.min >= 1
                         ? single
-                          ? t("เลือก 1")
-                          : t("เลือก {0}–{1}", { 0: g.min, 1: g.max })
-                        : single
+                          ? t("เลือก 1 อย่าง")
+                          : g.min === g.max
+                            ? t("เลือก {n} อย่าง", { n: g.min })
+                            : t("เลือก {0} ถึง {1} อย่าง", { 0: g.min, 1: g.max })
+                        : g.max === 1
                           ? t("ไม่บังคับ")
-                          : t("ไม่บังคับ · สูงสุด {0}", { 0: g.max })}
+                          : t("ไม่บังคับ เลือกได้ถึง {n} อย่าง", { n: g.max })}
                     </span>
                   </legend>
                   {g.choices.map((c) => {
@@ -153,7 +166,7 @@ export function ItemSheet({
                         {c.sold_out ? (
                           <span className="badge">{t("หมด")}</span>
                         ) : (
-                          <span className="opt-price">{base ? baht(item.price + c.price) : c.price ? `+${baht(c.price)}` : t("ฟรี")}</span>
+                          <span className="opt-price">{base ? baht(item.price + c.price) : c.price ? `+${baht(c.price)}` : quick ? "" : t("ฟรี")}</span>
                         )}
                       </label>
                     );
@@ -162,24 +175,37 @@ export function ItemSheet({
               );
             })}
 
-            {quick && (
-              <div className="ph-chips" role="group" aria-label={t("บอกร้าน")}>
-                {quick.map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    aria-pressed={said.includes(w)}
-                    onClick={() => setSaid((x) => (x.includes(w) ? x.filter((y) => y !== w) : [...x, w]))}
-                  >
-                    {t(w)}
-                  </button>
-                ))}
+            {quick ? (
+              <div className="opt-group note">
+                <strong className="opt-group-name">{t("บอกร้านเพิ่ม")}</strong>
+                <span className="pill">{t("ไม่บังคับ")}</span>
+                <div className="ph-chips" role="group" aria-label={t("บอกร้าน")}>
+                  {quick.map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      aria-pressed={said.includes(w)}
+                      onClick={() => setSaid((x) => (x.includes(w) ? x.filter((y) => y !== w) : [...x, w]))}
+                    >
+                      {t(w)}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  className="input"
+                  maxLength={100}
+                  aria-label={t("บอกร้านเพิ่ม")}
+                  placeholder={t("พิมพ์ถึงร้าน")}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
               </div>
+            ) : (
+              <label className="field">
+                {t("หมายเหตุถึงร้าน")}
+                <input className="input" maxLength={100} placeholder={t("เช่น ไม่เอาแตงกวา น้ำจิ้มแยก")} value={note} onChange={(e) => setNote(e.target.value)} />
+              </label>
             )}
-            <label className="field">
-              {t("หมายเหตุถึงร้าน")}
-              <input className="input" maxLength={100} placeholder={t("เช่น ไม่เอาแตงกวา น้ำจิ้มแยก")} value={note} onChange={(e) => setNote(e.target.value)} />
-            </label>
           </div>
         </div>
         <div className="bottom-bar row" style={{ gap: 12 }}>

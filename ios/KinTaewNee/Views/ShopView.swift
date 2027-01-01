@@ -99,18 +99,18 @@ struct ShopView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: cart.count(shopId)) { old, new in new < old }
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids.contains(shopId))
         .sensoryFeedback(.selection, trigger: category)
-        .sheet(item: $picking) { item in
-            if screen.wide {
-                ItemSheet(item: item, deal: data?.deals?[item.id], favorite: wide && favorites.menusAvailable ? favorites.menuIds.contains(item.id) : nil,
-                          onFavorite: { if session.isLoggedIn { favorites.toggleMenu(item.id) } }) { choices, note, qty in
-                    cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
-                }
-                .presentationDetents(wide ? [.large] : [.medium, .large])
-                .solidSheet()
-            } else {
-                PhoneItemSheet(item: item, deal: data?.deals?[item.id], cuisine: data?.shop.cuisine, open: data?.shop.isOpen == true) { choices, note, qty in
-                    cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
-                }
+        .sheet(item: Binding(get: { screen.wide ? picking : nil }, set: { picking = $0 })) { item in
+            ItemSheet(item: item, deal: data?.deals?[item.id], favorite: wide && favorites.menusAvailable ? favorites.menuIds.contains(item.id) : nil,
+                      onFavorite: { if session.isLoggedIn { favorites.toggleMenu(item.id) } }) { choices, note, qty in
+                cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
+            }
+            .presentationDetents(wide ? [.large] : [.medium, .large])
+            .solidSheet()
+        }
+        // มือถือ: เลื่อนขึ้นเต็มจอ
+        .fullScreenCover(item: Binding(get: { screen.wide ? nil : picking }, set: { picking = $0 })) { item in
+            PhoneItemSheet(item: item, deal: data?.deals?[item.id], cuisine: data?.shop.cuisine, open: data?.shop.isOpen == true) { choices, note, qty in
+                cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
             }
         }
         .sheet(isPresented: $showLogin) { LoginView() }

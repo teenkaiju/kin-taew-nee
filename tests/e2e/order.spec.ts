@@ -65,3 +65,26 @@ test("ยังไม่จ่าย: ยกเลิกได้เลย ไ�
   const { order, refund } = await (await customer.request.get(`/api/orders/${id}`)).json();
   expect([order.status, refund]).toEqual(["cancelled", null]);
 });
+
+test("รีวิวหน้าร้าน: ลากแผ่นขึ้นสุดเป็นหน้ารายละเอียด ป้ายที่เลือกไม่หาย · กด Esc ปิดแผ่น", async ({ open }) => {
+  const page = await open("customer");
+  await page.goto("/s/demo-shop-1");
+  const stars = page.getByRole("button", { name: /^คะแนน/ });
+  await stars.click();
+  const sheet = page.getByRole("dialog", { name: "รีวิว" });
+  await expect(sheet.getByRole("article").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await stars.click();
+  const grab = sheet.getByRole("button", { name: "ขยายเป็นหน้ารายละเอียดร้าน" });
+  await expect(grab).toBeVisible();
+  await page.waitForTimeout(400); // แผ่นเลื่อนขึ้นจนนิ่ง
+  const box = (await grab.boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y - 110, { steps: 6 });
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/info#reviews$/);
+  await expect(page.getByRole("heading", { name: "รายละเอียดร้าน" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "รีวิว", exact: true })).toBeInViewport();
+});

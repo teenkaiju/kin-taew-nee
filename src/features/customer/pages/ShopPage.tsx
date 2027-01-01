@@ -12,7 +12,6 @@ import { BackBar, LoadError, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { ReviewTags } from "@/components/ReviewTags.tsx";
 import type { ReviewTag } from "@shared/review-tags.ts";
-import { MapView } from "@/components/MapPicker.tsx";
 import { DAY_EN, DAY_TH, currentSlot, fmtMinute, slotsText, type Hours } from "@shared/hours.ts";
 import { getLang, t, locale } from "@/lib/i18n.ts";
 import { closureText, type Closure } from "@shared/closures.ts";
@@ -27,8 +26,8 @@ import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { useWide } from "@/lib/use-wide.ts";
-import { PhIcon } from "@/features/customer/phone/kit.tsx";
 import { PhoneCartBar, PhoneMenuRow, PhoneMenuTabs, PhoneShopBar, PhoneDeals, PhoneShopHead, quickNotes } from "@/features/customer/phone/PhoneShop.tsx";
+import { ReviewSheet } from "@/features/customer/phone/ShopReviews.tsx";
 import { CopyIcon, Photo, useCopied } from "@/lib/transitions.tsx";
 import { initialOf } from "@/lib/initial.ts";
 
@@ -96,6 +95,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const [cart, setCart] = useCart(shopId);
   const [cat, setCat] = useState<string>("all");
   const [open, setOpen] = useState<MenuItem | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   const [myLoc] = useMyLocation();
   const favs = useFavorites();
   const favMenus = useFavoriteMenus();
@@ -208,25 +208,6 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       </Suspense>
     );
 
-  /** ที่ตั้ง เวลาเปิด และรีวิว ท้ายหน้า */
-  const about = (
-    <>
-      {shop.hours.auto && <HoursTable hours={shop.hours} />}
-      {shop.lat != null && shop.lng != null && (
-        <section className="stack" style={{ gap: 8, padding: "16px 0" }}>
-          <h2 style={{ fontSize: 17 }}>{t("ที่ตั้งร้าน")}</h2>
-          <MapView point={{ lat: shop.lat, lng: shop.lng }} />
-          {mapUrl && (
-            <a className="ph-btn soft s42" href={mapUrl} target="_blank" rel="noopener noreferrer">
-              <PhIcon name="way" size={20} />
-              {t("นำทางไปร้าน")}
-            </a>
-          )}
-        </section>
-      )}
-      <Reviews shopId={shop.id} count={shop.rating_count} />
-    </>
-  );
   const sheet = open && (
     <ItemSheet
       item={open}
@@ -251,7 +232,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       <PhoneShopBar shop={shop} fav={favs.ids.has(shop.id)} onFav={() => favs.toggle(shop.id)} />
       <Cover shop={shop} />
       <div className="ph-shopsheet">
-        <PhoneShopHead shop={shop} distance={dist?.text ?? null}>
+        <PhoneShopHead shop={shop} distance={dist?.text ?? null} onReviews={() => setReviewing(true)}>
           {shop.closure && <ClosureBox c={shop.closure} />}
           {!shop.closure?.now && shop.closure_part && <PartClosureBox c={shop.closure_part} />}
           {seatedLabel ? (
@@ -286,9 +267,17 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             }}
           />
         ))}
-        {about}
       </div>
       {sheet}
+      {reviewing && (
+        <ReviewSheet
+          shopId={shop.id}
+          rating={shop.rating}
+          count={shop.rating_count}
+          onClose={() => setReviewing(false)}
+          onFull={() => navigate(`/s/${shop.id}/info#reviews`)}
+        />
+      )}
       {count > 0 && <PhoneCartBar shopId={shopId} count={count} total={total} countRef={countRef} />}
     </div>
   );
@@ -405,7 +394,7 @@ export function Reviews({ shopId, count }: { shopId: string; count: number }) {
 const REVIEW_REASONS = ["ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "มีข้อมูลส่วนตัว", "อื่น ๆ"];
 
 /** แจ้งรีวิวไม่เหมาะสม: กดแล้วเลือกเหตุผลในที่เดิม (ต้องเข้าสู่ระบบ) */
-function ReportReview({ id, hasReply }: { id: string; hasReply: boolean }) {
+export function ReportReview({ id, hasReply }: { id: string; hasReply: boolean }) {
   const { me } = useSession();
   const [step, setStep] = useState<"off" | "pick" | "busy" | "sent">("off");
   const [part, setPart] = useState<"review" | "reply">("review");

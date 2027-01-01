@@ -22,6 +22,22 @@ enum ShopTime {
         return h.days[c.day].first { $0.count == 2 && c.minute >= $0[0] && c.minute < $0[1] }
     }
 
+    /// จันทร์ → อาทิตย์ รวมวันที่เวลาเท่ากันและอยู่ติดกันเป็นบรรทัดเดียว
+    struct Row: Identifiable { let id: Int; var days: String; let text: String; var now: Bool }
+    static func rows(_ h: Hours, today: Int) -> [Row] {
+        var out: [Row] = []
+        for d in [1, 2, 3, 4, 5, 6, 0] {
+            let text = d < h.days.count ? slots(h.days[d]) : ""
+            if let last = out.last, last.text == text {
+                out[out.count - 1].days = "\(dayTH[last.id]) – \(dayTH[d])"
+                out[out.count - 1].now = last.now || d == today
+            } else {
+                out.append(Row(id: d, days: dayTH[d], text: text, now: d == today))
+            }
+        }
+        return out
+    }
+
     /// "24–26 ธ.ค." / "1 ม.ค."
     static func closureText(_ from: String, _ to: String) -> String {
         let p = DateFormatter()
@@ -149,7 +165,7 @@ struct StarsView: View {
 }
 
 /// แจ้งรีวิวหรือคำตอบของร้านที่ไม่เหมาะสม (POST /reviews/:id/report · ต้องเข้าสู่ระบบ)
-private struct ReviewReport: View {
+struct ReviewReport: View {
     let id: String
     let hasReply: Bool
     @EnvironmentObject private var session: Session
