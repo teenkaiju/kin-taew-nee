@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
@@ -85,6 +86,7 @@ import com.kintaewnee.customer.auth.needsProfile
 import com.kintaewnee.customer.auth.needsTerms
 import com.kintaewnee.customer.store.AppUpdate
 import com.kintaewnee.customer.store.HomeWidgets
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.store.SlipAsk
 import com.kintaewnee.customer.store.Sounds
@@ -171,6 +173,10 @@ fun AppRoot(activity: MainActivity) {
         openUrl(url)
         activity.pendingUrl.value = null
     }
+    // หน้าส้มตอนเปิดแอป: ข้อมูลหน้าแรกครบหรือต่อเน็ตไม่ได้แล้วค่อยออก
+    LaunchedEffect(Unit) { if (!Opening.done) Opening.wait(tab == 0 && activity.pendingUrl.value == null, !welcomeSeen, activity.pendingUrl) }
+    // เปิดแอปตอนไม่มีเน็ต ยังไม่รู้ว่าใครใช้อยู่: เน็ตกลับมาแล้วถามใหม่
+    LaunchedEffect(Outbox.network) { if (loaded && me == null) session.reload() }
     var chatUnread by remember { mutableIntStateOf(0) }
     // เวลาข้อความล่าสุดที่รู้แล้ว · null = เพิ่งเปิดแอป (ไม่ดังย้อนหลัง)
     var chatSeenAt by remember { mutableStateOf<Long?>(null) }
@@ -210,7 +216,8 @@ fun AppRoot(activity: MainActivity) {
             NavHost(
                 nav,
                 startDestination = Routes.MAIN,
-                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                // หน้าส้มยังคลุมอยู่: โปรแกรมอ่านหน้าจอไม่อ่านหน้าข้างใต้
+                modifier = Modifier.fillMaxSize().then(if (Opening.done) Modifier else Modifier.clearAndSetSemantics {}).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
                 enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, Motion.open()) },
                 exitTransition = { fadeOut(tween(Motion.OPEN)) },
                 popEnterTransition = { fadeIn(tween(Motion.CLOSE)) },
@@ -229,6 +236,7 @@ fun AppRoot(activity: MainActivity) {
                 me.needsTerms -> TermsScreen()
                 me.needsProfile -> ProfileEditScreen(required = true)
             }
+            SplashCover()
         }
     }
 }

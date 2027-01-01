@@ -286,7 +286,7 @@ fun OrderAgainRow(userId: String, column: Boolean = false) {
     var list by remember { mutableStateOf(Api.last<com.kintaewnee.customer.api.AgainResponse>("/orders/again")?.orders.orEmpty()) }
     var busy by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(userId) {
-        list = runCatching { Api.fetch<com.kintaewnee.customer.api.AgainResponse>("/orders/again").orders }.getOrDefault(list)
+        Opening.part { list = runCatching { Api.fetch<com.kintaewnee.customer.api.AgainResponse>("/orders/again").orders }.getOrDefault(list) }
     }
     if (list.isEmpty()) return
     val card: @Composable (com.kintaewnee.customer.api.AgainOrder) -> Unit = { o ->

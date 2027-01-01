@@ -110,6 +110,7 @@ import com.kintaewnee.customer.store.Ads
 import com.kintaewnee.customer.api.BannersResponse
 import com.kintaewnee.customer.api.ShopSummary
 import com.kintaewnee.customer.api.ShopsResponse
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Safety
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -205,13 +206,17 @@ fun HomeScreen() {
             var list = Api.fetch<ShopsResponse>("/shops", keep = true).shops
             if (isDemo) runCatching { Api.get<ShopsResponse>("/demo/shops") }.getOrNull()?.let { list = it.shops + list }
             shops = list
-        } catch (e: Exception) {
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
             error = e.message
+            if (shops == null) { Opening.home = Opening.Home.Failed; return }
         }
         b.join()
+        Opening.home = Opening.Home.Ready
     }
 
     LaunchedEffect(isDemo, blocksVersion) { load() }
+    // เน็ตกลับมาแล้ว: โหลดให้เอง ไม่ต้องกดลองใหม่
+    LaunchedEffect(Outbox.network) { if (error != null) load() }
     LaunchedEffect(Unit) { if (loc.hasPermission && location == null) loc.here() }
     // เข้าหรือออกจากระบบ: ที่อยู่ที่บันทึกไว้เปลี่ยน ชื่อ "สั่งจาก" จึงต้องหาใหม่
     LaunchedEffect(me?.user?.id) { loc.refreshSpot() }
@@ -427,6 +432,12 @@ fun HomeScreen() {
                     }
                 }
             }
+            // ต่อเน็ตไม่ได้และยังไม่เคยมีรายการร้าน: เหลือแค่หัวกับปุ่มลองใหม่ ไม่โชว์ส่วนที่ว่าง
+            val down = error
+            if (down != null && shops == null) {
+                item(key = "down") { HomeDown(down, if (me?.user != null) ({ toTab(2) }) else null) { load() } }
+                return@LazyColumn
+            }
             if (isDemo) item(key = "demo") { NoteBox("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", Tone.Warn, Modifier.padding(horizontal = 16.dp)) }
             // หมวดหมู่มาก่อนแบนเนอร์ · ค้นหาอยู่ที่หน้าค้นหา
             item(key = "cuisines") {
@@ -454,6 +465,25 @@ fun HomeScreen() {
             items(shown, key = { it.id }, contentType = { "shop" }) { s -> shopCard(s, false, Modifier.padding(horizontal = 16.dp)) }
         }
         OrderStatusBar()
+    }
+}
+
+/** หน้าแรกตอนโหลดร้านไม่ได้เลย: ปิ่นโตว่าง ปุ่มลองใหม่ · onOrders = ไปดูออเดอร์ที่กำลังทำ (ต้องรู้แล้วว่าใครใช้) */
+@Composable
+private fun HomeDown(message: String, onOrders: (() -> Unit)?, retry: suspend () -> Unit) {
+    val c = K.colors
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val off = message == com.kintaewnee.customer.api.OFFLINE
+    Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        com.kintaewnee.customer.ui.components.Pinto(134.dp, tiers = List(3) { com.kintaewnee.customer.ui.components.Tier.Empty })
+        Text(if (off) "ต่อเน็ตไม่ได้" else "โหลดร้านไม่ได้", style = KType.title2, color = c.ink, modifier = Modifier.padding(top = 16.dp))
+        Text(if (off) "เช็กเน็ตแล้วลองใหม่ พอเน็ตกลับมาจะโหลดให้เอง" else message, style = KType.subheadline, color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        com.kintaewnee.customer.ui.components.PillButton(
+            if (busy) "กำลังลองใหม่…" else "ลองใหม่", { scope.launch { busy = true; try { retry() } finally { busy = false } } },
+            Modifier.padding(top = 16.dp), enabled = !busy,
+        )
+        if (onOrders != null) com.kintaewnee.customer.ui.components.TextLink("ดูออเดอร์ที่กำลังทำ", onOrders)
     }
 }
 

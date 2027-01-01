@@ -167,7 +167,8 @@ fun ShopScreen(shopId: String) {
         onAdd = { item -> if (item.hasOptions) picking = item else { cart.add(shopId, item); haptic.performHapticFeedback(HapticFeedbackType.LongPress) } },
         onOpen = { picking = it },
         onBlock = if (me?.user != null) ({ confirmBlock = true }) else null,
-    ) else Column(Modifier.fillMaxSize().background(c.bgSoft)) {
+    ) else if (phone && error == null) PhoneShopLoading(shopId)
+    else Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar(data?.shop?.name ?: "ร้าน", onBack = { nav.popBackStack() }) {
             if (data != null) {
                 IconButton(onClick = {
@@ -198,7 +199,7 @@ fun ShopScreen(shopId: String) {
                         if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
                     })
                 error != null -> LoadError(error!!, Modifier.align(Alignment.Center)) { load() }
-                else -> Opening(shopId)
+                else -> ShopWaiting(shopId)
             }
             BottomSlide(count > 0, Modifier.align(Alignment.BottomCenter)) {
                 Row(
@@ -250,7 +251,7 @@ fun ShopScreen(shopId: String) {
 
 /** ระหว่างรอเมนู: รูปและชื่อร้านที่รู้แล้วจากหน้าแรก (ไม่ต้องเห็นหน้าว่าง) */
 @Composable
-private fun Opening(shopId: String) {
+private fun ShopWaiting(shopId: String) {
     val c = K.colors
     val s = remember(shopId) { Api.last<ShopsResponse>("/shops")?.shops?.firstOrNull { it.id == shopId } }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
