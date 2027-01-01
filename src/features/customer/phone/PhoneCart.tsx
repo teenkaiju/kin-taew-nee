@@ -9,13 +9,16 @@ import { tidyNote } from "@shared/drop-note.ts";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 import type { Checkout } from "@/features/customer/pages/CheckoutPage.tsx";
 import { queueText, slotText } from "@/lib/queue-text.ts";
-import { FoldRow, PressLabel, SlideMark, SoftPrice } from "@/lib/transitions.tsx";
+import { FoldRow, Photo, PressLabel, SoftPrice } from "@/lib/transitions.tsx";
 import { t } from "@/lib/i18n.ts";
+import { thumbUrl } from "@/lib/thumb.ts";
 import { TABLE_LABEL_MAX } from "@shared/table.ts";
 import { PhBar, PhEmpty, PhIcon, PhRow, PhSheet, type PhIconName } from "./kit.tsx";
 
 const digits = (s: string) => s.replace(/\D/g, "").length;
 const distance = (m: number) => (m < 1000 ? t("{0} ม.", { 0: Math.round(m) }) : t("{0} กม.", { 0: (m / 1000).toFixed(1) }));
+
+const WAY_ICON = { pickup: "bag", delivery: "bike", dinein: "dine" } as const;
 
 export function QtyPill({ qty, name, onSet, min = 0, max = 50 }: { qty: number; name: string; onSet: (n: number) => void; min?: number; max?: number }) {
   return (
@@ -100,6 +103,9 @@ export default function PhoneCart({ f }: { f: Checkout }) {
           {f.rows.map(({ item: l, key, leaving }) => (
             <FoldRow key={key} leaving={leaving}>
               <div className="ph-line">
+                <span className="pic" aria-hidden="true">
+                  {l.image_url ? <Photo src={thumbUrl(l.image_url)!} /> : <PhIcon name="dine" size={22} />}
+                </span>
                 <span className="txt">
                   <strong>{l.name}</strong>
                   {l.optText && <small>{l.optText}</small>}
@@ -118,18 +124,16 @@ export default function PhoneCart({ f }: { f: Checkout }) {
           </Link>
         </div>
 
-        {open.length > 1 && (
-          <div className="seg-tabs slide ph-seg" role="tablist" aria-label={t("วิธีรับอาหาร")}>
-            <SlideMark on={method} />
+        <section className="ph-group ph-get" aria-label={t("รับอาหารแบบไหน")}>
+          <h2>{t("รับอาหารแบบไหน")}</h2>
+          <div className="pick" role="tablist" aria-label={t("วิธีรับอาหาร")}>
             {open.map((o) => (
-              <button key={o.id} role="tab" aria-selected={method === o.id} className={method === o.id ? "on" : ""} onClick={() => f.setMethod(o.id)}>
+              <button key={o.id} type="button" role="tab" aria-selected={method === o.id} onClick={() => f.setMethod(o.id)}>
+                <PhIcon name={WAY_ICON[o.id]} size={22} />
                 {METHOD_TH[o.id]}
               </button>
             ))}
           </div>
-        )}
-
-        <div className="ph-group">
           {method === "delivery" ? (
             <PhRow
               icon="pin"
@@ -171,7 +175,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
               {noteField}
             </>
           )}
-        </div>
+        </section>
 
         {f.payshopOk && quote?.total !== 0 && (
           <div className="ph-group" role="radiogroup" aria-label={t("วิธีจ่ายเงิน")}>
@@ -204,7 +208,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
 
         <section className="ph-sums" aria-label={t("สรุปยอด")}>
           <div>
-            <span>{t("อาหาร")}</span>
+            <span>{t("อาหาร {n} จาน", { n: lines.reduce((s, l) => s + l.qty, 0) })}</span>
             <SoftPrice value={quote?.subtotal ?? foodSum} />
           </div>
           {quote?.promos
@@ -227,6 +231,12 @@ export default function PhoneCart({ f }: { f: Checkout }) {
               <span>−{baht(quote.discount)}</span>
             </div>
           )}
+          <div className="total">
+            <strong>{t("รวม")}</strong>
+            <strong>
+              <SoftPrice value={quote?.total ?? foodSum} />
+            </strong>
+          </div>
         </section>
         {quote?.next_free_at && (
           <div className="ph-note ok">
@@ -237,12 +247,6 @@ export default function PhoneCart({ f }: { f: Checkout }) {
         <ErrorBox message={f.error} />
       </div>
       <div className="ph-foot pay">
-        <span className="sum">
-          <small>{quote?.total === 0 ? t("รวม ไม่ต้องจ่าย") : f.payMethod === "payshop" ? t("รวม จ่ายในเป๋าตัง") : t("รวม จ่ายพร้อมเพย์เข้าร้าน")}</small>
-          <strong>
-            <SoftPrice value={quote?.total ?? foodSum} />
-          </strong>
-        </span>
         <button
           type="button"
           className="ph-btn primary"
@@ -251,7 +255,8 @@ export default function PhoneCart({ f }: { f: Checkout }) {
           onClick={() => (signedIn && !addressReady ? setAddress(true) : f.placeOrder())}
         >
           <PressLabel state={f.press.state} busyText={t("กำลังสร้างออเดอร์…")}>
-            {label}
+            <span>{label}</span>
+            <SoftPrice value={quote?.total ?? foodSum} />
           </PressLabel>
         </button>
       </div>

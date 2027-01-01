@@ -16,6 +16,14 @@ export function getLocation(): Promise<LatLng> {
 
 const watchers = new Set<(l: LatLng) => void>();
 
+/** ใช้จุดนี้เป็น "สั่งจาก" จนปิดเว็บ (จาก GPS หรือที่ปักหมุดเอง) · อยู่ในเครื่องเท่านั้น */
+export function setMyLocation(l: LatLng) {
+  try {
+    sessionStorage.setItem("ktn_loc", JSON.stringify(l));
+  } catch {}
+  watchers.forEach((w) => w(l));
+}
+
 /** ตำแหน่งผู้ใช้ (ถามเฉพาะเมื่อเคยอนุญาตแล้ว หรือกดขอเอง) */
 export function useMyLocation(): [LatLng | null, () => Promise<void>] {
   const [loc, setLoc] = useState<LatLng | null>(() => {
@@ -27,11 +35,8 @@ export function useMyLocation(): [LatLng | null, () => Promise<void>] {
   });
   const ask = async () => {
     const l = await getLocation();
-    try {
-      sessionStorage.setItem("ktn_loc", JSON.stringify(l));
-    } catch {}
     setLoc(l);
-    watchers.forEach((w) => w(l));
+    setMyLocation(l);
   };
   useEffect(() => {
     watchers.add(setLoc);

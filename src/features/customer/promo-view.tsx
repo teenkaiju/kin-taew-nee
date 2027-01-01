@@ -32,6 +32,7 @@ export type CartLine = {
   choices: string[];
   note: string;
   combo: boolean;
+  image_url?: string | null;
 };
 
 /** บรรทัดในตะกร้าที่ยังมีอยู่ในร้าน (คอมโบที่หมดเวลาแล้วหายไปเอง) */
@@ -45,12 +46,25 @@ export function cartLines(data: ShopDetail | null, cart: Cart): CartLine[] {
     if (cid) {
       const c = combos.get(cid);
       if (!c || c.price == null) return [];
-      return [{ key, id: p.id, name: c.name, price: c.price, qty, optText: c.text, choices: [], note: p.note, combo: true }];
+      return [{ key, id: p.id, name: c.name, price: c.price, qty, optText: c.text, choices: [], note: p.note, combo: true, image_url: c.image_url }];
     }
     const it = byId.get(p.id);
     if (!it) return [];
     const d = describeChoices(it.options, p.choices);
-    return [{ key, id: it.id, name: it.name, price: it.price + d.extra, qty, optText: d.text || null, choices: p.choices, note: p.note, combo: false }];
+    return [
+      {
+        key,
+        id: it.id,
+        name: it.name,
+        price: it.price + d.extra,
+        qty,
+        optText: d.text || null,
+        choices: p.choices,
+        note: p.note,
+        combo: false,
+        image_url: it.image_url,
+      },
+    ];
   });
 }
 

@@ -365,6 +365,7 @@ struct PhonePay: View {
 
     private var card: some View {
         VStack(spacing: 6) {
+            Text("ยอดที่ต้องโอน").font(.kSubheadline).foregroundStyle(Theme.muted).padding(.bottom, -12).accessibilityHidden(true)
             Text(baht(detail.order.total)).font(.noto(40, .largeTitle, .bold)).foregroundStyle(Theme.ink)
                 .accessibilityLabel("ยอดชำระ \(baht(detail.order.total))")
             if live {

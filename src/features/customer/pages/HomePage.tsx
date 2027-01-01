@@ -1,12 +1,11 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { FOOD_GROUPS } from "@shared/dishes.ts";
 import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { t } from "@/lib/i18n.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { useSpot } from "@/lib/spot-name.ts";
-import { PlaceSheet } from "@/features/customer/components/PlaceSheet.tsx";
+import { PhonePlace } from "@/features/customer/phone/PhonePlace.tsx";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
@@ -329,22 +328,16 @@ export default function HomePage() {
   );
   const body = (
     <div className="phone-body">
-      {naming && createPortal(<PlaceSheet loc={loc} spot={spot} askLoc={askLoc} onClose={() => setNaming(false)} />, document.body)}
+      {naming && <PhonePlace loc={loc} onClose={() => setNaming(false)} askLoc={askLoc} />}
       <h1 className="sr-only">{t("หน้าแรก")}</h1>
       <div className="home-hero">
         <div className="home-head">
           <button
             type="button"
             className="home-place"
-            onClick={() =>
-              loc
-                ? setNaming(true)
-                : askLoc().then(
-                    () => setLocError(null),
-                    (e) => setLocError(e.message)
-                  )
-            }
-            aria-label={loc ? t("สั่งจาก {0} แตะเพื่อตั้งชื่อที่นี่", { 0: spot.text }) : t("สั่งจากร้านหลัง มจพ. แตะเพื่อใช้ตำแหน่งปัจจุบัน")}
+            onClick={() => setNaming(true)}
+            aria-haspopup="dialog"
+            aria-label={t("สั่งจาก {0} แตะเพื่อเปลี่ยน", { 0: spot.text })}
           >
             <span className="home-place-label">{t("สั่งจาก")}</span>
             <span className="home-place-name">

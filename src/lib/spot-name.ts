@@ -6,13 +6,13 @@ import { useSession } from "@/app/session.tsx";
 import { api } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
 
-type Names = [string, number, number][];
+export type Names = [string, number, number][];
 export type SavedPlace = { id: string; label: string; place: string | null; note: string | null; lat: number; lng: number };
 /** text = ข้อความที่แสดง · place = ชื่อหอหรือตึกตรงนี้ · near = ชื่อใกล้ ๆ ให้เลือก · saved = ที่อยู่ที่บันทึกไว้ตรงนี้ */
 export type Spot = { text: string; place: string | null; near: string[]; saved: SavedPlace | null };
 
 let names: Promise<Names> | null = null;
-const loadNames = () =>
+export const loadNames = () =>
   (names ??= api<{ names: Names }>("/places/names")
     .then((r) => r.names)
     .catch(() => ((names = null), [])));

@@ -51,7 +51,7 @@ struct HomeView: View {
         // มือถือมีแถบออเดอร์ของตัวเองเหนือแท็บ (OrderStatusBar) ไม่ต้องถามซ้ำ
         .task(id: "\(session.user?.id ?? "")-\(screen.wide)") { await mine.run(session.user?.id, live: screen.wide) }
         .sheet(isPresented: $showLogin) { LoginView() }
-        .sheet(isPresented: $naming) { PlaceNameSheet(loc: loc) }
+        .fullScreenCover(isPresented: $naming) { PlacePinPage(loc: loc) }
         .sensoryFeedback(.selection, trigger: cuisine)
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids) { old, new in abs(old.count - new.count) == 1 }
     }
@@ -117,7 +117,7 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Button { if loc.location == nil { loc.request() } else { naming = true } } label: {
+                Button { naming = true } label: {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("สั่งจาก").font(.kCaption).foregroundStyle(Theme.muted)
                         HStack(spacing: 4) {
