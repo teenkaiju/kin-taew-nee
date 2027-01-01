@@ -545,6 +545,31 @@ final class PhoneTests: XCTestCase {
         }
     }
 
+    /// หน้าร้าน → แผ่นรีวิว → ลากขึ้นสุดเป็นหน้ารายละเอียดร้าน · เข้าร้านจากเมนูในการ์ดหน้าแรก
+    func testShopReviews() {
+        launch()
+        home()
+        app.swipeUp(velocity: 500)
+        tap("ข้าวมันไก่ต้ม", "ในการ์ดร้านหน้าแรก")
+        sleep(2)
+        button("ปิด")
+        shot("46-shop-head")
+        button("คะแนน")
+        sees("อร่อย", "ป้ายในแผ่นรีวิว")
+        shot("47-reviews")
+        app.swipeUp(velocity: 1500)
+        sees("รายละเอียดร้าน", "ลากแผ่นรีวิวขึ้นสุด")
+        sleep(2)
+        shot("48-info-reviews")
+        app.swipeDown(velocity: 2500)
+        sleep(1)
+        sees("เวลาเปิดร้าน", "หน้ารายละเอียดร้าน")
+        shot("49-info")
+        app.swipeUp(velocity: 400)
+        sleep(1)
+        shot("49a-info-map")
+    }
+
     /// รันก่อนทุกข้อ (เรียงตามชื่อ): ข้ออื่นเข้าระบบแล้วเครื่องจำไว้
     func test1SignedOut() {
         launch(login: false, welcome: true)

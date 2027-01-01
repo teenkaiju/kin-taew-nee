@@ -8,7 +8,6 @@ extension ShopView {
             data: d, shopId: shopId, category: $category,
             onPick: { picking = $0 },
             onLogin: { showLogin = true },
-            onBlock: { confirmBlock = true },
             onBack: { dismiss() }
         )
         .swipeBack()
@@ -21,7 +20,6 @@ private struct PhoneShop: View {
     @Binding var category: String
     let onPick: (MenuItem) -> Void
     let onLogin: () -> Void
-    let onBlock: () -> Void
     let onBack: () -> Void
     @EnvironmentObject private var cart: CartStore
     @EnvironmentObject private var favorites: FavoritesStore
@@ -30,6 +28,10 @@ private struct PhoneShop: View {
     @State private var copied: String?
     /// เลื่อนพ้นรูปร้านแล้ว: ขึ้นแถบชื่อร้านใต้ปุ่มกลับ
     @State private var scrolled = false
+    @State private var reviewing = false
+    @State private var info = false
+    @State private var infoAtReviews = false
+    @EnvironmentObject private var loc: LocationProvider
 
     private var shop: ShopDetail.Shop { data.shop }
     private static let hero: CGFloat = 232
@@ -51,6 +53,15 @@ private struct PhoneShop: View {
         .overlay(alignment: .bottom) { cartBar }
         .animation(.snappy, value: cart.count(shopId) > 0)
         .animation(Motion.swap, value: scrolled)
+        .sheet(isPresented: $reviewing) {
+            ShopReviewsSheet(shopId: shopId, rating: shop.rating, count: shop.ratingCount ?? 0) { infoAtReviews = true; info = true }
+        }
+        .navigationDestination(isPresented: $info) {
+            ShopInfoView(shopId: shopId, atReviews: infoAtReviews) { item in
+                // รอหน้ารายละเอียดเลื่อนออกก่อน แผ่นเมนูถึงจะขึ้นได้
+                Task { try? await Task.sleep(nanoseconds: 450_000_000); onPick(item) }
+            }
+        }
         .task(id: shopId) { codes = (try? await APIClient.shared.get("/shops/\(shopId)/codes", as: CodesResponse.self))?.codes ?? [] }
     }
 
@@ -88,19 +99,30 @@ private struct PhoneShop: View {
     private var sheet: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(shop.name).font(.noto(24, .title2, .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(shop.name).font(.noto(24, .title2, .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Button { infoAtReviews = false; info = true } label: {
+                        HStack(spacing: 4) { Text("รายละเอียด"); Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)) }
+                            .font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.brandDark)
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, -8)
+                    .fixedSize()
+                }
                 facts
                 if !shop.description.isEmpty { Text(shop.description).font(.kSubheadline).foregroundStyle(Theme.muted) }
             }
+            ways
+            if shop.methods.delivery, let d = shop.delivery?.short {
+                (Text(d.fee).foregroundStyle(Theme.muted) + Text(d.deal.isEmpty ? "" : " · ").foregroundStyle(Theme.muted) + Text(d.deal).fontWeight(.semibold).foregroundStyle(Theme.ink))
+                    .font(.kSubheadline).padding(.top, -4)
+            }
             notices
             deals
-            tiles
-            if let t = shop.methods.delivery ? shop.delivery?.text : nil, !t.isEmpty {
-                Text(t).font(.kFootnote).foregroundStyle(Theme.muted)
-            }
             CategoryTabs(items: [("all", "ทั้งหมด")] + data.categories.map { ($0.id, $0.name) }, selection: $category)
             menu
-            more
         }
         .padding(.horizontal, 16).padding(.top, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,18 +131,45 @@ private struct PhoneShop: View {
     }
 
     private var facts: some View {
-        HStack(spacing: 8) {
+        WrapLayout(spacing: 8) {
             if let r = shop.rating {
-                HStack(spacing: 4) {
-                    Image(systemName: "star.fill").font(.system(size: 13)).foregroundStyle(Color(hex: 0xF59E0B))
-                    Text(String(format: "%.1f", r)).font(.noto(15, .callout, .bold)).foregroundStyle(Theme.ink)
+                Button { reviewing = true } label: {
+                    HStack(spacing: 4) {
+                        Text("★").foregroundStyle(Color(hex: 0xF59E0B))
+                        Text(String(format: "%.1f", r)).fontWeight(.bold).foregroundStyle(Theme.ink)
+                        Text("\(shop.ratingCount ?? 0) รีวิว").underline().foregroundStyle(Theme.ink)
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.ink)
+                    }
+                    .frame(minHeight: 28).contentShape(Rectangle().inset(by: -8))
                 }
-                if let n = shop.ratingCount, n > 0 { Text("\(n) รีวิว") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("คะแนน \(String(format: "%.1f", r)) จาก \(shop.ratingCount ?? 0) รีวิว")
+                .accessibilityHint("ดูรีวิว")
             }
-            Text(openText).foregroundStyle(shop.isOpen ? Theme.muted : Theme.bad)
+            if let far = loc.distanceText(lat: shop.lat, lng: shop.lng) { Text(far).frame(minHeight: 28) }
+            Text(openText).foregroundStyle(shop.isOpen ? Theme.muted : Theme.bad).frame(minHeight: 28)
+            if shop.isOpen { Text(shop.queueText).fontWeight(.semibold).foregroundStyle(shop.queueCount > 0 ? Theme.brandDark : Theme.ok).frame(minHeight: 28) }
         }
-        .font(.kSubheadline).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.85)
-        .accessibilityElement(children: .combine)
+        .font(.kSubheadline).foregroundStyle(Theme.muted)
+    }
+
+    /// วิธีรับครบ 3 แบบเสมอ · ร้านไม่มี = เทาขีดฆ่า
+    private var ways: some View {
+        WrapLayout(spacing: 18) {
+            way("bag", "รับที่ร้าน", shop.methods.pickup)
+            way("bicycle", "ร้านส่ง", shop.methods.delivery)
+            way("fork.knife", "กินที่ร้าน", shop.methods.dinein)
+        }
+    }
+
+    private func way(_ icon: String, _ name: String, _ on: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 14))
+            Text(name).strikethrough(!on)
+        }
+        .font(.kSubheadline).foregroundStyle(on ? Theme.ink : Color(hex: 0x8E8E93))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(on ? name : "\(name) ร้านนี้ไม่มี")
     }
 
     private var openText: String {
@@ -136,30 +185,6 @@ private struct PhoneShop: View {
         if shop.isOpen, shop.busy?.deliveryOffered == true, let until = shop.busy?.deliveryPausedUntil {
             NoteBox(text: "ร้านพักการส่งชั่วคราวถึง \(ShopTime.fmt(ShopTime.clock(until).minute)) รับที่ร้านหรือกินที่ร้านได้ตามปกติ", tone: .warn)
         }
-    }
-
-    private var tiles: some View {
-        HStack(spacing: 8) {
-            tile("คิวตอนนี้", !shop.isOpen ? "ปิดอยู่" : shop.queueCount > 0 ? "\(shop.queueCount) คิว" : "ไม่มีคิว", shop.isOpen ? (shop.queueCount > 0 ? Theme.warn : Theme.ok) : Theme.muted)
-            if shop.methods.delivery, let fee = shop.delivery?.feeTiers?.min(by: { $0.upToKm < $1.upToKm })?.fee {
-                tile("ค่าส่ง", fee == 0 ? "ส่งฟรี" : (shop.delivery?.feeTiers?.count ?? 0) > 1 ? "เริ่ม \(baht(fee))" : baht(fee), Theme.ink)
-            } else {
-                tile("กินที่ร้าน", shop.methods.dinein ? "ได้" : "ไม่มีที่นั่ง", shop.methods.dinein ? Theme.ink : Theme.muted)
-            }
-            tile("รับที่ร้าน", shop.methods.pickup ? "ได้" : "ไม่ได้", shop.methods.pickup ? Theme.ink : Theme.muted)
-        }
-    }
-
-    private func tile(_ a: String, _ b: String, _ tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(a).font(.kFootnote).foregroundStyle(Theme.muted)
-            Text(b).font(.noto(15, .callout, .bold)).foregroundStyle(tint).minimumScaleFactor(0.8)
-        }
-        .lineLimit(1)
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(light: 0xF6F6F6, dark: 0x2C2C2E), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 
     /// โปรและโค้ดแถวเดียวเลื่อนข้าง ให้เห็นเมนูตั้งแต่จอแรก · แตะโค้ด = คัดลอก
@@ -207,25 +232,6 @@ private struct PhoneShop: View {
                 RowLine()
             }
         }
-    }
-
-    @ViewBuilder private var more: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let h = shop.hours, h.auto { HoursTable(hours: h) }
-            if let lat = shop.lat, let lng = shop.lng {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    Text("ที่ตั้งร้าน").font(.kHeadline).foregroundStyle(Theme.ink)
-                    PlaceMap(point: MapPoint(lat: lat, lng: lng))
-                }
-            }
-            if (shop.ratingCount ?? 0) > 0 { ReviewsSection(shopId: shop.id, count: shop.ratingCount ?? 0) }
-            if session.isLoggedIn {
-                Button("บล็อกร้านนี้", action: onBlock)
-                    .font(.kSubheadline).foregroundStyle(Theme.muted)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-        }
-        .padding(.top, 8)
     }
 
     @ViewBuilder private var cartBar: some View {
@@ -288,12 +294,14 @@ struct CategoryTabs: View {
     }
 }
 
-/// แถวเมนู: ชื่อ ราคา รูปขวา ปุ่ม + (ใส่แล้ว = วงส้มบอกจำนวน) · แตะแถว = ดูรายละเอียดและตัวเลือก
+/// แถวเมนู: รูปซ้าย ชื่อ คำอธิบาย ราคา ปุ่ม + (ใส่แล้ว = วงส้มบอกจำนวน) · แตะแถว = ดูรายละเอียดและตัวเลือก
 struct PhoneMenuRow: View {
     let item: MenuItem
     let deal: Deal?
     let qty: Int
     let open: Bool
+    /// บรรทัดเขียวใต้ชื่อ เช่น "คนรีวิวสั่ง 2 ครั้ง" (แทนคำอธิบาย)
+    var line: String? = nil
     let onOpen: () -> Void
     let onAdd: () -> Void
 
@@ -303,13 +311,18 @@ struct PhoneMenuRow: View {
         HStack(spacing: 12) {
             Button(action: onOpen) {
                 HStack(spacing: 12) {
+                    picture.opacity(item.isAvailable ? 1 : 0.5)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.name).font(.kHeadline).foregroundStyle(item.isAvailable ? Theme.ink : Theme.muted).lineLimit(2)
                             .multilineTextAlignment(.leading)
+                        if let line {
+                            Text(line).font(.kFootnote).foregroundStyle(Theme.ok)
+                        } else if let d = item.description, !d.isEmpty {
+                            Text(d).font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+                        }
                         price
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if item.imageUrl != nil { Thumb(path: item.imageUrl, size: 72, radius: 14).opacity(item.isAvailable ? 1 : 0.5) }
                 }
                 .contentShape(Rectangle())
             }
@@ -324,7 +337,7 @@ struct PhoneMenuRow: View {
                             Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).foregroundStyle(enabled ? Theme.ink : Theme.muted)
                         }
                     }
-                    .frame(width: 42, height: 42)
+                    .frame(width: 44, height: 44)
                     .background(qty > 0 ? Theme.brand : Theme.fill, in: Circle())
                     .contentShape(Circle())
                 }
@@ -333,11 +346,22 @@ struct PhoneMenuRow: View {
                 .accessibilityLabel("เพิ่ม \(item.name)")
                 .accessibilityValue(qty > 0 ? "ในตะกร้า \(qty)" : "")
             } else {
-                StatePill(text: "หมด", tone: .bad)
+                Text("หมด").font(.noto(14, .subheadline, .semibold)).foregroundStyle(Theme.muted)
             }
         }
         .padding(.vertical, 6)
         .frame(minHeight: 84)
+    }
+
+    @ViewBuilder private var picture: some View {
+        if item.imageUrl != nil {
+            Thumb(path: item.imageUrl, size: 72, radius: 14)
+        } else {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bgSoft)
+                .overlay { Image(systemName: "fork.knife").font(.system(size: 20)).foregroundStyle(Color(light: 0xB0B0B5, dark: 0x6E6E73)) }
+                .frame(width: 72, height: 72)
+                .accessibilityHidden(true)
+        }
     }
 
     private var price: some View {
@@ -355,7 +379,7 @@ struct PhoneMenuRow: View {
 
 // MARK: - แผ่นเลือกเมนู
 
-/// รูป ชื่อ ตัวเลือก ข้อความด่วนถึงร้าน จำนวน และปุ่มใส่ตะกร้าที่บอกราคารวม
+/// เต็มจอ: รูปเต็มความกว้าง ชื่อ ตัวเลือกการ์ดละหัวข้อ ข้อความถึงร้าน จำนวน และปุ่มใส่ตะกร้าที่บอกราคารวม
 struct PhoneItemSheet: View {
     let item: MenuItem
     let deal: Deal?
@@ -368,7 +392,6 @@ struct PhoneItemSheet: View {
     @State private var quick: [String] = []
     @State private var note = ""
     @State private var qty = 1
-    @State private var height: CGFloat = 480
 
     private var groups: [OptGroup] { item.options ?? [] }
     private var extra: Int { groups.flatMap { g in g.choices.filter { picked.contains("\(g.id):\($0.id)") } }.reduce(0) { $0 + $1.price } }
@@ -389,101 +412,146 @@ struct PhoneItemSheet: View {
         (quick + [note.trimmingCharacters(in: .whitespacesAndNewlines)]).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
+    private static let hero: CGFloat = 290
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    picture
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name).font(.kTitle2).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                            if let d = item.description, !d.isEmpty { Text(d).font(.kSubheadline).foregroundStyle(Theme.muted) }
-                            Text(baht(item.price)).font(.noto(16, .headline, .semibold)).foregroundStyle(Theme.ink)
+                VStack(spacing: 0) {
+                    if item.imageUrl != nil {
+                        // ดึงลงแล้วรูปยืดตาม ไม่เห็นพื้นเทาเหนือรูป
+                        GeometryReader { g in
+                            let pull = max(0, g.frame(in: .scrollView).minY)
+                            RemoteImage(path: item.imageUrl, size: .full)
+                                .frame(width: g.size.width, height: Self.hero + pull)
+                                .clipped()
+                                .offset(y: -pull)
                         }
-                        Spacer(minLength: 8)
-                        if favorites.menusAvailable {
-                            Button { favorites.toggleMenu(item.id) } label: {
-                                HeartIcon(on: favorites.menuIds.contains(item.id), off: Theme.ink).font(.system(size: 21)).frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(PressDown())
-                            .accessibilityLabel(favorites.menuIds.contains(item.id) ? "เอาออกจากเมนูโปรด" : "เก็บเป็นเมนูโปรด")
-                        }
+                        .frame(height: Self.hero)
+                    } else {
+                        Color.clear.frame(height: 124)
                     }
-                    ForEach(groups) { g in options(g) }
-                    WrapLayout(spacing: 8) {
-                        ForEach(Self.quickNotes(cuisine), id: \.self) { w in
-                            NoteChip(title: w, on: quick.contains(w)) { if let i = quick.firstIndex(of: w) { quick.remove(at: i) } else { quick.append(w) } }
-                        }
-                    }
-                    TextField("", text: $note, prompt: Text("บอกร้านเพิ่ม ไม่บังคับ").foregroundStyle(Theme.muted), axis: .vertical)
-                        .font(.kCallout).lineLimit(1...3)
-                        .padding(.horizontal, 14).padding(.vertical, 12)
-                        .background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    cards
                 }
-                .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 14)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .ignoresSafeArea(edges: .top)
             .scrollDismissesKeyboard(.interactively)
             actions
         }
-        .background(Theme.surface)
-        .presentationDetents([.height(height + 82), .large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(26)
-        .presentationBackground(Theme.surface)
+        .background(Theme.bgSoft.ignoresSafeArea())
+        .overlay(alignment: .topLeading) {
+            Button { dismiss() } label: { RoundIcon(name: "xmark", glyph: 16) }
+                .buttonStyle(PressDown())
+                .shadow(color: .black.opacity(0.14), radius: 4, y: 1)
+                .padding(.leading, 12).padding(.top, 4)
+                .accessibilityLabel("ปิด")
+        }
         .sensoryFeedback(.selection, trigger: picked)
     }
 
-    @ViewBuilder private var picture: some View {
-        ZStack(alignment: .topTrailing) {
-            if item.imageUrl != nil {
-                RemoteImage(path: item.imageUrl, size: .full)
-                    .frame(height: 176)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            } else {
-                Color.clear.frame(height: 24)
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name).font(.noto(23, .title2, .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    if let d = item.description, !d.isEmpty { Text(d).font(.kSubheadline).foregroundStyle(Theme.muted) }
+                    Text(baht(item.price)).font(.noto(17, .headline, .semibold)).foregroundStyle(Theme.ink)
+                }
+                Spacer(minLength: 8)
+                if favorites.menusAvailable {
+                    Button { favorites.toggleMenu(item.id) } label: {
+                        HeartIcon(on: favorites.menuIds.contains(item.id), off: Theme.ink).font(.system(size: 21)).frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(PressDown())
+                    .accessibilityLabel(favorites.menuIds.contains(item.id) ? "เอาออกจากเมนูโปรด" : "เก็บเป็นเมนูโปรด")
+                }
             }
-            Button { dismiss() } label: { RoundIcon(name: "xmark", size: 40, glyph: 15, fill: item.imageUrl == nil ? Theme.fill : Theme.surface) }
-                .buttonStyle(PressDown())
-                .padding(item.imageUrl == nil ? 0 : 8)
-                .accessibilityLabel("ปิด")
+            ForEach(groups) { g in options(g) }
+            noteCard
+        }
+        .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 20)
+        .background(Theme.bgSoft, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26, style: .continuous))
+        .padding(.top, item.imageUrl == nil ? 0 : -26)
+    }
+
+    private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var noteCard: some View {
+        card {
+            Text("บอกร้านเพิ่ม").font(.noto(17, .headline, .semibold)).foregroundStyle(Theme.ink)
+            Text("ไม่บังคับ").font(.kFootnote).foregroundStyle(Theme.muted)
+            WrapLayout(spacing: 8) {
+                ForEach(Self.quickNotes(cuisine), id: \.self) { w in
+                    NoteChip(title: w, on: quick.contains(w)) { if let i = quick.firstIndex(of: w) { quick.remove(at: i) } else { quick.append(w) } }
+                }
+            }
+            .padding(.vertical, 12)
+            TextField("", text: $note, prompt: Text("พิมพ์ถึงร้าน").foregroundStyle(Theme.muted), axis: .vertical)
+                .font(.kCallout).lineLimit(1...3)
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.bottom, 12)
+                .accessibilityLabel("บอกร้านเพิ่ม")
         }
     }
 
+    private func hint(_ g: OptGroup) -> String {
+        if g.min > 0 { return g.max == 1 ? "เลือก 1 อย่าง" : g.min == g.max ? "เลือก \(g.min) อย่าง" : "เลือก \(g.min) ถึง \(g.max) อย่าง" }
+        return g.max > 1 ? "ไม่บังคับ เลือกได้ถึง \(g.max) อย่าง" : "ไม่บังคับ"
+    }
+
+    /// หัวข้อ ตัวเลือก ราคา และจำนวนที่เลือกได้มาจากที่ร้านตั้งทั้งหมด
     private func options(_ g: OptGroup) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(g.name).font(.noto(14, .subheadline, .semibold)).foregroundStyle(Theme.muted)
+        let done = picked.filter { $0.hasPrefix("\(g.id):") }.count >= g.min
+        return card {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(g.name).font(.noto(17, .headline, .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text(hint(g)).font(.kFootnote).foregroundStyle(Theme.muted)
+                }
                 Spacer()
-                Text(g.min > 0 ? (g.max > 1 ? "เลือก \(g.min) ถึง \(g.max)" : "เลือก 1") : g.max > 1 ? "ไม่บังคับ ไม่เกิน \(g.max)" : "ไม่บังคับ")
-                    .font(.kCaption).foregroundStyle(missing?.id == g.id ? Theme.brandDark : Theme.muted)
+                if g.min > 0 {
+                    if done {
+                        Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.ok)
+                            .frame(width: 24, height: 24).background(Theme.okBg, in: Circle())
+                            .accessibilityLabel("เลือกแล้ว")
+                    } else {
+                        StatePill(text: "ต้องเลือก", tone: .brand)
+                    }
+                }
             }
+            .padding(.bottom, 4)
             ForEach(g.choices) { c in
                 let key = "\(g.id):\(c.id)"
                 let on = picked.contains(key)
                 Button { toggle(g, key) } label: {
                     HStack(spacing: 12) {
-                        mark(on, round: g.max == 1)
-                        Text(c.name).font(.noto(16, .body, .medium)).foregroundStyle(c.soldOut == true ? Theme.muted : Theme.ink)
+                        mark(on, round: g.min > 0 && g.max == 1)
+                        Text(c.name).font(.noto(16, .body)).foregroundStyle(c.soldOut == true ? Theme.muted : Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if c.soldOut == true { StatePill(text: "หมด", tone: .bad) } else if c.price > 0 { Text("+\(baht(c.price))").font(.kCallout).foregroundStyle(Theme.muted) }
                     }
-                    .frame(minHeight: 48)
+                    .frame(minHeight: 50)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(c.soldOut == true)
                 .accessibilityAddTraits(on ? .isSelected : [])
-                RowLine()
+                if c.id != g.choices.last?.id { RowLine().padding(.leading, 36) }
             }
         }
     }
 
-    /// วงกลม = เลือกอย่างเดียว · สี่เหลี่ยมมุมมน = เลือกหลายอย่าง · เลือกแล้วขอบส้มหนา 7
+    /// วงกลม = ต้องเลือก เลือกได้อย่างเดียว · สี่เหลี่ยม = ติ๊กได้ตามที่ร้านตั้ง (เจ้าของสั่ง 1 ม.ค. 2570)
     private func mark(_ on: Bool, round: Bool) -> some View {
         RoundedRectangle(cornerRadius: round ? 12 : 7, style: round ? .circular : .continuous)
-            .strokeBorder(on ? Theme.brand : Color(hex: 0x8E8E93), lineWidth: on ? 7 : 1.5)
+            .strokeBorder(on ? Theme.brand : Color(hex: 0x8E8E93), lineWidth: on ? (round ? 7 : 12) : 1.5)
+            .overlay { if on && !round { Image(systemName: "checkmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(.white) } }
             .frame(width: 24, height: 24)
             .animation(Motion.exit, value: on)
     }
@@ -513,7 +581,8 @@ struct PhoneItemSheet: View {
 
     private func toggle(_ g: OptGroup, _ key: String) {
         if picked.contains(key) {
-            picked.remove(key)
+            // กลุ่มที่ต้องเลือก 1 อย่าง: แตะซ้ำไม่เอาออก ให้แตะตัวอื่นแทน
+            if !(g.min > 0 && g.max == 1) { picked.remove(key) }
             return
         }
         let inGroup = picked.filter { $0.hasPrefix("\(g.id):") }

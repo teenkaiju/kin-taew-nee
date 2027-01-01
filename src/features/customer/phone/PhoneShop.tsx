@@ -5,7 +5,8 @@ import { api, baht } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import type { MenuItem, ShopDetail } from "@/features/customer/pages/ShopPage.tsx";
-import { deliveryText } from "@/lib/delivery-text.ts";
+import { deliveryShort } from "@/lib/delivery-text.ts";
+import { queueText } from "@/lib/queue-text.ts";
 import { toast } from "@/lib/motion.tsx";
 import { Photo, SlideMark, SoftPrice } from "@/lib/transitions.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
@@ -24,6 +25,19 @@ export function quickNotes(cuisine: string | null): string[] {
   return ["ไม่ใส่ผัก", "เผ็ดน้อย", "แยกน้ำจิ้ม"];
 }
 
+export async function shareShop(shop: { id: string; name: string }) {
+  const url = `${location.origin}/s/${shop.id}`;
+  try {
+    if (navigator.share) await navigator.share({ title: shop.name, url });
+    else {
+      await navigator.clipboard.writeText(url);
+      toast(t("คัดลอกลิงก์ร้านแล้ว"));
+    }
+  } catch {
+    // กดยกเลิกแผ่นแชร์ = ไม่ต้องบอกอะไร
+  }
+}
+
 /** ปุ่มกลับ หัวใจ แชร์ ลอยบนรูป · เลื่อนพ้นรูปแล้วเป็นแถบขาวมีชื่อร้าน */
 export function PhoneShopBar({ shop, fav, onFav }: { shop: Shop; fav: boolean; onFav: () => void }) {
   const [solid, setSolid] = useState(false);
@@ -33,18 +47,6 @@ export function PhoneShopBar({ shop, fav, onFav }: { shop: Shop; fav: boolean; o
     window.addEventListener("scroll", look, { passive: true });
     return () => window.removeEventListener("scroll", look);
   }, []);
-  async function share() {
-    const url = `${location.origin}/s/${shop.id}`;
-    try {
-      if (navigator.share) await navigator.share({ title: shop.name, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        toast(t("คัดลอกลิงก์ร้านแล้ว"));
-      }
-    } catch {
-      // กดยกเลิกแผ่นแชร์ = ไม่ต้องบอกอะไร
-    }
-  }
   return (
     <div className={`ph-shopbar${solid ? " solid" : ""}`}>
       <button type="button" className="ph-round solid" aria-label={t("ย้อนกลับ")} onClick={() => (history.length > 1 ? history.back() : navigate("/"))}>
@@ -55,7 +57,7 @@ export function PhoneShopBar({ shop, fav, onFav }: { shop: Shop; fav: boolean; o
         <PhIcon name="chat" size={21} />
       </Link>
       <FavButton className="ph-round solid ph-heart" on={fav} name={shop.name} onToggle={onFav} />
-      <button type="button" className="ph-round solid" aria-label={t("แชร์ร้าน")} onClick={share}>
+      <button type="button" className="ph-round solid" aria-label={t("แชร์ร้าน")} onClick={() => shareShop(shop)}>
         <PhIcon name="share" size={21} />
       </button>
     </div>
@@ -68,59 +70,79 @@ function openWords(shop: Shop): string {
   return slot ? t("เปิดถึง {0}", { 0: fmtMinute(slot[1] % 1440) }) : t("เปิดอยู่");
 }
 
-/** ชื่อ คะแนน ระยะ เวลา แล้วสามช่องที่ใช้ตัดสินใจ · children = ป้ายอื่นของร้าน (วันหยุด โต๊ะ โค้ด) */
-export function PhoneShopHead({ shop, distance, children }: { shop: Shop; distance: string | null; children?: ReactNode }) {
-  const tiers = shop.delivery?.fee_tiers ?? [];
-  const fee = tiers.length ? Math.min(...tiers.map((x) => x.fee)) : null;
-  const tile = (a: string, b: string, tone = "") => (
-    <span>
-      {a}
-      <b className={tone}>{b}</b>
-    </span>
-  );
-  const words = shop.methods.delivery ? deliveryText(shop.delivery) : "";
+const WAYS = [
+  ["pickup", "bag", "รับที่ร้าน"],
+  ["delivery", "bike", "ร้านส่ง"],
+  ["dinein", "dine", "กินที่ร้าน"],
+] as const;
+
+/** ชื่อ คะแนน เปิดอยู่ไหม คิว วิธีรับครบ 3 แบบ (ร้านไม่มี = เทาขีดฆ่า) ค่าส่งบรรทัดเดียว · ที่เหลืออยู่หน้ารายละเอียด
+ * children = ป้ายอื่นของร้าน (วันหยุด โต๊ะ โค้ด) */
+export function PhoneShopHead({ shop, distance, onReviews, children }: { shop: Shop; distance: string | null; onReviews: () => void; children?: ReactNode }) {
+  const fee = shop.methods.delivery ? deliveryShort(shop.delivery) : null;
   const paused = shop.is_open && shop.busy?.delivery_offered ? shop.busy.delivery_paused_until : null;
+  const extra = [
+    shop.payshop && t("จ่ายผ่านเป๋าตังได้"),
+    shop.pickup_slots && t("นัดเวลารับได้"),
+    shop.is_open && !!shop.busy?.extra_min && t("ร้านยุ่งอยู่ อาจช้ากว่าปกติ"),
+  ].filter(Boolean);
   return (
     <div className="ph-shophead">
       <div>
-        <h1>{shop.name}</h1>
+        <div className="name">
+          <h1>{shop.name}</h1>
+          <Link href={`/s/${shop.id}/info`}>
+            {t("รายละเอียด")}
+            <PhIcon name="next" size={16} width={2.2} />
+          </Link>
+        </div>
         <p className="facts">
           {shop.rating != null && (
-            <a href="#reviews" aria-label={t("คะแนน {0} จาก {1} รีวิว", { 0: shop.rating.toFixed(1), 1: shop.rating_count })}>
+            <button
+              type="button"
+              onClick={onReviews}
+              aria-haspopup="dialog"
+              aria-label={t("คะแนน {0} จาก {1} รีวิว", { 0: shop.rating.toFixed(1), 1: shop.rating_count })}
+            >
               <i aria-hidden="true">★</i>
               <b>{shop.rating.toFixed(1)}</b>
-              {shop.rating_count > 0 && <span>{t("{0} รีวิว", { 0: shop.rating_count })}</span>}
-            </a>
+              <u>{t("{0} รีวิว", { 0: shop.rating_count })}</u>
+              <PhIcon name="next" size={14} width={2.4} />
+            </button>
           )}
           {distance && <span>{distance}</span>}
           <span className={shop.is_open ? "" : "bad"}>{openWords(shop)}</span>
+          {shop.is_open && <b className={shop.queue_count ? "warn" : "ok"}>{queueText(shop)}</b>}
         </p>
         {shop.description && <p className="ph-sub">{shop.description}</p>}
       </div>
+      <ul className="ways" aria-label={t("วิธีรับอาหาร")}>
+        {WAYS.map(([k, icon, label]) => (
+          <li key={k} className={shop.methods[k] ? "" : "no"}>
+            <PhIcon name={icon} size={18} />
+            <span>{t(label)}</span>
+            {!shop.methods[k] && <span className="sr-only">{t("ร้านนี้ไม่มี")}</span>}
+          </li>
+        ))}
+      </ul>
+      {fee && (
+        <p className="ph-sub fee">
+          {fee.fee}
+          {fee.deal && (
+            <>
+              {" · "}
+              <b>{fee.deal}</b>
+            </>
+          )}
+        </p>
+      )}
+      {extra.length > 0 && <p className="ph-small">{extra.join(" · ")}</p>}
       {children}
       {!shop.is_open && !shop.closure?.now && <div className="ph-note warn">{t("ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้")}</div>}
       {paused && (
         <div className="ph-note warn" role="status">
           {t("ร้านพักการส่งชั่วคราวถึง {0} · รับที่ร้านหรือกินที่ร้านได้ตามปกติ", { 0: fmtMinute(bkkClock(paused).minute) })}
         </div>
-      )}
-      <div className="tiles">
-        {tile(
-          t("คิวตอนนี้"),
-          !shop.is_open ? t("ปิดอยู่") : shop.queue_count ? t("{0} คิว", { 0: shop.queue_count }) : t("ไม่มีคิว"),
-          !shop.is_open ? "off" : shop.queue_count ? "warn" : "ok"
-        )}
-        {shop.methods.delivery && fee != null
-          ? tile(t("ค่าส่ง"), fee === 0 ? t("ส่งฟรี") : tiers.length > 1 ? t("เริ่ม {0}", { 0: baht(fee) }) : baht(fee))
-          : tile(t("กินที่ร้าน"), shop.methods.dinein ? t("ได้") : t("ไม่มีที่นั่ง"), shop.methods.dinein ? "" : "off")}
-        {tile(t("รับที่ร้าน"), shop.methods.pickup ? t("ได้") : t("ไม่ได้"), shop.methods.pickup ? "" : "off")}
-      </div>
-      {(words || shop.payshop || shop.pickup_slots || !!shop.busy?.extra_min) && (
-        <p className="ph-small">
-          {[words, shop.payshop && t("จ่ายผ่านเป๋าตังได้"), shop.pickup_slots && t("นัดเวลารับได้"), shop.is_open && !!shop.busy?.extra_min && t("ร้านยุ่งอยู่ อาจช้ากว่าปกติ")]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
       )}
     </div>
   );
@@ -173,7 +195,7 @@ export function PhoneMenuTabs({ list, on, onPick }: { list: { id: string; name: 
   );
 }
 
-/** แถวเมนู: ชื่อ ราคา รูปขวา ปุ่ม + (ใส่แล้ว = วงส้มบอกจำนวน) · แตะแถว = ดูรายละเอียดและตัวเลือก */
+/** แถวเมนู: รูปซ้าย ชื่อ คำอธิบาย ราคา ปุ่ม + (ใส่แล้ว = วงส้มบอกจำนวน) · แตะแถว = ดูรายละเอียดและตัวเลือก */
 export function PhoneMenuRow({
   item,
   deal,
@@ -193,21 +215,18 @@ export function PhoneMenuRow({
   return (
     <div id={`item-${item.id}`} className={`ph-menu${item.available ? "" : " out"}`}>
       <button type="button" className="main" onClick={onOpen}>
+        <span className="pic">{item.image_url ? <Photo src={thumbUrl(item.image_url)!} /> : <PhIcon name="dine" size={24} />}</span>
         <span className="txt">
           <strong>{item.name}</strong>
+          {item.description && <small>{item.description}</small>}
           <span>
             {baht(item.price - off)} {off > 0 && <s>{baht(item.price)}</s>}
             {deal?.kind === "bogo" && <span className="ph-pill brand">{t("ซื้อ 1 แถม 1")}</span>}
           </span>
         </span>
-        {item.image_url && (
-          <span className="pic">
-            <Photo src={thumbUrl(item.image_url)!} />
-          </span>
-        )}
       </button>
       {!item.available ? (
-        <span className="ph-pill bad">{t("หมด")}</span>
+        <span className="gone">{t("หมด")}</span>
       ) : (
         <button
           type="button"

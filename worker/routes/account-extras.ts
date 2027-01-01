@@ -14,7 +14,7 @@ import { imageUrl } from "../services/shops.ts";
 import { notify } from "../services/notify.ts";
 import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
 import { chatInsert } from "./chat-cards.ts";
-import { shortName } from "./engage.ts";
+import { maskName } from "./engage.ts";
 import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
 import { COUNTED_USE } from "../services/discounts.ts";
 import { getInviteSettings, inviteCodeOf, platformSpendThisMonth } from "../services/invite.ts";
@@ -368,7 +368,7 @@ x.get("/account/reviews", async (c) => {
       editable: t - r.created_at <= REVIEW_EDIT_SEC,
     })),
     // ชื่อที่ร้านและคนอื่นเห็นในรีวิว: ชื่อแบบย่อ (ชื่อแรก + อักษรแรกนามสกุล) เหมือนหน้ารีวิวร้าน (เจ้าของเลือก 16 ธ.ค.)
-    shown_as: shortName(c.var.user!.name),
+    shown_as: maskName(c.var.user!.name),
   });
 });
 

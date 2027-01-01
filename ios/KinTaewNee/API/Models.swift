@@ -38,6 +38,22 @@ struct DeliveryConfig: Decodable, Hashable {
         return parts.joined(separator: " · ")
     }
 
+    /// "10฿ ใน 1 กม. · 15฿ ถึง 3 กม."
+    var tierText: String {
+        (feeTiers ?? []).sorted { $0.upToKm < $1.upToKm }.enumerated()
+            .map { i, x in i == 0 ? "\(baht(x.fee)) ใน \(km(x.upToKm)) กม." : "\(baht(x.fee)) ถึง \(km(x.upToKm)) กม." }
+            .joined(separator: " · ")
+    }
+    var freeOver: Int? { rules?.first { $0.type == "free_over" }?.minSubtotal }
+    /// บรรทัดสั้นใต้ชื่อร้าน: ค่าส่งเริ่มต้น กับโปรค่าส่ง 1 อย่าง
+    var short: (fee: String, deal: String)? {
+        guard let tiers = feeTiers, let low = tiers.map(\.fee).min() else { return nil }
+        var deal = ""
+        if let m = freeOver { deal = "ครบ \(baht(m)) ส่งฟรี" }
+        else if let r = rules?.first, let m = r.minSubtotal, let d = r.discount { deal = "ครบ \(baht(m)) ลดค่าส่ง \(baht(d))" }
+        return (low == 0 ? "ส่งฟรี" : tiers.count > 1 ? "ส่งเริ่ม \(baht(low))" : "ค่าส่ง \(baht(low))", deal)
+    }
+
     private func km(_ v: Double) -> String { v == v.rounded() ? String(Int(v)) : String(v) }
 }
 
@@ -715,8 +731,18 @@ struct Hours: Decodable, Equatable { let auto: Bool; let days: [[[Int]]] }
 struct PartClosure: Decodable, Equatable { let from: String; let to: String; let note: String?; let at: [Int]?; let only: [String]?; let now: Bool }
 struct ClosureNotice: Decodable, Equatable { let from: String; let to: String; let note: String?; let now: Bool; let reopen: String }
 
-struct Review: Decodable, Hashable { let id: String?; let rating: Int; let body: String?; let tags: [String]?; let reply: String?; var teamReply: String? = nil; let createdAt: Int; let name: String }
-struct ReviewsResponse: Decodable { let reviews: [Review] }
+struct Review: Decodable, Hashable { let id: String?; let rating: Int; let body: String?; let tags: [String]?; let reply: String?; var teamReply: String? = nil; let createdAt: Int; let name: String
+    /// เมนูหลักที่สั่ง และจำนวนเมนูที่เหลือ
+    var menu: String? = nil; var menuMore: Int? = nil
+}
+struct ReviewsResponse: Decodable {
+    /// stars[0] = 1 ดาว … stars[4] = 5 ดาว · นับจากทุกรีวิวที่แสดง
+    struct Summary: Decodable { let stars: [Int]; let tags: [String: Int] }
+    struct Best: Decodable { let id: String; let reviews: Int }
+    let reviews: [Review]
+    let summary: Summary?
+    let recommended: [Best]?
+}
 
 /// สั่งอีกครั้ง (/orders/again): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1
 struct AgainOrder: Decodable, Identifiable {

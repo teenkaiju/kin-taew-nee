@@ -448,7 +448,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shops/:id` 🌐 | | `shop` เหมือนบน · `categories[]{id, name}` · `items[]{id, category_id, name, description, price, available, image_url, options[]}` · `promos[]` โปรของร้าน · `deals` เมนูที่ลดราคา (คีย์ = รหัสเมนู) | 404 |
 | `GET /shops/:id/slots` 🌐 | | `slots[]{at, left}` ช่วงเวลานัดรับที่เลือกได้ | |
 | `GET /shops/:id/codes` 🌐 | | `codes[]{code, description, audience, ends_at, left}` โค้ดที่ร้านเปิดให้เห็น | |
-| `GET /shops/:id/reviews` 🌐 | | `reviews[]{id, name, rating, body, tags[], reply, team_reply, created_at}` | |
+| `GET /shops/:id/reviews` 🌐 | `?tag=` ป้ายเดียว เช่น `tasty` | `reviews[]{id, name, rating, body, tags[], reply, team_reply, created_at, menu, menu_more}` ล่าสุด 30 รายการ · `name` ปิดไว้เหลือตัวแรก (`ก***`) · `menu` เมนูหลักที่สั่ง `menu_more` จำนวนเมนูที่เหลือ · `summary{stars[5], tags{}}` นับทุกรีวิว (`stars[0]` = 1 ดาว) · `recommended[]{id, reviews}` เมนูแนะนำจากออเดอร์ 4–5 ดาว (`reviews: 0` = ยังไม่มีรีวิว เป็นเมนูขายดี) | |
 | `GET /search` 🌐 | `?q=` ไม่เกิน 60 ตัว | `results[]{shop_id, count, items[], named, score}` เรียงแล้ว · `similar[]` เมื่อไม่เจอ · `suggest[]{text, kind, shops}` · `query{text, fixed}` · `items[]` แบบเดิม | |
 | `GET /spin/menu` 🌐 | | `items[]{id, name, price, image_url, shop_id, shop_name}` สำหรับวงล้อสุ่มเมนู | |
 | `GET /banners` 🌐 | | `banners[]{id, shop_id, shop_name, image_url, weight, new_shop}` `weight` = โอกาสขึ้นก่อน | |
