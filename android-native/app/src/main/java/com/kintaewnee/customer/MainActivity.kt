@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
     val pendingUrl = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_KinTaewNee)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         lockPhonePortrait()

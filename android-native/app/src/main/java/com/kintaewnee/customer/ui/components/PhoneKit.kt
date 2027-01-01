@@ -7,6 +7,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
@@ -175,6 +176,26 @@ fun Pinto(height: Dp, modifier: Modifier = Modifier, tiers: List<Tier> = FULL, i
             }
         }
     }
+}
+
+// ---------------- โครงสีเทาระหว่างโหลด ----------------
+
+/** แผ่นเทามีแสงวิ่งผ่านทุก 1.6 วินาที · ปิดภาพเคลื่อนไหวไว้ = เทานิ่ง */
+@Composable
+fun Ghost(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp)) {
+    val dark = K.colors.dark
+    val base = if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EC)
+    val shine = Color.White.copy(alpha = if (dark) 0.08f else 0.75f)
+    val at = if (rememberStill()) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "ghost")
+        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "shine")
+    Box(modifier.clip(shape).drawBehind {
+        drawRect(base)
+        if (at != null) {
+            val w = size.width
+            val x = -w + at.value * 3 * w
+            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, shine, Color.Transparent), x - w / 2, x + w / 2))
+        }
+    })
 }
 
 // ---------------- รูป ----------------

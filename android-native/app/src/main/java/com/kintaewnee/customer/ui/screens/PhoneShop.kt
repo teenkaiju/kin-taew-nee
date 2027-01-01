@@ -97,6 +97,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -214,6 +215,45 @@ fun PhoneShop(
         }
       }
         ShopPanel(rise, d, reviews, canBlock, share, onBlock)
+    }
+}
+
+/** ระหว่างรอเมนู: รูปและชื่อร้านที่รู้แล้วจากหน้าแรก ที่เหลือเป็นโครงสีเทาตำแหน่งเดียวกับของจริง */
+@Composable
+fun PhoneShopLoading(shopId: String) {
+    val c = K.colors
+    val nav = LocalNav.current
+    val s = remember(shopId) { Api.last<ShopsResponse>("/shops")?.shops?.firstOrNull { it.id == shopId } }
+    StatusIcons(white = s?.imageUrl != null)
+    Box(Modifier.fillMaxSize().background(c.surface).semantics { contentDescription = "กำลังโหลดเมนู" }) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = false)) {
+            Box(Modifier.height(214.dp)) {
+                if (s?.imageUrl != null) {
+                    RemoteImage(s.imageUrl, Modifier.fillMaxSize(), full = true)
+                    Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
+                } else Ghost(Modifier.fillMaxSize(), RectangleShape)
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(27.dp).offset(y = 1.dp).clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(c.surface))
+            }
+            Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+                if (s != null) Text(s.name, style = KType.title2.copy(fontSize = 24.sp, lineHeight = 33.sp), color = c.ink, modifier = Modifier.padding(top = 8.dp)) else Ghost(Modifier.padding(top = 12.dp).fillMaxWidth(0.7f).height(24.dp))
+                Ghost(Modifier.fillMaxWidth(0.58f).height(14.dp))
+                Ghost(Modifier.fillMaxWidth(0.42f).height(14.dp))
+                Row(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(18.dp)) { listOf(72, 62, 72).forEach { Ghost(Modifier.size(it.dp, 16.dp)) } }
+                Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(20.dp)) { listOf(54, 66, 72).forEach { Ghost(Modifier.size(it.dp, 16.dp)) } }
+                repeat(5) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                        Ghost(Modifier.size(72.dp), RoundedCornerShape(14.dp))
+                        Column(Modifier.weight(1f), Arrangement.spacedBy(10.dp)) {
+                            Ghost(Modifier.fillMaxWidth(0.6f).height(15.dp)); Ghost(Modifier.fillMaxWidth(0.35f).height(12.dp)); Ghost(Modifier.size(44.dp, 14.dp))
+                        }
+                        Ghost(Modifier.size(44.dp), CircleShape)
+                    }
+                }
+            }
+        }
+        Box(Modifier.statusBarsPadding().padding(horizontal = 10.dp, vertical = 2.dp)) {
+            HeroButton(2.dp, { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, "กลับ", Modifier.size(19.dp), tint = c.ink) }
+        }
     }
 }
 
