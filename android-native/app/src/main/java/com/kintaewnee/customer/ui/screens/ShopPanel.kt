@@ -117,6 +117,7 @@ fun BoxScope.ShopPanel(rise: Rise, d: ShopDetail, reviews: ShopReviews, canBlock
     val place = d.shop.lat != null && d.shop.lng != null
     val list = rememberLazyListState(if (fromReviews) (if (place) 2 else 1) else 0)
     LaunchedEffect(reviews) { if (reviews.all == null) reviews.load() }
+    val shown = reviews.shown(tag)
     val retry: () -> Unit = { scope.launch { reviews.load() } }
     if (page < 1f) Column(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(K.colors.surface)) {
         Column(Modifier.fillMaxWidth().riseHandle(rise)) {
@@ -128,7 +129,7 @@ fun BoxScope.ShopPanel(rise: Rise, d: ShopDetail, reviews: ShopReviews, canBlock
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp)) {
             item(key = "sum") { ReviewSum(reviews, tag, { tag = it }, retry) }
-            items(reviews.shown(tag), key = { it.id ?: "${it.createdAt}${it.name}" }) { ReviewRow(it) }
+            items(shown, key = { it.id ?: "${it.createdAt}${it.name}" }) { ReviewRow(it) }
             item(key = "end") { ReviewEnd(reviews) }
         }
     }
@@ -144,6 +145,7 @@ private fun ShopDetailsPage(
 ) {
     val c = K.colors
     val shop = d.shop
+    val shown = reviews.shown(tag)
     Column(modifier.fillMaxSize().background(c.bgSoft)) {
         PhoneBar("รายละเอียดร้าน", onBack) { IconRound(Icons.Outlined.Share, "แชร์ร้าน", onShare, glyph = 20.dp, bg = Color.Transparent) }
         BoxWithConstraints(Modifier.weight(1f)) {
@@ -151,7 +153,7 @@ private fun ShopDetailsPage(
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
                 item(key = "about") { Sheet18(Modifier.padding(top = 8.dp), spacing = 14.dp) { About(shop) } }
                 if (shop.lat != null && shop.lng != null) item(key = "place") { Sheet18(Modifier.padding(top = 12.dp), spacing = 12.dp) { Where(shop) } }
-                reviewCard(reviews, tag, onTag, retry, room)
+                reviewCard(reviews, shown, tag, onTag, retry, room)
                 if (canBlock) item(key = "block") { TextLink("บล็อกร้านนี้", onBlock, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp), color = c.muted) }
                 item(key = "nav") { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
             }
@@ -160,8 +162,7 @@ private fun ShopDetailsPage(
 }
 
 /** การ์ดรีวิว · ชุดแรกอยู่ในแถวเดียวกันและสูงอย่างน้อยเต็มจอ เพื่อให้ช่วงรีวิวขึ้นมาอยู่บนสุดได้แม้มีรีวิวไม่กี่อัน */
-private fun LazyListScope.reviewCard(reviews: ShopReviews, tag: String?, onTag: (String?) -> Unit, retry: () -> Unit, room: Dp) {
-    val shown = reviews.shown(tag)
+private fun LazyListScope.reviewCard(reviews: ShopReviews, shown: List<Review>, tag: String?, onTag: (String?) -> Unit, retry: () -> Unit, room: Dp) {
     val rest = shown.drop(FEW)
     item(key = "reviews") {
         Box(if (rest.isEmpty()) Modifier.heightIn(min = room) else Modifier) {
