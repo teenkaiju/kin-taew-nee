@@ -62,6 +62,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -116,6 +117,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -147,48 +149,53 @@ fun PhoneShop(
     // เลื่อนพ้นรูปร้านแล้ว: ขึ้นแถบชื่อร้านใต้ปุ่มกลับ
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 330 } }
     val bar by animateFloatAsState(if (scrolled) 1f else 0f, tween(200), label = "bar")
+    val share = {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, com.kintaewnee.customer.Config.SITE_ORIGIN + "/s/$shopId")
+        runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "แชร์${shop.name}")) }
+        Unit
+    }
+    // รีวิวและรายละเอียดร้านซ้อนอยู่บนหน้านี้ · จำไว้ว่าเปิดค้างอยู่ไหม (หมุนจอ สลับแอป)
+    var panel by rememberSaveable { mutableStateOf("") }
+    val rise = rememberRise()
+    val reviews = remember(shopId, shop.ratingCount) { ShopReviews(shopId, shop.ratingCount ?: 0, shop.rating) }
+    rise.onFull = { panel = "info" }
+    rise.onClosed = { panel = "" }
+    LaunchedEffect(Unit) { if (panel.isNotEmpty()) rise.show(if (panel == "info") 0f else REVIEW_REST) }
+    StatusIcons(white = !scrolled && !(rise.open && rise.rest == 0f))
     Box(Modifier.fillMaxSize().background(c.surface)) {
+      // ชั้นบนเปิดอยู่: โปรแกรมอ่านหน้าจออ่านแค่ชั้นบน
+      Box(Modifier.fillMaxSize().then(if (rise.open) Modifier.clearAndSetSemantics {} else Modifier)) {
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = if (count > 0) 110.dp else 40.dp)) {
             item(key = "hero") {
-                Box {
-                    RemoteImage(shop.imageUrl, Modifier.fillMaxWidth().height(232.dp), full = true)
-                    Box(Modifier.fillMaxWidth().height(90.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent))))
-                    Box(Modifier.padding(top = 206.dp).fillMaxWidth().height(27.dp).clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(c.surface))
+                Box(Modifier.height(214.dp)) {
+                    RemoteImage(shop.imageUrl, Modifier.fillMaxSize(), full = true)
+                    Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(27.dp).offset(y = 1.dp).clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(c.surface))
                 }
             }
-            item(key = "info") { ShopHead(d, codes) }
-            item(key = "tabs") { CategoryTabs(listOf("all" to "ทั้งหมด") + d.categories.map { it.id to it.name }, category, setCategory) }
-            items(items, key = { it.id }, contentType = { "menu" }) { item ->
-                PhoneMenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen, { onOpen(item) }) { if (item.hasOptions) onOpen(item) else onAdd(item) }
-                RowLine()
-            }
-            item(key = "more") {
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp), Arrangement.spacedBy(14.dp)) {
-                    shop.hours?.let { if (it.auto) HoursTable(it) }
-                    if (shop.lat != null && shop.lng != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("ที่ตั้งร้าน", style = KType.headline, color = c.ink)
-                        PlaceMap(MapPoint.of(shop.lat, shop.lng))
-                    }
-                    if ((shop.ratingCount ?: 0) > 0) ReviewsSection(shop.id, shop.ratingCount ?: 0)
-                    if (canBlock) TextLink("บล็อกร้านนี้", onBlock, Modifier.fillMaxWidth(), color = c.muted)
+            item(key = "info") { ShopHead(d, codes, { panel = "reviews"; rise.show(REVIEW_REST) }) { panel = "info"; rise.show(0f) } }
+            if (d.items.isEmpty()) item(key = "none") { EmptyPinto("ร้านยังไม่ได้ลงเมนู") }
+            else {
+                item(key = "tabs") { CategoryTabs(listOf("all" to "ทั้งหมด") + d.categories.map { it.id to it.name }, category, setCategory) }
+                if (items.isEmpty()) item(key = "none") { Text("ยังไม่มีเมนูในหมวดนี้", style = KType.callout, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp)) }
+                items(items, key = { it.id }, contentType = { "menu" }) { item ->
+                    PhoneMenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen, { onOpen(item) }) { if (item.hasOptions) onOpen(item) else onAdd(item) }
+                    RowLine()
                 }
             }
+            item(key = "nav") { Spacer(Modifier.navigationBarsPadding()) }
         }
         // แถบบน
         Row(
-            Modifier.fillMaxWidth().drawBehind { drawRect(c.surface.copy(alpha = bar)) }.statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp),
-            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+            Modifier.fillMaxWidth().drawBehind { drawRect(c.surface.copy(alpha = bar)) }.statusBarsPadding().padding(horizontal = 10.dp, vertical = 2.dp),
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
-            BackRound({ nav.popBackStack() })
+            val lift = 2.dp * (1f - bar)
+            HeroButton(lift, { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, "กลับ", Modifier.size(19.dp), tint = c.ink) }
             Text(shop.name, style = KType.headline.copy(fontSize = 17.sp), color = c.ink, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).graphicsLayer { alpha = bar }.clearAndSetSemantics {})
-            Box(Modifier.size(44.dp).pressable(onClick = onFav).clip(CircleShape).background(c.surface), Alignment.Center) {
-                HeartIcon(fav, if (fav) "เอาออกจากร้านโปรด" else "เก็บเป็นร้านโปรด", off = c.ink)
-            }
-            IconRound(Icons.AutoMirrored.Outlined.Chat, "ถามร้าน", { nav.navigate(Routes.ask(shopId)) }, glyph = 20.dp)
-            IconRound(Icons.Outlined.Share, "แชร์ร้าน", {
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, com.kintaewnee.customer.Config.SITE_ORIGIN + "/s/$shopId")
-                runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "แชร์${shop.name}")) }
-            }, glyph = 20.dp)
+            HeroButton(lift, { nav.navigate(Routes.ask(shopId)) }) { Icon(Icons.AutoMirrored.Outlined.Chat, "ถามร้าน", Modifier.size(20.dp), tint = c.ink) }
+            HeroButton(lift, onFav) { HeartIcon(fav, if (fav) "เอาออกจากร้านโปรด" else "เก็บเป็นร้านโปรด", off = c.ink) }
+            HeroButton(lift, share) { Icon(Icons.Outlined.Share, "แชร์ร้าน", Modifier.size(20.dp), tint = c.ink) }
         }
         // แถบตะกร้า
         AnimatedVisibility(
@@ -205,24 +212,41 @@ fun PhoneShop(
                 SoftPrice(total, KType.headline.bold().copy(fontSize = 18.sp), Color.White)
             }
         }
+      }
+        ShopPanel(rise, d, reviews, canBlock, share, onBlock)
     }
 }
 
+/** ปุ่มกลมขาวบนรูปร้าน แตะได้ 48 */
 @Composable
-private fun ShopHead(d: ShopDetail, codes: List<PublicCode>) {
+private fun HeroButton(lift: Dp, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) =
+    Box(Modifier.size(48.dp).pressable(onClick = onClick), Alignment.Center) { Box(Modifier.size(44.dp).shadow(lift, CircleShape).background(K.colors.surface, CircleShape), Alignment.Center, content = content) }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShopHead(d: ShopDetail, codes: List<PublicCode>, onReviews: () -> Unit, onDetails: () -> Unit) {
     val c = K.colors
     val shop = d.shop
     Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(shop.name, style = KType.title2.copy(fontSize = 24.sp, lineHeight = 32.sp), color = c.ink, modifier = Modifier.semantics { heading() })
-                Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    if (shop.rating != null) {
-                        Icon(Icons.Filled.Star, null, Modifier.size(17.dp), tint = P.star)
-                        Text(String.format(java.util.Locale.US, "%.1f", shop.rating), style = KType.callout.bold(), color = c.ink)
-                        if ((shop.ratingCount ?: 0) > 0) Text("${shop.ratingCount} รีวิว", style = KType.subheadline, color = c.muted)
+                // ตัวอักษรใหญ่มาก: ปุ่มลงบรรทัดใต้ชื่อ ชื่อร้านจะได้ไม่ถูกบีบ
+                val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+                val more = @Composable {
+                    Row(Modifier.heightIn(min = 48.dp).pressable(label = "ดูรายละเอียดร้าน", onClick = onDetails), verticalAlignment = Alignment.CenterVertically) {
+                        Text("รายละเอียด", style = KType.callout.semibold(), color = c.brandDark)
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = c.brandDark)
                     }
-                    Text(openWords(shop), style = KType.subheadline, color = if (shop.isOpen) c.muted else c.bad, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(shop.name, style = KType.title2.copy(fontSize = 24.sp, lineHeight = 33.sp), color = c.ink, modifier = Modifier.weight(1f).padding(top = 8.dp).semantics { heading() })
+                    if (!big) more()
+                }
+                if (big) more()
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Rating(shop, onReviews)
+                    Text(if (shop.isOpen) "เปิดอยู่" else openLine(shop), style = KType.subheadline, color = if (shop.isOpen) c.muted else c.bad)
+                    if (shop.isOpen) Text(Queue.text(shop.queueCount), style = KType.subheadline.semibold(), color = if (shop.queueCount > 0) c.warn else c.ok)
                 }
                 if (shop.description.isNotEmpty()) Text(shop.description, style = KType.subheadline, color = c.muted)
             }
@@ -233,18 +257,52 @@ private fun ShopHead(d: ShopDetail, codes: List<PublicCode>) {
             if (shop.isOpen && shop.busy?.deliveryOffered == true && until != null) NoteBox("ร้านพักการส่งชั่วคราวถึง ${fmtMinute(bkkClock(until).second)} รับที่ร้านหรือกินที่ร้านได้ตามปกติ", Tone.Warn)
         }
         Deals(d.promos.orEmpty(), codes)
-        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("คิวตอนนี้", if (!shop.isOpen) "ปิดอยู่" else if (shop.queueCount > 0) "${shop.queueCount} คิว" else "ไม่มีคิว", if (!shop.isOpen) c.muted else if (shop.queueCount > 0) c.warn else c.ok)
-                val tiers = shop.delivery?.feeTiers.orEmpty()
-                val fee = tiers.minByOrNull { it.upToKm }?.fee
-                if (shop.methods.delivery && fee != null) Tile("ค่าส่ง", if (fee == 0) "ส่งฟรี" else if (tiers.size > 1) "เริ่ม ${baht(fee)}" else baht(fee), c.ink)
-                else Tile("กินที่ร้าน", if (shop.methods.dinein) "ได้" else "ไม่มีที่นั่ง", if (shop.methods.dinein) c.ink else c.muted)
-                Tile("รับที่ร้าน", if (shop.methods.pickup) "ได้" else "ไม่ได้", if (shop.methods.pickup) c.ink else c.muted)
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Way(Icons.Outlined.ShoppingBag, "รับที่ร้าน", shop.methods.pickup)
+                Way(Icons.Outlined.DeliveryDining, "ร้านส่ง", shop.methods.delivery)
+                Way(Icons.Outlined.Restaurant, "กินที่ร้าน", shop.methods.dinein)
             }
-            val t = shop.delivery?.text
-            if (shop.methods.delivery && !t.isNullOrEmpty()) Text(t, style = KType.footnote, color = c.muted)
+            shop.delivery?.takeIf { shop.methods.delivery }?.short?.let { (fee, deal) ->
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append(fee)
+                        if (deal.isNotEmpty()) { append(" · "); pushStyle(androidx.compose.ui.text.SpanStyle(c.ink, fontWeight = FontWeight.SemiBold)); append(deal); pop() }
+                    }, style = KType.subheadline, color = c.muted,
+                )
+            }
         }
+    }
+}
+
+/** คะแนนและจำนวนรีวิว: แตะเปิดแผ่นรีวิว · ยังไม่มีรีวิว = "ใหม่" */
+@Composable
+private fun Rating(shop: ShopDetail.Shop, onOpen: () -> Unit) {
+    val c = K.colors
+    val n = shop.ratingCount ?: 0
+    val words = shop.rating?.takeIf { n > 0 }?.let(::score) ?: "ใหม่"
+    // กินที่เท่าความสูงบรรทัด (โตตามขนาดตัวอักษรของเครื่อง) ส่วนที่แตะได้ยังเต็ม 48
+    val spare = with(androidx.compose.ui.platform.LocalDensity.current) { ((48.dp - 20.sp.toDp()) / 2).coerceAtLeast(0.dp) }
+    Row(
+        if (n > 0) Modifier.tuck(spare).heightIn(min = 48.dp).pressable(label = "ดูรีวิว", onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = "คะแนน $words จาก $n รีวิว" } else Modifier,
+        Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Star, null, Modifier.size(16.dp), tint = P.star)
+        Text(words, style = KType.subheadline.bold(), color = c.ink, modifier = if (n > 0) Modifier.clearAndSetSemantics {} else Modifier)
+        if (n > 0) {
+            Text("$n รีวิว", style = KType.subheadline.copy(textDecoration = TextDecoration.Underline), color = c.ink, modifier = Modifier.clearAndSetSemantics {})
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = c.ink)
+        }
+    }
+}
+
+/** วิธีรับ: แสดงครบ 3 อย่างเสมอ อันที่ร้านไม่มี = เทาขีดฆ่า */
+@Composable
+private fun Way(icon: ImageVector, name: String, has: Boolean) {
+    val tint = if (has) K.colors.ink else K.colors.muted
+    Row(Modifier.semantics(mergeDescendants = true) { if (!has) contentDescription = "ไม่มี$name" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp), tint = tint)
+        Text(name, style = KType.subheadline.copy(textDecoration = if (has) null else TextDecoration.LineThrough), color = tint, modifier = if (has) Modifier else Modifier.clearAndSetSemantics {})
     }
 }
 
@@ -273,19 +331,6 @@ private fun DealChip(title: String, sub: String, tap: Modifier = Modifier) {
     Column(Modifier.widthIn(max = 210.dp).heightIn(min = 50.dp).clip(RoundedCornerShape(12.dp)).background(c.brandTint).then(tap).padding(horizontal = 12.dp, vertical = 7.dp).semantics(mergeDescendants = true) {}, Arrangement.Center) {
         Text(title, style = KType.subheadline.semibold(), color = c.brandDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (sub.isNotEmpty()) Text(sub, style = KType.caption, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-private fun openWords(shop: ShopDetail.Shop): String {
-    val slot = shop.hours?.takeIf { shop.isOpen && it.auto }?.let { currentSlot(it, nowSec()) }
-    return if (slot != null) "เปิดถึง ${fmtMinute(slot[1] % 1440)}" else if (shop.isOpen) "เปิดอยู่" else openLine(shop)
-}
-
-@Composable
-private fun RowScope.Tile(a: String, b: String, tint: Color) {
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(P.tile).padding(horizontal = 12.dp, vertical = 9.dp).semantics(mergeDescendants = true) {}) {
-        Text(a, style = KType.footnote, color = K.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(b, style = KType.callout.bold(), color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -318,14 +363,17 @@ fun CategoryTabs(items: List<Pair<String, String>>, selected: String, onPick: (S
 
 private fun Modifier.onSizeChangedDp(density: androidx.compose.ui.unit.Density, f: (Dp) -> Unit) = onSizeChanged { s -> f(with(density) { s.width.toDp() }) }
 
-/** แถวเมนู: ชื่อ ราคา รูปขวา ปุ่ม + (ใส่แล้ว = วงส้มบอกจำนวน) · แตะแถว = ดูรายละเอียดและตัวเลือก */
+/** แถวเมนู: รูปซ้าย ชื่อ คำอธิบาย ราคา ปุ่ม + (ใส่แล้ว = วงส้มบอกจำนวน) · แตะแถว = ดูรายละเอียดและตัวเลือก */
 @Composable
 fun PhoneMenuRow(item: MenuItem, deal: Deal?, qty: Int, open: Boolean, onOpen: () -> Unit, onAdd: () -> Unit) {
     val c = K.colors
     val fg = if (item.isAvailable) c.ink else c.muted
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "ดูรายละเอียดและตัวเลือก", role = Role.Button, onClick = onOpen).heightIn(min = 84.dp).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "ดูรายละเอียดและตัวเลือก", role = Role.Button, onClick = onOpen).heightIn(min = 84.dp).padding(start = 16.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (item.imageUrl != null) Thumb(item.imageUrl, 72.dp, Modifier.alpha(if (item.isAvailable) 1f else 0.5f), 14.dp)
+        else Box(Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)).background(P.tile), Alignment.Center) { Icon(Icons.Outlined.Restaurant, null, Modifier.size(24.dp), tint = P.arrow) }
+        Column(Modifier.weight(1f)) {
             Text(item.name, style = KType.headline, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!item.description.isNullOrBlank()) Text(item.description, style = KType.footnote, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val off = deal != null && deal.kind == "item" && deal.saving > 0
                 Text(baht(item.price - if (off) deal!!.saving else 0), style = KType.callout.semibold(), color = fg)
@@ -333,10 +381,11 @@ fun PhoneMenuRow(item: MenuItem, deal: Deal?, qty: Int, open: Boolean, onOpen: (
                 if (deal?.kind == "bogo") StatePill("ซื้อ 1 แถม 1", PillTone.Brand)
             }
         }
-        if (item.imageUrl != null) Thumb(item.imageUrl, 72.dp, Modifier.alpha(if (item.isAvailable) 1f else 0.5f), 14.dp)
-        if (!item.isAvailable) StatePill("หมด", PillTone.Bad)
-        else Box(Modifier.size(42.dp).pressable(open, onClick = onAdd).clip(CircleShape).background(if (qty > 0) c.brand else c.fill).semantics { contentDescription = "เพิ่ม ${item.name}" + if (qty > 0) " ในตะกร้า $qty" else "" }, Alignment.Center) {
-            if (qty > 0) Text("$qty", style = KType.headline.bold(), color = Color.White, modifier = Modifier.clearAndSetSemantics {}) else Icon(Icons.Filled.Add, null, Modifier.size(22.dp), tint = if (open) c.ink else c.muted)
+        if (!item.isAvailable) Text("หมด", style = KType.subheadline.semibold(), color = c.muted, modifier = Modifier.padding(end = 2.dp))
+        else Box(Modifier.size(48.dp).pressable(open, onClick = onAdd).semantics { contentDescription = "เพิ่ม ${item.name}" + if (qty > 0) " ในตะกร้า $qty" else "" }, Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(if (qty > 0) c.brand else c.fill), Alignment.Center) {
+                if (qty > 0) Text("$qty", style = KType.headline.bold(), color = Color.White, modifier = Modifier.clearAndSetSemantics {}) else Icon(Icons.Filled.Add, null, Modifier.size(22.dp), tint = if (open) c.ink else c.muted)
+            }
         }
     }
 }

@@ -117,7 +117,11 @@ part2() {
 part3() {
   # หลังบ้านจำรายชื่อหอไว้ 5 นาที ต้องใส่ก่อนมีหน้าไหนถาม
   places_ready
-  login --es url /shops/demo-shop-4; tap "ถามร้าน"; sees "วันนี้เปิดถึงกี่โมง" "ห้องถามร้านที่ยังว่าง"; shot 39-ask-empty; back; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
+  login --es url /shops/demo-shop-4; tap "ถามร้าน"; sees "วันนี้เปิดถึงกี่โมง" "ห้องถามร้านที่ยังว่าง"; shot 39-ask-empty; back; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop
+  # กดดาว = แผ่นรีวิว · ลากขึ้นสุด = หน้ารายละเอียดร้านช่วงรีวิว · กลับ = หน้าร้าน
+  login --es url /shops/demo-shop-1; tap "คะแนน "; sees "แจ้งรีวิวนี้" "แผ่นรีวิว"; shot 40a-reviews; adb shell input swipe 443 420 443 120 300; sleep 2; sees "รายละเอียดร้าน" "ลากแผ่นรีวิวขึ้นสุด"; sees "แจ้งรีวิวนี้" "ช่วงรีวิวในหน้ารายละเอียด"; shot 40b-reviews-full
+  back; sees "ทั้งหมด" "กลับหน้าร้านจากรีวิว"; tap "รายละเอียด"; sees "เวลาเปิดร้าน" "หน้ารายละเอียดร้าน"; sees "นำทางไปร้าน" "ที่ตั้งร้าน"; sleep 3; shot 40c-details; back; sees "ทั้งหมด" "กลับหน้าร้าน"; tidy
+  login --es url /shops/demo-shop-4; up; shot 41-shop-menu
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
   tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
   # ภาพแผนที่เล็กต้องวาดเสร็จก่อนเปิดแผนที่จริง: สองตัวพร้อมกันทำเครื่องจำลองของ Actions ดับ

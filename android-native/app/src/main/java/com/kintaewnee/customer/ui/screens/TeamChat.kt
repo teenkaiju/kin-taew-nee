@@ -243,6 +243,9 @@ fun TeamChatScreen(about: String? = null) {
 /** ป้ายที่แตะตอนรีวิว (รหัสตรงกับ shared/review-tags.ts) */
 private val REVIEW_TAGS = linkedMapOf("tasty" to "อร่อย", "generous" to "ได้เยอะ", "fast" to "เร็ว", "kind" to "ใจดี")
 
+/** ป้ายที่แอปรู้จัก เรียงตามลำดับมาตรฐาน: รหัส → คำ */
+val reviewTagNames: Map<String, String> get() = REVIEW_TAGS
+
 /** ส่งเรียงตามลำดับมาตรฐาน */
 fun reviewTagCodes(tags: Set<String>): List<String> = REVIEW_TAGS.keys.filter { it in tags }
 

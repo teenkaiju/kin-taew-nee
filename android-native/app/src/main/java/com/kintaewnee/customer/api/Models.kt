@@ -25,18 +25,32 @@ data class DeliveryConfig(val minOrder: Int? = null, val feeTiers: List<Tier>? =
     @Serializable data class Rule(val type: String, val minSubtotal: Int? = null, val discount: Int? = null)
 
     /** "ส่ง 10฿ ใน 1 กม. · 20฿ ถึง 3 กม. · ส่งฟรีเมื่อซื้อครบ 200฿" */
-    val text: String
-        get() {
-            val tiers = feeTiers ?: return ""
-            if (tiers.isEmpty()) return ""
-            val parts = tiers.sortedBy { it.upToKm }.mapIndexed { i, x ->
-                if (i == 0) "ส่ง ${baht(x.fee)} ใน ${km(x.upToKm)} กม." else "${baht(x.fee)} ถึง ${km(x.upToKm)} กม."
-            }.toMutableList()
-            for (r in rules.orEmpty()) {
-                if (r.type == "free_over" && r.minSubtotal != null) parts += "ส่งฟรีเมื่อซื้อครบ ${baht(r.minSubtotal)}"
-                if (r.type == "discount_over" && r.minSubtotal != null && r.discount != null) parts += "ลดค่าส่ง ${baht(r.discount)} เมื่อซื้อครบ ${baht(r.minSubtotal)}"
+    val text: String get() = if (fees.isEmpty()) "" else (listOf("ส่ง $fees") + offers.map { (a, b) -> a + b }).joinToString(" · ")
+
+    /** ค่าส่งตามระยะ "10฿ ใน 1 กม. · 15฿ ถึง 3 กม." */
+    val fees: String
+        get() = feeTiers.orEmpty().sortedBy { it.upToKm }.mapIndexed { i, x -> "${baht(x.fee)} ${if (i == 0) "ใน" else "ถึง"} ${km(x.upToKm)} กม." }.joinToString(" · ")
+
+    /** ส่วนลดค่าส่งที่ร้านตั้ง: "ส่งฟรี" → "เมื่อซื้อครบ 100฿" */
+    val offers: List<Pair<String, String>>
+        get() = rules.orEmpty().mapNotNull { r ->
+            when {
+                r.minSubtotal == null -> null
+                r.type == "free_over" -> "ส่งฟรี" to "เมื่อซื้อครบ ${baht(r.minSubtotal)}"
+                r.type == "discount_over" && r.discount != null -> "ลดค่าส่ง" to " ${baht(r.discount)} เมื่อซื้อครบ ${baht(r.minSubtotal)}"
+                else -> null
             }
-            return parts.joinToString(" · ")
+        }
+
+    /** หัวหน้าร้าน: "ส่งเริ่ม 10฿" กับ "ครบ 100฿ ส่งฟรี" */
+    val short: Pair<String, String>?
+        get() {
+            val tiers = feeTiers.orEmpty()
+            val fee = tiers.minByOrNull { it.upToKm }?.fee ?: return null
+            val deal = rules.orEmpty().filter { it.minSubtotal != null }.sortedBy { it.minSubtotal }.joinToString(" · ") { r ->
+                if (r.type == "free_over") "ครบ ${baht(r.minSubtotal!!)} ส่งฟรี" else if (r.discount != null) "ครบ ${baht(r.minSubtotal!!)} ลดค่าส่ง ${baht(r.discount)}" else ""
+            }.trim(' ', '·')
+            return (if (fee == 0) "ส่งฟรี" else if (tiers.size > 1) "ส่งเริ่ม ${baht(fee)}" else "ค่าส่ง ${baht(fee)}") to deal
         }
 
     private fun km(v: Double) = if (v == Math.rint(v)) v.toInt().toString() else v.toString()
