@@ -284,14 +284,14 @@ fun SpringToggle(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = 
 
 /** แถบเลือกแบ่งช่อง: แผ่นขาวเลื่อนไปหาช่องที่แตะ 240ms */
 @Composable
-fun <T> Segments(items: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier, height: Dp = 40.dp) {
+fun <T> Segments(items: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier, height: Dp = 42.dp) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
     val at = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(P.track).padding(3.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(P.track).padding(3.dp)) {
         val cell = maxWidth / items.size.coerceAtLeast(1)
         val x by animateDpAsState(cell * at, slide(), label = "seg")
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(cell).height(height).shadow(1.5.dp, RoundedCornerShape(10.dp)).background(if (c.dark) Color(0xFF48484A) else Color.White, RoundedCornerShape(10.dp)))
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(cell).height(height).shadow(1.5.dp, CircleShape).background(if (c.dark) Color(0xFF48484A) else Color.White, CircleShape))
         Row(Modifier.selectableGroup()) {
             items.forEachIndexed { i, (id, title) ->
                 Box(
