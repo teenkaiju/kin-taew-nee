@@ -109,9 +109,12 @@ part3() {
   # หลังบ้านจำรายชื่อหอไว้ 5 นาที ต้องใส่ก่อนมีหน้าไหนถาม
   places_ready
   login --es url /shops/demo-shop-4; tap "ถามร้าน"; sees "วันนี้เปิดถึงกี่โมง" "ห้องถามร้านที่ยังว่าง"; shot 39-ask-empty; back; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop
+  sql "UPDATE menu_items SET options = '[{\"id\":\"g1\",\"name\":\"ขนาด\",\"min\":1,\"max\":1,\"choices\":[{\"id\":\"a\",\"name\":\"จานเล็ก\",\"price\":0},{\"id\":\"b\",\"name\":\"จานใหญ่\",\"price\":1000}]},{\"id\":\"g2\",\"name\":\"เพิ่มเติม\",\"min\":0,\"max\":2,\"choices\":[{\"id\":\"c\",\"name\":\"ไข่ต้ม\",\"price\":1000}]}]' WHERE id = 'demo-i-1-1'"
   # กดดาว = แผ่นรีวิว · ลากขึ้นสุด = หน้ารายละเอียดร้านช่วงรีวิว · กลับ = หน้าร้าน
   login --es url /shops/demo-shop-1; tap "คะแนน "; sees "แจ้งรีวิวนี้" "แผ่นรีวิว"; shot 40a-reviews; adb shell input swipe 443 420 443 120 300; sleep 2; sees "รายละเอียดร้าน" "ลากแผ่นรีวิวขึ้นสุด"; sees "แจ้งรีวิวนี้" "ช่วงรีวิวในหน้ารายละเอียด"; shot 40b-reviews-full
   back; sees "ทั้งหมด" "กลับหน้าร้านจากรีวิว"; tap "รายละเอียด"; sees "เวลาเปิดร้าน" "หน้ารายละเอียดร้าน"; sees "นำทางไปร้าน" "ที่ตั้งร้าน"; sleep 3; shot 40c-details; back; sees "ทั้งหมด" "กลับหน้าร้าน"; tidy
+  # หน้าเลือกเมนู: ยังไม่เลือกหัวข้อที่ต้องเลือก ปุ่มบอกว่าขาดอะไร · เลือกครบแล้วราคารวมเปลี่ยน
+  up 1000; tap "เพิ่ม ข้าวมันไก่ต้ม"; sees "เลือกขนาดก่อน" "ปุ่มบอกว่ายังขาดขนาด"; shot 40d-item; tap "เลือกขนาดก่อน"; tap "จานใหญ่"; tap "ไข่ต้ม"; sees "ใส่ตะกร้า" "เลือกครบแล้ว"; shot 40e-item-picked; tap "ใส่ตะกร้า"; sees "ดูตะกร้า" "ใส่ตะกร้าจากหน้าเลือกเมนู"; shot 40f-added
   login --es url /shops/demo-shop-4; up; shot 41-shop-menu
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
   tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150

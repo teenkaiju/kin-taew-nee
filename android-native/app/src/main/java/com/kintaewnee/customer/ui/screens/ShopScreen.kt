@@ -1,6 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
-import com.kintaewnee.customer.ui.components.PhoneSheet
+import com.kintaewnee.customer.ui.components.rememberRise
 import com.kintaewnee.customer.ui.components.MapPoint
 import com.kintaewnee.customer.ui.components.PlaceMap
 import com.kintaewnee.customer.ui.components.HeartIcon
@@ -77,6 +77,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -154,12 +155,13 @@ fun ShopScreen(shopId: String) {
     // จอกว้าง: หมวด | เมนู | ตะกร้าและการสั่ง (WideShop.kt)
     val wide = LocalScreen.current.wide && !LocalInPane.current
     val shown = data
-    if (phone && shown != null) PhoneShop(
+    // หน้าเลือกเมนูเปิดอยู่: โปรแกรมอ่านหน้าจออ่านแค่หน้านั้น
+    if (phone && shown != null) Box(Modifier.fillMaxSize().then(if (picking != null) Modifier.clearAndSetSemantics {} else Modifier)) { PhoneShop(
         shown, shopId, category, { category = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
         carts[shopId].orEmpty().let { lines -> { id: String -> lines.filter { it.itemId == id }.sumOf { it.qty } } }, count, total, fav, me?.user != null,
         onFav = { if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggle(shopId) } else nav.navigate(Routes.LOGIN) },
         onOpen = { picking = it }, onAdd = { cart.add(shopId, it); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, onBlock = { confirmBlock = true },
-    ) else if (wide && shown != null) WideShop(
+    ) } else if (wide && shown != null) WideShop(
         shown, error, category, { category = it }, fav, favMenus,
         onFav = { if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggle(shopId) } else nav.navigate(Routes.LOGIN) },
         onAdd = { item -> if (item.hasOptions) picking = item else { cart.add(shopId, item); haptic.performHapticFeedback(HapticFeedbackType.LongPress) } },
@@ -216,12 +218,15 @@ fun ShopScreen(shopId: String) {
         }
     }
 
+    val rise = rememberRise()
+    rise.onClosed = { picking = null }
+    LaunchedEffect(picking?.id, phone) { if (phone && picking != null) rise.show(0f) }
     if (phone) picking?.let { item ->
-        PhoneSheet({ picking = null }) { close ->
-            PhoneItemSheet(item, data?.shop?.cuisine, data?.shop?.isOpen == true, item.id in favMenus, { favItem(item) }, close) { choices, note, qty ->
+        Box(Modifier.fillMaxSize()) {
+            ItemPage(rise, item, data?.shop?.cuisine, data?.shop?.isOpen == true, item.id in favMenus, { favItem(item) }) { choices, note, qty ->
                 cart.add(shopId, item, choices, note, qty)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                close()
+                rise.hide()
             }
         }
     } else picking?.let { item ->

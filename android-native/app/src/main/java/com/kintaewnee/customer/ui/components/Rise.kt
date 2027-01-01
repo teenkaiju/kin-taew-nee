@@ -77,12 +77,14 @@ class Rise(private val scope: CoroutineScope, start: Float = 1f) {
     internal var height by mutableIntStateOf(1)
     /** ระหว่างลากแผ่นครึ่งจอ ขอบบนหยุดใต้แถบสถานะ (พิกเซล) */
     internal var cap = 0
+    /** แผ่นที่สูงไม่เต็มจอ: สูงกี่พิกเซล (0 = เต็มจอ) ใช้คิดว่าลากลงแค่ไหนถึงปิด */
+    var tall = 0
     /** ความเร็วที่นับว่าสะบัด (พิกเซลต่อวินาที) */
     internal var flick = 1500f
     private var job: Job? = null
     private var dragged = false
 
-    fun show(rest: Float) { this.rest = rest; open = true; go(rest) }
+    fun show(rest: Float) { this.rest = rest; tall = 0; open = true; go(rest) }
     fun hide() = go(1f)
     fun full() { rest = 0f; go(0f); onFull() }
 
@@ -108,8 +110,9 @@ class Rise(private val scope: CoroutineScope, start: Float = 1f) {
     /** ปล่อยนิ้ว: สะบัดไปทางไหนไปทางนั้น ไม่สะบัดก็ไปจุดที่ใกล้ */
     internal fun settle(velocity: Float) {
         if (!dragged) return
+        val part = if (tall > 0) tall.toFloat() / height else 1f - rest
         when {
-            velocity > flick || (velocity > -flick && y > rest + (1f - rest) * 0.3f) -> go(1f, velocity)
+            velocity > flick || (velocity > -flick && y > rest + part * 0.3f) -> go(1f, velocity)
             rest > 0f && (velocity < -flick || y < rest * 0.55f) -> full()
             else -> go(rest, velocity)
         }
@@ -170,9 +173,10 @@ fun Modifier.tuck(by: Dp) = layout { m, c ->
 fun StatusIcons(white: Boolean) {
     val window = (LocalContext.current as? Activity)?.window ?: return
     val bars = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
-    val normal = !K.colors.dark
-    DisposableEffect(bars, white, normal) {
-        bars.isAppearanceLightStatusBars = !white && normal
-        onDispose { bars.isAppearanceLightStatusBars = normal }
+    val dark = K.colors.dark
+    DisposableEffect(bars, white, dark) {
+        val before = bars.isAppearanceLightStatusBars
+        bars.isAppearanceLightStatusBars = !white && !dark
+        onDispose { bars.isAppearanceLightStatusBars = before }
     }
 }

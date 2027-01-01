@@ -131,7 +131,7 @@ import com.kintaewnee.customer.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// หน้าร้านบนมือถือ (M-Shop) และแผ่นเลือกเมนู (M-Item) · เหมือน iOS Views/PhoneShop.swift
+// หน้าร้านบนมือถือ · หน้าเลือกเมนูอยู่ใน ItemPage.kt รีวิวกับรายละเอียดร้านอยู่ใน ShopPanel.kt
 
 @Composable
 fun PhoneShop(
@@ -388,93 +388,4 @@ fun PhoneMenuRow(item: MenuItem, deal: Deal?, qty: Int, open: Boolean, onOpen: (
             }
         }
     }
-}
-
-// ---------------- แผ่นเลือกเมนู ----------------
-
-/** คำที่สั่งร้านบ่อย ตามประเภทร้าน · แตะแล้วไปอยู่ในหมายเหตุถึงร้าน */
-fun quickNotes(cuisine: String?) = when (cuisine) {
-    "ชานม กาแฟ" -> listOf("หวานน้อย", "ไม่ใส่น้ำแข็ง", "แยกน้ำแข็ง")
-    "ของหวาน" -> listOf("หวานน้อย", "แยกน้ำ")
-    "ก๋วยเตี๋ยว" -> listOf("ไม่ใส่ผัก", "ไม่ใส่ถั่วงอก", "แยกน้ำ")
-    else -> listOf("ไม่ใส่ผัก", "เผ็ดน้อย", "แยกน้ำจิ้ม")
-}
-
-/** รูป ชื่อ ตัวเลือก ข้อความด่วนถึงร้าน จำนวน และปุ่มใส่ตะกร้าที่บอกราคารวม */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun ColumnScope.PhoneItemSheet(item: MenuItem, cuisine: String?, open: Boolean, fav: Boolean, onFav: () -> Unit, close: () -> Unit, onAdd: (List<String>, String, Int) -> Unit) {
-    val c = K.colors
-    val haptic = LocalHapticFeedback.current
-    var picked by remember { mutableStateOf(setOf<String>()) }
-    var quick by remember { mutableStateOf(listOf<String>()) }
-    var note by remember { mutableStateOf("") }
-    var qty by remember { mutableIntStateOf(1) }
-    val groups = item.options.orEmpty()
-    val extra = groups.flatMap { g -> g.choices.filter { "${g.id}:${it.id}" in picked } }.sumOf { it.price }
-    val missing = groups.firstOrNull { g -> g.choices.count { "${g.id}:${it.id}" in picked } < g.min }
-    val enabled = open && item.isAvailable
-    fun toggle(g: OptGroup, key: String) {
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        if (key in picked) { picked = picked - key; return }
-        val inGroup = picked.filter { it.startsWith("${g.id}:") }
-        picked = when { g.max == 1 -> picked - inGroup.toSet() + key; inGroup.size >= g.max -> picked; else -> picked + key }
-    }
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
-        if (item.imageUrl != null) Box {
-            RemoteImage(item.imageUrl, Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(18.dp)), full = true)
-            IconRound(Icons.Filled.Close, "ปิด", close, Modifier.align(Alignment.TopEnd).padding(8.dp), size = 40.dp, glyph = 20.dp)
-        }
-        Row {
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                Text(item.name, style = KType.title2, color = c.ink, modifier = Modifier.semantics { heading() })
-                if (!item.description.isNullOrEmpty()) Text(item.description, style = KType.subheadline, color = c.muted)
-                Text(baht(item.price), style = KType.headline, color = c.ink)
-            }
-            Box(Modifier.size(44.dp).pressable(onClick = onFav), Alignment.Center) { HeartIcon(fav, if (fav) "เอาออกจากเมนูโปรด" else "เก็บเป็นเมนูโปรด", off = c.ink) }
-            if (item.imageUrl == null) IconRound(Icons.Filled.Close, "ปิด", close, size = 40.dp, glyph = 20.dp, bg = c.fill)
-        }
-        groups.forEach { g ->
-            Column {
-                Row {
-                    Text(g.name, style = KType.subheadline.semibold(), color = c.muted, modifier = Modifier.weight(1f))
-                    Text(
-                        if (g.min > 0) (if (g.max > 1) "เลือก ${g.min} ถึง ${g.max}" else "เลือก 1") else if (g.max > 1) "ไม่บังคับ ไม่เกิน ${g.max}" else "ไม่บังคับ",
-                        style = KType.caption, color = if (missing?.id == g.id) c.brandDark else c.muted,
-                    )
-                }
-                g.choices.forEach { ch ->
-                    val key = "${g.id}:${ch.id}"
-                    val sold = ch.soldOut == true
-                    val on = key in picked
-                    Row(Modifier.fillMaxWidth().selectable(on, enabled = !sold, role = if (g.max == 1) Role.RadioButton else Role.Checkbox) { toggle(g, key) }.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        PickMark(on, g.max == 1)
-                        Text(ch.name, style = KType.body.medium(), color = if (sold) c.muted else c.ink, modifier = Modifier.weight(1f))
-                        if (sold) StatePill("หมด", PillTone.Bad) else if (ch.price > 0) Text("+${baht(ch.price)}", style = KType.callout, color = c.muted)
-                    }
-                    RowLine(inset = 0.dp)
-                }
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            quickNotes(cuisine).forEach { w -> NoteChip(w, w in quick) { quick = if (w in quick) quick - w else quick + w } }
-        }
-        BareField(note, { note = it }, "บอกร้านเพิ่ม ไม่บังคับ", Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.bgSoft).padding(horizontal = 14.dp, vertical = 12.dp), style = KType.callout)
-    }
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).navigationBarsPadding().imePadding(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        QtyPill(qty, { qty = maxOf(1, qty - 1) }, { qty = minOf(50, qty + 1) }, item.name, width = 44.dp, height = 52.dp)
-        val ready = enabled && missing == null
-        PillButton(
-            if (!enabled) (if (open) "วันนี้หมดแล้ว" else "ร้านปิดอยู่") else missing?.let { "เลือก${it.name}ก่อน" } ?: "ใส่ตะกร้า",
-            { onAdd(picked.toList(), (quick + note.trim()).filter { it.isNotEmpty() }.joinToString(" "), qty) }, Modifier.weight(1f), enabled = ready,
-            trailing = if (ready) ({ SoftPrice((item.price + extra) * qty, KType.headline.bold().copy(fontSize = 18.sp), Color.White) }) else null,
-        )
-    }
-}
-
-/** วงกลม = เลือกอย่างเดียว · สี่เหลี่ยมมุมมน = เลือกหลายอย่าง · เลือกแล้วขอบส้มหนา 7 */
-@Composable
-fun PickMark(on: Boolean, round: Boolean = true) {
-    val w by animateDpAsState(if (on) 7.dp else 1.5.dp, Motion.close(), label = "mark")
-    Box(Modifier.size(24.dp).border(w, if (on) K.colors.brand else Color(0xFF8E8E93), if (round) CircleShape else RoundedCornerShape(7.dp)))
 }
