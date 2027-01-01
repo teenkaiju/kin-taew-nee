@@ -62,8 +62,8 @@ export function LoadError({ message, onRetry, home }: { message: string; onRetry
           }
         />
       </svg>
-      <strong>{offline ? t("ต่ออินเทอร์เน็ตไม่ได้") : t(message)}</strong>
-      {offline && <span>{t("ตรวจสอบเน็ตแล้วลองใหม่")}</span>}
+      <strong>{offline ? t("ต่อเน็ตไม่ได้") : t(message)}</strong>
+      {offline && <span>{onRetry ? t("เช็กเน็ตแล้วลองใหม่ พอเน็ตกลับมาจะโหลดให้เอง") : t("เช็กเน็ตแล้วลองใหม่")}</span>}
       {onRetry && (
         <button type="button" className="btn primary" onClick={onRetry}>
           {t("ลองใหม่")}

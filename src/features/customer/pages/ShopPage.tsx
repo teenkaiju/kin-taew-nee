@@ -20,7 +20,7 @@ import { type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavoriteMenus, useFavorites } from "@/lib/favorites.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
-import { flyDot, replay, SkeletonList, toast, usePrevious } from "@/lib/motion.tsx";
+import { flyDot, replay, toast, usePrevious } from "@/lib/motion.tsx";
 import { cartLines, type Deal, type PublicPromo } from "@/features/customer/promo-view.tsx";
 import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
@@ -307,12 +307,31 @@ function Opening({ shopId }: { shopId: string }) {
   return (
     <div className="phone">
       <div className="cover-wrap">
-        {known ? <Cover shop={known} /> : <div className="cover" />}
+        {known ? <Cover shop={known} /> : <div className="cover skel" />}
         <CoverBack />
       </div>
-      <div className="shop-info">
-        {known && <h1>{known.name}</h1>}
-        <SkeletonList rows={4} label={t("กำลังโหลด…")} />
+      <div className="shop-info shop-wait" role="status" aria-label={t("กำลังโหลด…")}>
+        {known ? <h1>{known.name}</h1> : <div className="skel" style={{ height: 26, width: "55%" }} />}
+        <div aria-hidden="true">
+          <div className="skel" style={{ width: "58%" }} />
+          <div className="skel" style={{ width: "42%" }} />
+          <div className="line">
+            {[72, 62, 72].map((w, i) => (
+              <div key={i} className="skel" style={{ width: w }} />
+            ))}
+          </div>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="item">
+              <div className="skel pic" />
+              <div className="lines">
+                <div className="skel" style={{ width: "58%" }} />
+                <div className="skel" style={{ width: "34%" }} />
+                <div className="skel" style={{ width: "18%" }} />
+              </div>
+              <div className="skel round" />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

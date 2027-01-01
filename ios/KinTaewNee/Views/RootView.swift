@@ -18,6 +18,9 @@ struct RootView: View {
     @StateObject private var chrome = TabChrome()
     @StateObject private var finder = Finder()
     @StateObject private var loc = LocationProvider(held: true)
+    /// หน้าเปิดแอป: รู้ว่าใครใช้อยู่และร้านหน้าแรกมาแล้ว หรือครบ 5 วินาที
+    @State private var waited = false
+    private var opening: Bool { !waited && !(session.loaded && (chrome.homeReady || gate != nil || tab != 0)) }
     /// หน้าที่เปิดจากปุ่มบนแจ้งเตือนสด
     @State private var linked: Route?
     @Environment(\.openURL) private var openURL
@@ -47,13 +50,25 @@ struct RootView: View {
         }
     }
 
-    var body: some View {
+    private var base: some View {
         ScreenReader { MainTabs(tab: $tab, chatUnread: chatUnread) }
         .environmentObject(orders)
         .environmentObject(chrome)
         .environmentObject(finder)
         .environmentObject(loc)
         .sensoryFeedback(.selection, trigger: tab)
+        .overlay { if opening { SplashView().transition(.opacity) } }
+        .animation(.easeOut(duration: 0.25), value: opening)
+        .task {
+            try? await Task.sleep(nanoseconds: SlowNetBar.after)
+            waited = true
+        }
+        .onChange(of: opening) { _, on in if !on { waited = true } }
+    }
+
+    // แบ่งสองช่วง: ต่อกันยาวเกินแล้ว Xcode ตรวจชนิดไม่ทัน
+    var body: some View {
+        base
         .fullScreenCover(isPresented: Binding(get: { gate != nil }, set: { _ in })) {
             GateView(gate: gate ?? lastGate, nick: hello ?? "") { welcomeSeen = true } onSave: { hello = $0 } onDone: { hello = nil }
         }
@@ -75,7 +90,7 @@ struct RootView: View {
         }
         .fullScreenCover(item: $linked) { LiveLinkPage(route: $0).environmentObject(orders).environmentObject(chrome).environmentObject(finder).environmentObject(loc) }
         // กล่องขอตำแหน่งของ iOS ต้องไม่เด้งทับหน้าต้อนรับหรือข้อตกลง
-        .onChange(of: session.loaded && gate == nil, initial: true) { _, open in loc.held = !open }
+        .onChange(of: session.loaded && gate == nil && !opening, initial: true) { _, open in loc.held = !open }
         .task(id: session.user?.id) {
             if session.isLoggedIn { await favorites.load() } else { favorites.reset() }
         }

@@ -1,7 +1,8 @@
 /** ชิ้นส่วนหน้ามือถือของแอปลูกค้า (แบบ M-* ใน app-design/phone) · ตัวเดียวกับ iOS App/PhoneKit.swift และ Android ui/components/PhoneKit.kt
  * หน้าตาอยู่ใน styles/phone.css (เฉพาะจอแคบกว่า 700) */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { STATUS_TH, timeTH } from "@/lib/api.ts";
+import { OFFLINE, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { LoadError } from "@/components/ui.tsx";
 import { last } from "@/lib/recent.ts";
 import { Link } from "@/app/router.tsx";
 import { reducedMotion } from "@/lib/motion.tsx";
@@ -213,6 +214,58 @@ export function PhEmpty({ title, sub, art, children }: { title: string; sub?: st
       <h2>{title}</h2>
       {sub && <p>{sub}</p>}
       {children}
+    </div>
+  );
+}
+
+/** โหลดไม่ขึ้น · เน็ตหลุด = ปิ่นโตว่าง บอกว่าเน็ตกลับมาแล้วโหลดเอง · เรื่องอื่น = LoadError เดิม */
+export function PhLoadError({ message, onRetry, children }: { message: string; onRetry: () => unknown; children?: ReactNode }) {
+  const retry = useRef(onRetry);
+  retry.current = onRetry;
+  const offline = message === OFFLINE;
+  useEffect(() => {
+    if (!offline) return;
+    const back = () => void retry.current();
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [offline]);
+  if (!offline) return <LoadError message={message} onRetry={() => void onRetry()} />;
+  return (
+    <div role="alert">
+      <PhEmpty title={t("ต่อเน็ตไม่ได้")} sub={t("เช็กเน็ตแล้วลองใหม่ พอเน็ตกลับมาจะโหลดให้เอง")}>
+        <button type="button" className="ph-btn primary" onClick={() => void onRetry()}>
+          {t("ลองใหม่")}
+        </button>
+        {children}
+      </PhEmpty>
+    </div>
+  );
+}
+
+/** รอนานเกิน 5 วินาที: บอกว่ายังโหลดอยู่ และให้ลองใหม่ได้ */
+export const SLOW_MS = 5000;
+export function SlowNet({ waiting, onRetry }: { waiting: boolean; onRetry: () => unknown }) {
+  const [slow, setSlow] = useState(false);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    setSlow(false);
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, round]);
+  return (
+    <div role="status">
+      {slow && (
+        <div className="ph-slow">
+          <span className="txt">
+            <strong>{t("เน็ตช้า กำลังโหลดอยู่")}</strong>
+            <span>{t("รออีกนิด หรือลองใหม่ได้เลย")}</span>
+          </span>
+          <button type="button" className="ph-btn s42" onClick={() => (setRound((n) => n + 1), void onRetry())}>
+            {t("ลองใหม่")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

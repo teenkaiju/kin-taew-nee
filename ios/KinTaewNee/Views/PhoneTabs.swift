@@ -91,6 +91,8 @@ final class TabChrome: ObservableObject {
     var current = 0
     /// สลับแท็บจากในหน้า (เช่น การ์ดเขย่าปิ่นโตในหน้าแรก)
     var select: ((Int) -> Void)?
+    /// หน้าแรกมีอะไรให้ดูแล้ว (ร้านมาแล้วหรือบอกว่าโหลดไม่ได้) · หน้าเปิดแอปรออันนี้
+    @Published var homeReady = false
     func hidden(_ tab: Int) -> Bool { pushed.contains(tab) }
 
     func root(_ tab: Int, _ view: UUID, visible: Bool) {

@@ -149,6 +149,7 @@ function Pay({ data, qrLive, reload, error }: Props) {
   }
   // ขอ QR ใหม่แล้วรูปต้องโหลดใหม่ (ร้านอาจเปลี่ยนพร้อมเพย์)
   const qr = `/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`;
+  if (press.state === "loading" || press.state === "done") return <SlipWait total={order.total} shop={shop.name} />;
   return (
     <>
       <div className="phone-body">
@@ -203,6 +204,33 @@ function Pay({ data, qrLive, reload, error }: Props) {
         </button>
       </div>
     </>
+  );
+}
+
+/** ระหว่างส่งและตรวจสลิป (ไม่เกิน 30 วินาที): บอกว่าไม่ต้องโอนซ้ำ · พลาด = กลับไปหน้า QR พร้อมเหตุผล */
+function SlipWait({ total, shop }: { total: number; shop: string }) {
+  const steps = [t("แนบสลิปแล้ว"), t("กำลังตรวจสลิป"), t("ส่งออเดอร์ให้ร้าน")];
+  return (
+    <div className="phone-body ph-slipwait" role="status">
+      <section className="ph-pay">
+        <Pinto height={150} className="stack-up" />
+        <h2>{t("กำลังตรวจสลิป")}</h2>
+        <span className="ph-sub">{t("ปกติไม่เกิน 30 วินาที")}</span>
+        <strong className="sum">{baht(total)}</strong>
+        <span className="ph-sub">{shop}</span>
+      </section>
+      <ol className="ph-group ph-prog" aria-label={t("ความคืบหน้า")}>
+        {steps.map((name, i) => (
+          <li key={name} className={i < 1 ? "done" : i === 1 ? "now" : ""} aria-current={i === 1 ? "step" : undefined}>
+            <span className="dot">
+              <PhIcon name="check" size={15} width={3} />
+            </span>
+            <span className="txt">{name}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="ph-small center">{t("ไม่ต้องโอนซ้ำ ผลจะขึ้นเองที่หน้านี้")}</p>
+    </div>
   );
 }
 

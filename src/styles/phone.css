@@ -1290,6 +1290,97 @@
     background: var(--brand);
   }
 
+  /* ระหว่างรอ */
+  .ph-slow {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: calc(var(--ph-tabs) + 12px);
+    z-index: 20;
+    padding: 12px 12px 12px 16px;
+    border-radius: 18px;
+    background: var(--ink);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    animation: an-sheet-in var(--ktn-sheet) var(--ktn-out) backwards;
+  }
+  /* มีแถบออเดอร์อยู่แล้ว: ลอยเหนือแถบนั้น */
+  .phone:has(.ph-status) .ph-slow {
+    bottom: calc(var(--ph-tabs) + 84px);
+  }
+  .ph-slow .txt {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+  }
+  .ph-slow strong {
+    display: block;
+    font-size: 15px;
+  }
+  .shop-wait {
+    min-height: 70dvh;
+    background: #fff;
+    --skel: #ececee;
+    --skel-lit: #f7f7f8;
+  }
+  .shop-wait > div {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .shop-wait .skel {
+    height: 14px;
+    background-image: linear-gradient(90deg, var(--skel) 35%, var(--skel-lit) 50%, var(--skel) 65%);
+  }
+  .shop-wait .line,
+  .shop-wait .item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .shop-wait .line {
+    padding: 6px 0;
+  }
+  .shop-wait .item {
+    padding: 8px 0;
+  }
+  .shop-wait .lines {
+    flex: 1;
+    display: grid;
+    gap: 10px;
+  }
+  .shop-wait .pic {
+    flex: none;
+    width: 72px;
+    height: 72px;
+    border-radius: 14px;
+  }
+  .shop-wait .round {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+  }
+  .ph-slipwait h2 {
+    margin-top: 12px;
+    font-size: 24px;
+  }
+  .ph-slipwait .ph-pay {
+    padding-block: 36px 28px;
+  }
+  /* วางทีละชั้นจากล่างขึ้นบน แล้วหายพร้อมกัน */
+  .pinto.stack-up .p-fill {
+    animation: ph-stack-3 1.8s var(--ktn-out) infinite backwards;
+  }
+  .pinto.stack-up :nth-child(4) {
+    animation-name: ph-stack-2;
+  }
+  .pinto.stack-up :nth-child(5) {
+    animation-name: ph-stack-1;
+  }
+
   /* ตะกร้า */
   .ph-qty {
     flex: none;
@@ -3027,6 +3118,51 @@
     transform: rotate(1turn);
   }
 }
+@keyframes ph-stack-1 {
+  0%,
+  0.01% {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+  18%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ph-stack-2 {
+  0%,
+  12.01% {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+  30%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ph-stack-3 {
+  0%,
+  24.01% {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+  42%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 @keyframes ph-badge {
   from {
     transform: scale(0.3);
@@ -3034,6 +3170,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ph-pull-mark.busy .pinto,
+  .pinto.stack-up .p-fill,
   .ph-spin-art.shaking .pinto,
   .tab-badge.pop {
     animation: none;

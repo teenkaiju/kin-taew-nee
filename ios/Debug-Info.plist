@@ -8,5 +8,11 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- เหมือน Release-Info.plist -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBrand</string>
+	</dict>
 </dict>
 </plist>

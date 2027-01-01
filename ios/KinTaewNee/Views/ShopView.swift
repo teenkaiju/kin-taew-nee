@@ -144,8 +144,10 @@ struct ShopView: View {
                         Text(s.name).font(.kTitle2).foregroundStyle(Theme.ink)
                         if !s.description.isEmpty { Text(s.description).font(.kSubheadline).foregroundStyle(Theme.muted) }
                     }
+                } else {
+                    Bone(height: 210, radius: 24)
                 }
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                MenuBones()
             }
             .padding()
         }
