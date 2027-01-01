@@ -19,7 +19,7 @@ import { thumbUrl } from "@/lib/thumb.ts";
 import { Fold, Photo } from "@/lib/transitions.tsx";
 import { markFromAd } from "@/lib/ad-source.ts";
 import { useWide } from "@/lib/use-wide.ts";
-import { PhIcon, Pinto, PullPinto } from "@/features/customer/phone/kit.tsx";
+import { PhIcon, PhLoadError, Pinto, PullPinto, SlowNet } from "@/features/customer/phone/kit.tsx";
 import { OrderStatusBar } from "@/features/customer/phone/PhoneHome.tsx";
 import { useFinder } from "@/lib/finder.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
@@ -422,26 +422,44 @@ export default function HomePage() {
         </Fold>
       </div>
       {locError && <span className="small muted">{locError}</span>}
-      <h2 className="home-h">{t("หมวดหมู่")}</h2>
-      <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
-        {HOME_CUISINES.map((c) => (
-          <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
-            <span className="cat-ic" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d={CUISINE_ICONS[c] ?? CUISINE_ICONS["ตามสั่ง"]} />
-              </svg>
-            </span>
-            <span className="cat-label">{t(c)}</span>
-          </button>
-        ))}
-      </div>
-      {ready ? rest : error ? <LoadError message={error} onRetry={() => loadShops()} /> : <SkeletonList label={t("กำลังโหลดร้าน")} />}
+      {/* เน็ตหลุดและยังไม่มีร้าน: เลือกหมวดไปก็ไม่มีอะไรให้ดู ให้ปุ่มลองใหม่ขึ้นมาแทน */}
+      {(ready || !error) && (
+        <>
+          <h2 className="home-h">{t("หมวดหมู่")}</h2>
+          <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
+            {HOME_CUISINES.map((c) => (
+              <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
+                <span className="cat-ic" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <path d={CUISINE_ICONS[c] ?? CUISINE_ICONS["ตามสั่ง"]} />
+                  </svg>
+                </span>
+                <span className="cat-label">{t(c)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {ready ? (
+        rest
+      ) : error ? (
+        <PhLoadError message={error} onRetry={() => loadShops()}>
+          {me?.user && (
+            <Link href="/orders" className="ph-link">
+              {t("ดูออเดอร์ที่กำลังทำ")}
+            </Link>
+          )}
+        </PhLoadError>
+      ) : (
+        <SkeletonList rows={5} label={t("กำลังโหลดร้าน")} />
+      )}
     </div>
   );
   return (
     <div className="phone home-page">
       <PullPinto onRefresh={() => Promise.all([loadShops(), loadBanners()])}>{body}</PullPinto>
       <OrderStatusBar />
+      <SlowNet waiting={!shops && !error} onRetry={() => loadShops()} />
       <TabBar active="home" />
     </div>
   );

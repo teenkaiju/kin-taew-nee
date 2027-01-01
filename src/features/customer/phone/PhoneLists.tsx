@@ -6,7 +6,7 @@ import { usePolling } from "@/lib/polling.ts";
 import { queueLabel } from "@/lib/queue-text.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { ErrorBox, LoadError } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { SlideMark } from "@/lib/transitions.tsx";
 import { SkeletonList } from "@/lib/motion.tsx";
@@ -23,6 +23,7 @@ import {
   PhBar,
   PhEmpty,
   PhIcon,
+  PhLoadError,
   PhThumb,
   PhTitle,
   Pinto,
@@ -88,7 +89,7 @@ export function PhoneOrders() {
               {t("ที่ผ่านมา")}
             </button>
           </div>
-          {!rows && error ? <LoadError message={error} onRetry={reload} /> : <ErrorBox message={bad ?? error} />}
+          {!rows && error ? <PhLoadError message={error} onRetry={reload} /> : <ErrorBox message={bad ?? error} />}
           {!rows && !error && <SkeletonList label={t("กำลังโหลดออเดอร์")} />}
           {rows &&
             tab === "now" &&
@@ -333,7 +334,7 @@ export function PhoneChats({
       <PullPinto onRefresh={reload}>
         <PhTitle title={t("แชท")} />
         <div className="phone-body">
-          {!chats && error ? <LoadError message={error} onRetry={reload} /> : <ErrorBox message={error} />}
+          {!chats && error ? <PhLoadError message={error} onRetry={reload} /> : <ErrorBox message={error} />}
           {!chats && !error && <SkeletonList label={t("กำลังโหลดแชท")} />}
           {chats?.length === 0 && !asks.length && (
             <PhEmpty

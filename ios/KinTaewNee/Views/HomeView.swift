@@ -46,6 +46,7 @@ struct HomeView: View {
         // เทียบเป็น true/false: ตอนข้อมูลผู้ใช้เพิ่งมา (nil → false) ไม่ต้องโหลดซ้ำ
         .task(id: session.user?.isDemo == true) { await load() }
         .onAppear { loc.requestIfAllowed() }
+        .onChange(of: shops != nil || error != nil, initial: true) { _, on in if on { chrome.homeReady = true } }
         .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
         .task(id: q) { await search() }
         // มือถือมีแถบออเดอร์ของตัวเองเหนือแท็บ (OrderStatusBar) ไม่ต้องถามซ้ำ
@@ -87,7 +88,12 @@ struct HomeView: View {
             Color.clear.frame(height: 0).background(Theme.bgSoft)
         }
         .refreshable { await PintoPull.hold { await load() } }
-        .overlay(alignment: .bottom) { OrderStatusBar() }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                SlowNetBar(waiting: shops == nil && error == nil) { await load() }
+                OrderStatusBar()
+            }
+        }
     }
 
     /// แบนเนอร์: เฉพาะร้านที่เปิดและสั่งได้จากตำแหน่งนี้ แล้วสุ่มลำดับถ่วงน้ำหนัก (กติกาเดียวกับเว็บ)
@@ -342,7 +348,7 @@ struct HomeView: View {
                 ErrorBanner(message: error ?? searchError)
             }
             if (shops == nil && error == nil) || (searching && found == nil && searchError == nil) {
-                ProgressView(searching ? "กำลังค้นหา" : "กำลังโหลดร้าน").frame(maxWidth: .infinity).padding(.vertical, 40)
+                if searching { ProgressView("กำลังค้นหา").frame(maxWidth: .infinity).padding(.vertical, 40) } else { ShopBones() }
             } else if shown.isEmpty, shops != nil, !(searching && found?.isEmpty != false) {
                 ContentUnavailableView(
                     favOnly && favorites.ids.isEmpty ? "ยังไม่มีร้านโปรด" : "ยังไม่มีร้านที่ตรงกับที่ค้นหา",

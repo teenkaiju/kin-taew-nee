@@ -172,7 +172,9 @@ export async function uploadSlip<T = unknown>(path: string, file: File): Promise
   form.append("qr", qr);
   const words = await reading;
   if (words) form.append("text", words);
-  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
+  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" }).catch(() => {
+    throw new Error(t("เน็ตหลุดระหว่างส่งสลิป ไม่ต้องโอนซ้ำ แนบสลิปเดิมอีกครั้ง"));
+  });
   const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string; slip_date?: string; expected_date?: string };
   if (!res.ok) {
     if (body.code === "slip_date_mismatch" && body.slip_date && body.expected_date)
