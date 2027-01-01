@@ -118,12 +118,16 @@ struct PinPicker: View {
     var height: CGFloat? = 320
     /// เว้นที่บนซ้ายให้ปุ่มกลับ และใต้แถบสถานะ (เต็มจอ)
     var inset = EdgeInsets()
+    /// ยังไม่เลือกที่: แผนที่จาง ไม่มีหมุด
+    var dim = false
     /// กดปุ่มตำแหน่งของฉัน (หน้าที่ใช้เป็นคนขอตำแหน่งและย้ายหมุด)
     let onLocate: () -> Void
     /// แตะช่องค้นหา (หน้าที่ใช้เลื่อนแผนที่ขึ้นบนสุดด้วย showsPicker ผลค้นหาจะได้ไม่อยู่ใต้แป้นพิมพ์)
     var onSearch: () -> Void = {}
     /// ชื่อที่เลือกจากผลค้นหา (มีพิกัด) หรือชื่อที่พิมพ์แล้วไม่เจอ (nil) · nil ทั้งตัว = หน้านี้ไม่มีช่องชื่อ
     var onName: ((String, MapPoint?) -> Void)?
+    /// ผู้ใช้กำลังลากแผนที่เอง
+    var onMoving: (Bool) -> Void = { _ in }
     let onPick: (MapPoint) -> Void
     @StateObject private var control = MapControl()
     @State private var located = false
@@ -132,8 +136,9 @@ struct PinPicker: View {
 
     var body: some View {
         MapCanvas(center: point, zoom: point == nil ? 15 : 17, pinned: false, control: control, onPick: onPick)
-            .overlay { Ellipse().fill(.black.opacity(0.3)).frame(width: 10, height: 5).allowsHitTesting(false) }
-            .overlay { MapPinIcon().offset(y: control.lifted ? -37 : -27).animation(Motion.exit, value: control.lifted) }
+            .opacity(dim ? 0.45 : 1)
+            .overlay { Ellipse().fill(.black.opacity(dim ? 0 : 0.3)).frame(width: 10, height: 5).allowsHitTesting(false) }
+            .overlay { MapPinIcon().offset(y: control.lifted ? -37 : -27).animation(Motion.exit, value: control.lifted).opacity(dim ? 0 : 1) }
             .overlay {
                 MapTools(control: control, located: located, top: 60 + inset.top, bottom: inset.bottom) {
                     located = true
@@ -145,7 +150,10 @@ struct PinPicker: View {
                 PlaceSearch(onFocus: onSearch, onName: onName) { located = false; onPick($0) }.id(search).padding(8).padding(inset)
             }
             // ลากแผนที่เอง: ล้างคำค้นหา (ไม่ใช่ที่ที่ค้นแล้ว)
-            .onChange(of: control.lifted) { _, up in if up { located = false; search += 1 } }
+            .onChange(of: control.lifted) { _, up in
+                if up { located = false; search += 1 }
+                onMoving(up)
+            }
             .mapFrame(height: height, failed: control.failed)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("แผนที่ เลื่อนให้หมุดตรงจุดที่ต้องการ")

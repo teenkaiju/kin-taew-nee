@@ -570,6 +570,27 @@ final class PhoneTests: XCTestCase {
         shot("49a-info-map")
     }
 
+    /// "สั่งจาก": ไม่ให้ตำแหน่ง = เลือกบนแผนที่เองได้ แล้วหน้าแรกใช้จุดนั้น
+    func testPlacePin() {
+        launch()
+        home()
+        button("สั่งจาก")
+        // บัญชีทดสอบมีที่อยู่บันทึกไว้: เริ่มที่รายการนั้น
+        sees("สั่งจากที่ไหน", "หน้าปักหมุด")
+        shot("51-place")
+        button("ตำแหน่งตอนนี้")
+        sees("หาตำแหน่งไม่ได้", "เครื่องไม่ให้ตำแหน่ง")
+        shot("52-place-denied")
+        button("เลือกบนแผนที่เอง")
+        sleep(3)
+        sees("คุณอยู่ที่ไหน", "ปักหมุดเอง")
+        shot("53-place-pin")
+        let map = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35))
+        map.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.2)))
+        sleep(2)
+        shot("54-place-moved")
+    }
+
     /// รันก่อนทุกข้อ (เรียงตามชื่อ): ข้ออื่นเข้าระบบแล้วเครื่องจำไว้
     func test1SignedOut() {
         launch(login: false, welcome: true)

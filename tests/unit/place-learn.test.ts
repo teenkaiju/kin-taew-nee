@@ -3,7 +3,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
 import worker from "../../worker/index.ts";
-import { spotName } from "../../shared/spot-name.ts";
+import { namesNear, spotName } from "../../shared/spot-name.ts";
 import { sessionHash } from "../../worker/services/auth.ts";
 import { forgetPins, knownPlace, learnPlaces, placeName, spots, typedPlace } from "../../worker/services/place-learn.ts";
 import { entry, findCampus, nearIn, searchablePlaces, searchIn, type CampusPlace } from "../../worker/services/campus-places.ts";
@@ -276,4 +276,19 @@ test("สั่งจาก: ที่อยู่ที่บันทึกม
   assert.equal(spotName(here, [{ ...mine, lat: 13.9 }], names).name, "หอเอ");
   assert.deepEqual([spotName(here, [], [names[1]]).name, spotName(here, [], [names[1]]).far], ["หอบี", true]);
   assert.equal(spotName({ lat: 13.9, lng: 100.6 }, [], names).name, null);
+});
+
+test("ปักหมุดเอง: ชื่อใกล้หมุดเรียงใกล้สุดก่อน พร้อมระยะ ไม่ซ้ำ ไม่เกิน 150 ม.", () => {
+  const here = { lat: 13.82, lng: 100.51 };
+  const names: [string, number, number][] = [
+    ["หอบี", 13.8205, 100.51],
+    ["หอเอ", 13.8201, 100.51],
+    ["หอเอ", 13.8203, 100.51],
+    ["ไกล", 13.8215, 100.51],
+  ];
+  assert.deepEqual(namesNear(here, names), [
+    { name: "หอเอ", m: 11 },
+    { name: "หอบี", m: 56 },
+  ]);
+  assert.deepEqual(namesNear({ lat: 13.9, lng: 100.6 }, names), []);
 });

@@ -27,8 +27,7 @@ extension CheckoutView {
         ScrollView {
             VStack(spacing: 14) {
                 itemsGroup
-                methodPicker
-                methodDetail
+                receiving
                 if payshopOK { payGroup }
                 codeGroup
                 if !diet.isEmpty { dietGroup }
@@ -49,6 +48,7 @@ extension CheckoutView {
             ForEach(lines) { l in
                 VStack(spacing: 0) {
                     HStack(spacing: 10) {
+                        picture(l)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(l.name).font(.kHeadline).foregroundStyle(Theme.ink)
                             let small = [l.choiceText, l.note].filter { !$0.isEmpty }.joined(separator: " ")
@@ -77,6 +77,17 @@ extension CheckoutView {
         }
     }
 
+    @ViewBuilder private func picture(_ l: CartLine) -> some View {
+        if let path = data?.items.first(where: { $0.id == l.itemId })?.imageUrl {
+            Thumb(path: path, size: 64, radius: 14)
+        } else {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bgSoft)
+                .overlay { Image(systemName: "fork.knife").font(.system(size: 18)).foregroundStyle(Color(light: 0xB0B0B5, dark: 0x6E6E73)) }
+                .frame(width: 64, height: 64)
+                .accessibilityHidden(true)
+        }
+    }
+
     /// เหลือ 0 = แถวจาง 180ms แล้วแถวล่างเลื่อนขึ้นปิดช่อง
     private func set(_ l: CartLine, _ q: Int) {
         withAnimation(Motion.slide.delay(q <= 0 ? 0.12 : 0)) { cart.setQty(shopId: shopId, key: l.key, qty: q) }
@@ -84,43 +95,68 @@ extension CheckoutView {
 
     // MARK: - วิธีรับ
 
-    @ViewBuilder private var methodPicker: some View {
-        if let m = data?.shop.methods {
-            let all = ["pickup", "delivery", "dinein"].filter { m.has($0) }
-            if all.count > 1 { Segments(items: all.map { ($0, Labels.method($0)) }, selection: $method) }
+    private var receiving: some View {
+        RowGroup {
+            Text("รับอาหารแบบไหน").font(.noto(17, .headline, .semibold)).foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12).padding(.bottom, 10)
+                .accessibilityAddTraits(.isHeader)
+            if let m = data?.shop.methods {
+                HStack(spacing: 8) {
+                    ForEach(["pickup", "delivery", "dinein"].filter { m.has($0) }, id: \.self) { way($0) }
+                }
+                .padding(.bottom, 6)
+                .sensoryFeedback(.selection, trigger: method)
+            }
+            detail
         }
     }
 
-    @ViewBuilder private var methodDetail: some View {
-        RowGroup {
-            switch method {
-            case "delivery":
-                Button { addressOpen = true } label: {
-                    InfoRow(icon: "mappin.and.ellipse", title: pin == nil ? "ปักหมุดที่ส่ง" : (note.isEmpty ? savedAddress?.placeName ?? "จุดที่ปักหมุดไว้" : note), sub: addressSub) {
-                        Text(pin == nil ? "เลือก" : phoneShort ? "ใส่เบอร์" : "เปลี่ยน").font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.brandDark)
-                    }
-                }
-                .buttonStyle(RowPress())
-            case "dinein":
-                HStack(spacing: 12) {
-                    Image(systemName: "fork.knife").font(.system(size: 19)).frame(width: 24)
-                    TextField("", text: $table, prompt: Text("เลขโต๊ะ").foregroundStyle(Theme.muted)).font(.noto(16, .body, .medium))
-                }
-                .foregroundStyle(Theme.ink)
-                .frame(minHeight: 54)
-                RowLine()
-                noteField
-            default:
-                Button { slotsOpen = true } label: {
-                    InfoRow(icon: "clock", title: whenSlot && slotAt != nil ? "นัดรับ \(timeText(slotAt ?? 0)) น." : "เร็วที่สุด", sub: whenSlot ? nil : readyText) {
-                        if slotsOn { Text("เปลี่ยน").font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.brandDark) }
-                    }
-                }
-                .buttonStyle(RowPress())
-                .disabled(!slotsOn)
-                RowLine()
-                noteField
+    private func way(_ id: String) -> some View {
+        let on = method == id
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Button { method = id } label: {
+            VStack(spacing: 4) {
+                Image(systemName: id == "pickup" ? "bag" : id == "delivery" ? "bicycle" : "fork.knife").font(.system(size: 19)).frame(height: 22)
+                Text(Labels.method(id)).font(.noto(14, .subheadline, on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
             }
+            .foregroundStyle(Theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background(on ? Theme.brandSoft : Theme.surface, in: shape)
+            .overlay(shape.strokeBorder(on ? Theme.brand : Theme.line, lineWidth: on ? 2 : 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressDown())
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch method {
+        case "delivery":
+            Button { addressOpen = true } label: {
+                InfoRow(icon: "mappin.and.ellipse", title: pin == nil ? "ปักหมุดที่ส่ง" : (note.isEmpty ? savedAddress?.placeName ?? "จุดที่ปักหมุดไว้" : note), sub: addressSub) {
+                    Text(pin == nil ? "เลือก" : phoneShort ? "ใส่เบอร์" : "เปลี่ยน").font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.brandDark)
+                }
+            }
+            .buttonStyle(RowPress())
+        case "dinein":
+            HStack(spacing: 12) {
+                Image(systemName: "fork.knife").font(.system(size: 19)).frame(width: 24)
+                TextField("", text: $table, prompt: Text("เลขโต๊ะ").foregroundStyle(Theme.muted)).font(.noto(16, .body, .medium))
+            }
+            .foregroundStyle(Theme.ink)
+            .frame(minHeight: 54)
+            RowLine()
+            noteField
+        default:
+            Button { slotsOpen = true } label: {
+                InfoRow(icon: "clock", title: whenSlot && slotAt != nil ? "นัดรับ \(timeText(slotAt ?? 0)) น." : "เร็วที่สุด", sub: whenSlot ? nil : readyText) {
+                    if slotsOn { Text("เปลี่ยน").font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.brandDark) }
+                }
+            }
+            .buttonStyle(RowPress())
+            .disabled(!slotsOn)
+            RowLine()
+            noteField
         }
     }
 
@@ -214,10 +250,14 @@ extension CheckoutView {
     private var sums: some View {
         VStack(spacing: 7) {
             if let q = quote {
-                sum("อาหาร", baht(q.subtotal))
+                sum("อาหาร \(cart.count(shopId)) จาน", baht(q.subtotal))
                 ForEach(q.promos ?? [], id: \.id) { p in sum(p.name, "−\(baht(p.amount))") }
                 if method == "delivery" { sum("ค่าส่ง", q.freeDelivery == true || q.deliveryFee == 0 ? "ส่งฟรี" : baht(q.deliveryFee)) }
                 if q.discount > 0 { sum("ส่วนลดโค้ด", "−\(baht(q.discount))") }
+                RowLine().padding(.vertical, 4)
+                HStack { Text("รวม"); Spacer(); SoftPrice(value: q.total) }
+                    .font(.noto(17, .headline, .semibold)).foregroundStyle(Theme.ink)
+                    .accessibilityElement(children: .combine)
             } else if quoteError == nil {
                 sum("อาหาร", baht(cart.total(shopId)))
                 Text(method == "delivery" && pin == nil ? "ปักหมุดที่ส่งก่อน จึงจะรู้ค่าส่ง" : "กำลังคิดราคา…").font(.kFootnote).foregroundStyle(Theme.muted)
@@ -234,21 +274,13 @@ extension CheckoutView {
 
     private var payBar: some View {
         Footer {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(quote?.total == 0 ? "รวม ไม่ต้องจ่าย" : payMethod == "payshop" ? "รวม จ่ายในเป๋าตัง" : "รวม จ่ายพร้อมเพย์เข้าร้าน").font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-                    SoftPrice(value: quote?.total ?? cart.total(shopId)).font(.noto(24, .title2, .bold)).foregroundStyle(Theme.ink)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                Button {
-                    if session.isLoggedIn && !addressReady { addressOpen = true } else { Task { await placeOrder() } }
-                } label: {
-                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบ" : !addressReady ? (pin == nil ? "ใส่ที่อยู่" : "ใส่เบอร์โทร") : needsTable ? "ใส่เลขโต๊ะ" : quote?.total == 0 ? "สั่งเลย" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
-                }
-                .buttonStyle(PillButton(full: false, pad: 34))
-                .disabled(!press.busy && session.isLoggedIn && addressReady && !canOrder)
+            Button {
+                if session.isLoggedIn && !addressReady { addressOpen = true } else { Task { await placeOrder() } }
+            } label: {
+                PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบ" : !addressReady ? (pin == nil ? "ใส่ที่อยู่" : "ใส่เบอร์โทร") : needsTable ? "ใส่เลขโต๊ะ" : quote?.total == 0 ? "สั่งเลย" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase, price: quote?.total ?? cart.total(shopId))
             }
+            .buttonStyle(PillButton(pad: 22))
+            .disabled(!press.busy && session.isLoggedIn && addressReady && !canOrder)
         }
     }
 

@@ -154,6 +154,9 @@ function Pay({ data, qrLive, reload, error }: Props) {
       <div className="phone-body">
         <ErrorBox message={bad ?? error} />
         <section className="ph-pay">
+          <span className="ph-sub" aria-hidden="true">
+            {t("ยอดที่ต้องโอน")}
+          </span>
           <strong className="sum" aria-label={t("ยอดชำระ {0}", { 0: baht(order.total) })}>
             {baht(order.total)}
           </strong>

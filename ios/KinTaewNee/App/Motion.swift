@@ -58,6 +58,8 @@ struct PressLabel: View {
     let busyText: String
     let phase: Press.Phase
     var icon: String? = nil
+    /// ราคารวมชิดขวา (ปุ่มจ่ายในตะกร้า)
+    var price: Int? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -66,6 +68,7 @@ struct PressLabel: View {
             HStack(spacing: 8) {
                 if let icon { Image(systemName: icon) }
                 Text(title)
+                if let price { Spacer(minLength: 8); SoftPrice(value: price) }
             }
             .modifier(Swap(shown: !covered, still: reduceMotion))
             ProgressView().tint(.white).modifier(Swap(shown: phase == .loading, still: reduceMotion))
@@ -73,7 +76,7 @@ struct PressLabel: View {
         }
         .animation(Motion.swap, value: phase)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(phase == .busy || phase == .loading ? busyText : phase == .done ? "เสร็จแล้ว" : title)
+        .accessibilityLabel(phase == .busy || phase == .loading ? busyText : phase == .done ? "เสร็จแล้ว" : price.map { "\(title) \(baht($0))" } ?? title)
         .sensoryFeedback(.success, trigger: phase) { _, now in now == .done }
     }
 

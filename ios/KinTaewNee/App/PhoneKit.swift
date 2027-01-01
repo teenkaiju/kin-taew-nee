@@ -184,8 +184,7 @@ struct QtyPill: View {
             Button(action: onPlus) { icon("plus") }.accessibilityLabel("เพิ่มจำนวน \(name)")
         }
         .buttonStyle(PressDown())
-        .background(Theme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.line))
+        .background(Theme.fill, in: Capsule())
         .sensoryFeedback(.selection, trigger: qty)
     }
 
