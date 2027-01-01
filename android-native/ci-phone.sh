@@ -233,7 +233,10 @@ places_ready() {
 }
 part_places() {
   # GPS ของเครื่องจำลองใช้เวลากว่าจะได้ตำแหน่งครั้งแรก
-  login; for _ in $(seq 12); do adb emu geo fix 100.5160 13.8230 > /dev/null; sleep 4; dump; [ -n "$(at "หอทดสอบหลังมอ")" ] && break; done
+  # แอปหาตำแหน่งตอนเปิดครั้งเดียว: ป้อนพิกัดต่อเนื่องไว้เบื้องหลัง และรอบแรกหาไม่ทันให้เปิดแอปใหม่
+  while adb emu geo fix 100.5160 13.8230 > /dev/null 2>&1; do sleep 2; done & local gps=$!
+  for _ in 1 2 3; do login; for _ in $(seq 10); do dump; [ -n "$(at "หอทดสอบหลังมอ")" ] && break 2; sleep 4; done; done
+  kill $gps 2> /dev/null
   sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
   tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet
   # เลื่อนจากหัวข้อ ไม่ใช่บนแผนที่ (ลากแผนที่ = ย้ายหมุดไปที่อื่น)
