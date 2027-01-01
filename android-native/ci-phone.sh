@@ -83,7 +83,7 @@ part1() {
   tap "ค้นหาร้านหรือเมนู"; sees "อีสาน" "หมวดในหน้าค้นหา"; shot 04-search; adb shell input text vulko; sleep 2; sees "ค้นหา “vulko”" "คำแนะนำระหว่างพิมพ์"; shot 05-search-typing
   tap "ล้างคำค้นหา"; tap "ก๋วยเตี๋ยว" first 3; sees "เจอ " "ผลค้นหาเป็นร้าน"; sees "ใกล้สุด" "ตัวกรองในผลค้นหา"; shot 05-search-found
   back
-  login; tab 1; shot 10-spin; tap "เขย่าเลย"; shot 11-spin-result; tap "ตัวกรอง"; shot 12-spin-filter; back
+  login; tab 1; shot 10-spin; tap "เขย่าเลย" last; sees "ได้ร้านนี้" "ร้านที่สุ่มได้"; sees "ไม่เอาร้านนี้วันนี้" "ปุ่มข้ามร้าน"; shot 11-spin-result; tap "ตัวกรอง"; shot 12-spin-filter; back
   tab 2; sees "พร้อมรับ" "รายการออเดอร์"; shot 13-orders; tap "ที่ผ่านมา"; sees "ให้คะแนน" "ที่ผ่านมา"; shot 14-past
   tap "ให้คะแนน"; tap "5 ดาว"; tap "อร่อย" last; shot 15-review; tap "ส่งรีวิว"; sleep 1
   tab 3; sees "ก๋วยเตี๋ยวเรือลุงชัย" "รายการแชท"; shot 16-chats; tap "ข้าวมันไก่ป้าแดง"; sees "ราคาเท่าเดิม" "การ์ดเสนอเมนูแทน"; shot 17-room; tap "ตกลงเปลี่ยน" first 4; sees "เปลี่ยนเป็น" "การ์ดเสนอเมนูแทนหลังตอบ"; shot 17a-swap-done; back
@@ -96,9 +96,12 @@ part1() {
   adb shell input swipe 700 960 150 960 200; sleep 2; sees "จาก 4" "ตัวดูรูปหลังปัด"; shot 17h-photo-next; tap "ปิด"; tap "ตัวเลือกแชท"; tap "รูปในแชท"; sees "รูปในแชท" "หน้ารวมรูป"; shot 17i-photos-all; tap "ปิด"; back
   # ถามร้านก่อนสั่ง: อยู่ในรายการเดียวกัน ป้าย "ยังไม่สั่ง" · ลบฝั่งเราได้
   sees "ยังไม่ได้สั่ง" "แถวถามก่อนสั่ง"; tap "ยังไม่ได้สั่ง"; sees "ได้เลย เลือกความหวานตอนสั่งได้" "ห้องถามก่อนสั่ง"; shot 17d-ask; tap "ตัวเลือกแชท"; tap "ลบแชท"; sees "ร้านยังเห็นข้อความเดิม" "ถามก่อนลบแชท"; shot 17e-delete; tap "ยกเลิก" last; back
-  tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end; adb shell input swipe 443 600 443 1500 200; sleep 1; tap "การแจ้งเตือน"; sees "แจ้งเรื่องอะไรบ้าง" "หน้าการแจ้งเตือน"; shot 21-notify; back
+  tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end; adb shell input swipe 443 600 443 1500 200; sleep 1; tap "การแจ้งเตือน"; sees "ชวนเขย่าปิ่นโตตอนเที่ยง" "หน้าการแจ้งเตือน"; shot 21-notify; back
   # อาหารพร้อมอยู่: รหัสรับขึ้นบนสุดของหน้าแจ้งเตือน
-  login --es url /notifications; sees "รอคุณอยู่" "หน้าแจ้งเตือน"; sees "นำทางไปร้าน" "การ์ดอาหารพร้อมในหน้าแจ้งเตือน"; shot 21b-noti-ready; tap "ตั้งค่าแจ้งเตือน"; sees "แจ้งเรื่องอะไรบ้าง" "ตั้งค่าจากหน้าแจ้งเตือน"
+  login --es url /notifications; sees "รอคุณอยู่" "หน้าแจ้งเตือน"; sees "นำทางไปร้าน" "การ์ดอาหารพร้อมในหน้าแจ้งเตือน"; shot 21b-noti-ready; tap "ตั้งค่าแจ้งเตือน"; sees "ชวนเขย่าปิ่นโตตอนเที่ยง" "ตั้งค่าจากหน้าแจ้งเตือน"
+  # เครื่องปิดแจ้งเตือนไว้: บอกบนสุดและมีปุ่มเปิด
+  adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; login --es url /notifications; tap "ตั้งค่าแจ้งเตือน"; sees "ปิดอยู่ในเครื่องนี้" "ตั้งค่าแจ้งเตือนตอนเครื่องปิดไว้"; sees "เปิดแจ้งเตือน" "ปุ่มเปิดแจ้งเตือน"; shot 21c-notify-off
+  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
   part_charge; part_cards; part_reply; part_stickers
 }
 part2() {

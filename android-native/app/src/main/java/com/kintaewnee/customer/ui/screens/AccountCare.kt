@@ -73,6 +73,7 @@ import com.kintaewnee.customer.store.AppPrefs
 import com.kintaewnee.customer.store.ImageEncoder
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.LocalNav
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.baht
@@ -423,6 +424,7 @@ fun AcctNotifyScreen() {
             try { Api.putJson("/account/notify-prefs", next.toMap()); error = null } catch (e: Exception) { prefs = old; error = e.message }
         }
     }
+    if (!LocalScreen.current.wide) { PhoneNotify(prefs, ready, error, ::save); return }
     Page("การแจ้งเตือน") {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             ListSection(footer = "แจ้งเตือนทุกอย่างดูย้อนหลังได้ที่กระดิ่งหน้าแรก") { PushSettingRow() }

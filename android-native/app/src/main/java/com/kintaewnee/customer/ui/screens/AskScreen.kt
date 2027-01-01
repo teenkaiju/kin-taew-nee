@@ -2,7 +2,7 @@ package com.kintaewnee.customer.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +59,7 @@ import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.AskResponse
 import com.kintaewnee.customer.api.ChatQuote
+import com.kintaewnee.customer.api.ShopsResponse
 import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Safety
 import com.kintaewnee.customer.store.Sounds
@@ -69,13 +70,14 @@ import com.kintaewnee.customer.ui.components.InfoDialog
 import com.kintaewnee.customer.ui.components.Loading
 import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.LoginRequired
-import com.kintaewnee.customer.ui.components.NoteChip
+import com.kintaewnee.customer.ui.components.Avatar
+import com.kintaewnee.customer.ui.components.pressable
 import com.kintaewnee.customer.ui.components.PhoneBar
-import com.kintaewnee.customer.ui.components.Pinto
 import com.kintaewnee.customer.ui.components.TopBar
 import com.kintaewnee.customer.ui.components.backAction
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
+import com.kintaewnee.customer.ui.theme.semibold
 import com.kintaewnee.customer.ui.timeText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -175,10 +177,7 @@ fun AskScreen(shopId: String) {
         if (userId == null) { LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อถามร้าน"); return@Column }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
             if (d == null) { if (error == null) Loading(Modifier.padding(top = 80.dp)) }
-            else if (d.messages.isEmpty() && pending.isEmpty()) Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-                Pinto(64.dp, ink = c.brand)
-                Text("ถามอะไรร้านก็ได้ก่อนสั่ง\nร้านเห็นแค่ชื่อเล่น · แชทลบเองเมื่อเงียบ 3 วัน", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
-            }
+            else if (d.messages.isEmpty() && pending.isEmpty()) AskEmpty(d.shop.id, d.shop.name, quick = !d.blocked && text.isEmpty() && !stickers) { send(it) }
             else LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val marks = receiptMarks(d.messages, { it.id }, { it.mine }) { d.peerSeenAt >= it.createdAt }
                 spots.start()
@@ -203,9 +202,6 @@ fun AskScreen(shopId: String) {
             if (d.blocked) {
                 Text("คุณบล็อกร้านนี้อยู่ เลิกบล็อกก่อนจึงจะคุยได้", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(16.dp))
                 return@Column
-            }
-            if (d.messages.isEmpty() && pending.isEmpty() && text.isEmpty() && !stickers) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                askQuick.forEach { q -> NoteChip(q, on = false) { send(q) } }
             }
             ReplyBar(actions, who = ::who)
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -251,4 +247,23 @@ fun AskScreen(shopId: String) {
         confirmButton = { TextButton(onClick = { reporting = false }) { Text("ยกเลิก", color = c.ink, style = KType.callout) } },
     )
     if (reported) InfoDialog("ส่งเรื่องแล้ว", "ขอบคุณที่แจ้ง ผู้ดูแลจะตรวจข้อความนี้") { reported = false }
+}
+
+/** ยังไม่เคยถาม: รูปร้าน บอกว่าถามได้และร้านเห็นอะไร แล้วคำถามสำเร็จรูปกลางจอ · แตะแล้วส่งเลย */
+@Composable
+private fun AskEmpty(id: String, name: String, quick: Boolean, onAsk: (String) -> Unit) {
+    val c = K.colors
+    val pic = remember(id) { Api.last<ShopsResponse>("/shops")?.shops?.firstOrNull { it.id == id }?.imageUrl }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Avatar(pic, name, 88.dp)
+        Text("ถามอะไรร้านก็ได้ก่อนสั่ง", style = KType.title3, color = c.ink, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        Text("ร้านเห็นแค่ชื่อเล่น แชทลบเองเมื่อเงียบ 3 วัน", style = KType.subheadline, color = c.muted, textAlign = TextAlign.Center)
+        if (quick) Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            askQuick.forEach { q ->
+                Box(Modifier.pressable { onAsk(q) }.heightIn(min = 48.dp).clip(CircleShape).background(c.surface).padding(horizontal = 18.dp, vertical = 8.dp), Alignment.Center) {
+                    Text(q, style = KType.subheadline.semibold(), color = c.ink)
+                }
+            }
+        }
+    }
 }
