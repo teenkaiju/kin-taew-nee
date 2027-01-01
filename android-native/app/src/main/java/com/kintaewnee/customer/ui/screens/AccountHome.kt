@@ -230,7 +230,7 @@ fun AccountScreen() {
             extras.invite?.takeIf { it.enabled }?.let { inv -> InviteCard(inv) { nav.navigate(Routes.ACCT_INVITE) } }
 
             ListSection("การจ่ายเงิน") {
-                NavRow(Icons.Outlined.ReceiptLong, "ประวัติการจ่าย", selected = nav.selected == Routes.PAYMENTS) { nav.navigate(Routes.PAYMENTS) }
+                NavRow(Icons.Outlined.ReceiptLong, "ใบเสร็จ", selected = nav.selected == Routes.PAYMENTS) { nav.navigate(Routes.PAYMENTS) }
                 NavRow(Icons.Outlined.Settings, "ตั้งค่า", subtitle = "แจ้งเตือน · ภาษา · บัญชีที่เชื่อม · ร้านที่บล็อก", divider = false, selected = nav.selected == Routes.ACCT_MORE) { nav.navigate(Routes.ACCT_MORE) }
             }
             SavedRefundAccountSection()

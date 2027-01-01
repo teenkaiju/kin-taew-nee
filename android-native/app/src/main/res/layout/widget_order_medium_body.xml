@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageView android:id="@+id/w_pinto" android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/widget_pinto_2" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_marginEnd="8dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="18sp" android:textColor="?attr/wInk" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/w_line" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="14sp" android:textColor="?attr/wSoft" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:orientation="vertical">
+            <TextView android:id="@+id/w_cap" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="12sp" android:textColor="?attr/wSoft" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/w_big" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="26sp" android:textColor="?attr/wInk" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+        <ImageView android:id="@+id/w_bar1" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="5dp" android:scaleType="fitXY" android:src="@drawable/widget_bar_full" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/w_bar2" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="5dp" android:scaleType="fitXY" android:src="@drawable/widget_bar_now" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/w_bar3" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="5dp" android:scaleType="fitXY" android:src="@drawable/widget_bar_off" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal" android:importantForAccessibility="noHideDescendants">
+        <TextView android:id="@+id/w_step1" android:layout_width="0dp" android:layout_height="wrap_content" android:text="" android:textSize="12sp" android:textColor="?attr/wSoft" android:maxLines="1" android:ellipsize="end" android:layout_weight="1" android:layout_marginEnd="5dp" />
+        <TextView android:id="@+id/w_step2" android:layout_width="0dp" android:layout_height="wrap_content" android:text="" android:textSize="12sp" android:textColor="?attr/wSoft" android:maxLines="1" android:ellipsize="end" android:layout_weight="1" android:layout_marginEnd="5dp" />
+        <TextView android:id="@+id/w_step3" android:layout_width="0dp" android:layout_height="wrap_content" android:text="" android:textSize="12sp" android:textColor="?attr/wSoft" android:maxLines="1" android:ellipsize="end" android:layout_weight="1" android:layout_marginEnd="5dp" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_more" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="12sp" android:textColor="?attr/wSoft" android:maxLines="1" android:ellipsize="end" android:visibility="gone" />
+</merge>

@@ -44,6 +44,7 @@ import com.kintaewnee.shop.api.Badges
 import com.kintaewnee.shop.api.Courier
 import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.api.SlipCheck
+import com.kintaewnee.shop.api.oneLine
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.ShopStore.Watch
@@ -127,7 +128,9 @@ fun DoneList(list: List<ShopOrder>, onSheet: (OrderSheet) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     T("#${o.code} · ${o.customer}", KType.subheadline.semibold())
                     Hint("${Labels.method(o.method)} · ${Labels.status(o.status)} ${closedTime(o)}")
-                    if (App.store.isOwner && o.paidAt != null && o.status == "completed") TextBtn("แจ้งว่าไม่ได้รับเงิน", color = K.colors.bad) { onSheet(OrderSheet.ReportUnpaid(o)) }
+                    val note = o.unpaidNote
+                    if (App.store.isOwner && note != null) Hint(note)
+                    else if (App.store.isOwner && o.canReportUnpaid) TextBtn("แจ้งว่าไม่ได้รับเงิน", color = K.colors.bad) { onSheet(OrderSheet.ReportUnpaid(o)) }
                 }
                 T(baht(o.total), KType.subheadline.semibold())
             }
@@ -178,11 +181,12 @@ fun OrderCard(o: ShopOrder, now: Long, prep: Int, couriers: List<Courier>, fresh
                     Column {
                         T(i.name, KType.headline)
                         if (!i.optionsText.isNullOrEmpty()) T(i.optionsText, KType.subheadline, K.colors.muted)
-                        if (!i.note.isNullOrEmpty()) T("↳ ${i.note}", KType.subheadline.semibold(), K.colors.brandDark)
+                        if (i.noted != null) T("↳ ${i.noted}", KType.subheadline.semibold(), K.colors.brandDark)
                     }
                 }
             }
         }
+        o.shopNotes.oneLine?.let { NoteBox("จากแชท: $it") }
         if (!o.dietNote.isNullOrEmpty()) NoteBox("ข้อมูลการกิน: ${o.dietNote}")
         if (!o.deliveryNote.isNullOrEmpty()) NoteBox("โน้ตจากลูกค้า: ${o.deliveryNote}")
         if (o.method == "delivery") DeliveryRow(o, couriers) { id -> if (id != o.courierId) go("assign", mapOf("courier_id" to (id ?: JsonNull))) }

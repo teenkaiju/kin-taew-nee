@@ -28,7 +28,12 @@ import kotlin.math.roundToInt
  *  สลิปขาวดำ 1080px q65 · รูปแชท 1280px q75 */
 object ImageEncoder {
     suspend fun slip(context: Context, uri: Uri): Encoded = encode(load(context, uri, 2400), 1080, 65, gray = true)
-    suspend fun chatPhoto(context: Context, uri: Uri): Encoded = encode(load(context, uri, 2560), 1280, 75)
+    /** รูปในแชท: รูปเต็ม 1280px และรูปเล็ก 320px (store/ChatPhotoStore.kt) */
+    suspend fun chatPhoto(context: Context, uri: Uri): ChatPhoto = chatPhoto(load(context, uri, 2560))
+    suspend fun chatPhoto(b: Bitmap): ChatPhoto {
+        val k = minOf(1f, 1280f / max(b.width, b.height))
+        return ChatPhoto(encode(b, 1280, 75), encode(b, 320, 70), max(1, (b.width * k).roundToInt()), max(1, (b.height * k).roundToInt()))
+    }
 
     /** อ่านรูปจาก Uri ย่อขนาดตอนอ่าน (กันหน่วยความจำเต็ม) และหมุนตาม EXIF */
     suspend fun load(context: Context, uri: Uri, maxSide: Int): Bitmap = withContext(Dispatchers.IO) {

@@ -15,11 +15,15 @@ sql --command "INSERT OR REPLACE INTO support_messages (id, shop_id, sender, bod
 sql --command "UPDATE orders SET status = 'preparing', paid_at = unixepoch() WHERE code = 'A101' AND status = 'slip_review'"
 FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
+adb shell pm grant com.kintaewnee.shop android.permission.POST_NOTIFICATIONS
 adb logcat -G 8M
 adb logcat -c
+# กล่อง "ไม่ตอบสนอง" ของระบบ (เช่น หน้าหลักของเครื่องจำลอง) บังแอปทั้งรอบ · แอปเราค้างเช็กจาก logcat ตอนท้าย
+adb shell settings put global hide_error_dialogs 1
 # จอขนาดมือถือทั่วไป 412×915dp
 adb shell wm size 1080x2400; adb shell wm density 420; sleep 3
 python3 android-shop-native/ci-phone-flow.py || FAIL=1
+[ "$(adb get-state 2> /dev/null)" = device ] || exit 1
 scripts/ci-shop-verify.sh rush || FAIL=1
 adb shell wm size reset; adb shell wm density reset
 # เสียง: ออเดอร์ใหม่ต้องดังซ้ำตอนหน้าออเดอร์ใหม่ค้างอยู่ และกดรับแล้วมีเสียงสำเร็จ
@@ -27,5 +31,6 @@ adb logcat -d | grep -oE "CHIME [A-Za-z]+ [a-z]+" | sort | uniq -c | tee "$OUT/c
 for s in NewOrder Done; do grep -q "$s playing" "$OUT/chime.txt" || { echo "::error::ไม่ได้ยินเสียง $s"; FAIL=1; }; done
 adb logcat -d | grep -E "KTN-" | sed 's/^.*KTN-/KTN-/' | sort -u | head -20 > "$OUT/errors.txt"
 [ -s "$OUT/errors.txt" ] && { cat "$OUT/errors.txt"; echo "::error::แอปอ่านข้อมูลบางหน้าไม่ได้"; FAIL=1; }
+if adb logcat -d | grep -E "ANR in com.kintaewnee.shop" -A 12; then echo "::error::แอปค้าง (ANR)"; FAIL=1; fi
 if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi
 exit $FAIL

@@ -46,11 +46,13 @@ object OrdersStore {
         try {
             val rows = Api.get<OrdersResponse>("/orders").orders
             _state.update { it.copy(rows = rows, error = null) }
+            LiveOrders.settle(rows)
             val found = _state.value.active.filter { it.status !in UNPAID }.take(3).mapNotNull { o ->
                 val d = try { Api.get<OrderDetail>("/orders/${o.id}") } catch (e: CancellationException) { throw e } catch (e: Exception) { _state.value.details[o.id] }
                 d?.let { o.id to it }
             }.toMap()
             _state.update { it.copy(details = found) }
+            found.values.forEach { LiveOrders.apply(it) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { _state.update { it.copy(error = e.message) } }
     }
 
@@ -66,8 +68,8 @@ object OrdersStore {
 
 val OrderRow.unpaid get() = status in OrdersStore.UNPAID
 private val QTY = Regex(" x(\\d+)$")
-/** "ข้าวมันไก่ต้ม x2 · น้ำเก๊กฮวย x1" → "ข้าวมันไก่ต้ม 2, น้ำเก๊กฮวย 1" */
-val OrderRow.items get() = itemSummary.orEmpty().split(" · ").joinToString(", ") { it.replace(QTY, " $1") }
+/** "ข้าวมันไก่ต้ม x2 · น้ำเก๊กฮวย x1" → "ข้าวมันไก่ต้ม ×2, น้ำเก๊กฮวย ×1" */
+val OrderRow.items get() = itemSummary.orEmpty().split(" · ").joinToString(", ") { it.replace(QTY, " ×$1") }
 
 /** คำสั้นของสถานะที่ใช้ในแถบหน้าแรก การ์ดออเดอร์ และหน้าติดตาม */
 object OrderWords {
@@ -78,6 +80,8 @@ object OrderWords {
         "preparing" -> "กำลังทำ"
         "ready" -> if (method == "pickup") "พร้อมรับ" else "อาหารพร้อมแล้ว"
         "delivering" -> "กำลังไปส่ง"
+        "delivered" -> "ส่งถึงแล้ว"
+        "served" -> "เสิร์ฟแล้ว"
         else -> Labels.status(status)
     }
 

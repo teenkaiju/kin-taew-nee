@@ -15,6 +15,8 @@ object Routes {
     const val PROFILE = "profile"
     const val SPIN = "spin"
     const val SEARCH = "search"
+    /** สั่งจาก: ปักหมุดและตั้งชื่อที่ที่อยู่ (มือถือ) */
+    const val PLACE = "place"
     const val ACCT_MORE = "acct/more"
     const val ACCT_SUMMARY = "acct/summary"
     const val ACCT_HISTORY = "acct/history"
@@ -29,6 +31,8 @@ object Routes {
     const val ACCT_LINKED = "acct/linked"
     fun problem(orderId: String? = null) = if (orderId == null) "problem" else "problem?order=$orderId"
     fun shop(id: String) = "shop/$id"
+    /** เข้าหน้าร้านแล้วเปิดเมนูนี้ให้เลือกเลย */
+    fun menu(shop: String, item: String) = "shop/$shop?item=$item"
     fun checkout(id: String) = "checkout/$id"
     fun order(id: String) = "order/$id"
     fun chat(id: String) = "chat/$id"

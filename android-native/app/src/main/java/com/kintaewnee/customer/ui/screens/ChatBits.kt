@@ -17,11 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,9 +38,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -54,16 +51,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import coil.ImageLoader
-import coil.compose.AsyncImage
-import coil.compose.SubcomposeAsyncImage
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.AskRow
+import com.kintaewnee.customer.api.ChatQuote
 import com.kintaewnee.customer.api.ChatRow
 import com.kintaewnee.customer.api.ChatSocket
 import com.kintaewnee.customer.api.ChatsResponse
 import com.kintaewnee.customer.api.TeamChatRow
+import com.kintaewnee.customer.store.ChatPhotoStore
 import com.kintaewnee.customer.store.Outbox
+import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.components.InfoDialog
 import com.kintaewnee.customer.ui.components.LocalScreen
@@ -123,19 +120,31 @@ fun TypingBubble(name: String) {
     }
 }
 
-/** ข้อความในห้องทีมงานและห้องถามร้าน · กรอบกว้างตามข้อความ · meta = เวลา (null = มีข้อความต่อในกลุ่มเดียวกัน) · มือถือข้อความเราสีส้ม จอกว้างสีเข้ม */
+/** ข้อความในห้องทีมงานและห้องถามร้าน · กรอบกว้างตามข้อความ · meta = เวลา (null = มีข้อความต่อในกลุ่มเดียวกัน)
+ *  quote = ข้อความเดิมที่ตอบ · unsent = ยกเลิกแล้ว (ชื่อคนที่ยกเลิก) · pending = ยังส่งไม่ถึง */
 @Composable
-fun SayBubble(text: String, mine: Boolean, meta: String?, read: Boolean?, faint: Boolean = false) {
+fun SayBubble(
+    text: String, mine: Boolean, meta: String?, read: Boolean?, actions: ChatActions, who: (ChatQuote) -> String,
+    quote: ChatQuote? = null, menu: MessageMenu? = null, unsent: String? = null, pending: Outbox.Item? = null, sticker: Sticker? = null,
+) {
     val c = K.colors
     val phone = !LocalScreen.current.wide
     val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp)
+    val ink = if (!mine) c.ink else if (phone) Color.White else c.onInk
+    val bubble: @Composable () -> Unit = {
+        if (unsent != null) UnsentBubble(if (mine) null else unsent)
+        else if (sticker != null) StickerSaid(sticker, mine, quote, actions, who)
+        else Column(
+            Modifier.clip(shape).background(if (!mine) c.surface else if (phone) c.brand else c.ink).then(if (mine || phone) Modifier else Modifier.border(1.dp, c.line, shape)).padding(horizontal = 14.dp, vertical = 10.dp),
+            Arrangement.spacedBy(6.dp),
+        ) {
+            if (quote != null) QuoteBox(quote, who(quote), if (mine) ink else null, actions)
+            Text(richText(text), style = KType.body, color = ink)
+        }
+    }
     Row(Modifier.fillMaxWidth(), if (mine) Arrangement.End else Arrangement.Start) {
         Column(Modifier.widthIn(max = 300.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            Text(
-                richText(text), style = KType.body, color = if (faint) c.muted else if (!mine) c.ink else if (phone) Color.White else c.onInk,
-                modifier = Modifier.clip(shape).background(if (!mine || faint) c.surface else if (phone) c.brand else c.ink).then(if (mine || phone) Modifier else Modifier.border(1.dp, c.line, shape))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+            if (pending != null) HeldPending(pending, bubble) else Held(menu, menu != null && actions.hit == menu.quote.id, bubble)
             if (meta != null) Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Text(meta, style = KType.caption, color = c.muted)
                 if (read != null) Receipt(read)
@@ -144,53 +153,28 @@ fun SayBubble(text: String, mine: Boolean, meta: String?, read: Boolean?, faint:
     }
 }
 
-/** ข้อความรอส่งต่อท้ายห้อง (ทุกห้องของลูกค้า) */
+/** ข้อความรอส่งต่อท้ายห้อง (ทุกห้องของลูกค้า) · quote = หาข้อความเดิมที่ตอบ */
 @Composable
-fun PendingSay(p: Outbox.Item, next: Outbox.Item?, onEdit: (String) -> Unit) {
-    val photo = Outbox.photo(p.id)
+fun PendingSay(p: Outbox.Item, next: Outbox.Item?, actions: ChatActions, who: (ChatQuote) -> String, quote: (String) -> ChatQuote?, onEdit: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
-        Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) {
-            if (photo != null) AsyncImage(photo.preview, "รูปที่กำลังส่ง", Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
-            else SayBubble(p.body, true, null, null)
-        }
-        PendingNote(p, next, onEdit)
+        if (Outbox.photo(p.id) != null) SendingPhoto(p)
+        else Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) { SayBubble(p.body, true, null, null, actions, who, p.replyTo?.let(quote), pending = p, sticker = Sticker.of(p.sticker)) }
+        PendingNote(p, next) { onEdit(it.body); actions.reply = it.replyTo?.let(quote) }
     }
-}
-
-/** รูปในแชท: เห็นเต็มรูปทั้งแนวตั้งและแนวนอน ไม่เกิน 220×300 */
-@Composable
-fun ChatThumb(url: String, loader: ImageLoader, label: String) {
-    val c = K.colors
-    SubcomposeAsyncImage(
-        model = url, imageLoader = loader, contentDescription = null, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(c.fill),
-        loading = { Box(Modifier.size(200.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), color = c.brand, strokeWidth = 2.dp) } },
-        error = { Box(Modifier.size(200.dp), Alignment.Center) { Icon(Icons.Outlined.Image, label, tint = c.muted) } },
-        success = { s ->
-            val real = s.painter.intrinsicSize
-            val k = minOf(220f / real.width, 300f / real.height)
-            Image(s.painter, label, Modifier.size((real.width * k).dp, (real.height * k).dp), contentScale = ContentScale.Fit)
-        },
-    )
 }
 
 /** รูปที่คนส่งถ่ายตอนส่งถึง · อยู่ในแชทออเดอร์ (ลบพร้อมแชท) เปิดไม่ได้ = ไม่แสดง · คู่กับ DeliveredPhoto.swift */
 @Composable
 fun DeliveredPhoto(orderId: String, photoId: String) {
-    val ctx = LocalContext.current
-    val loader = remember { ImageLoader.Builder(ctx).okHttpClient(Api.authedHttp).build() }
-    val url = Api.url("/orders/$orderId/messages/$photoId/photo")
+    val path = "/orders/$orderId/messages/$photoId/photo"
     var viewing by remember { mutableStateOf(false) }
-    SubcomposeAsyncImage(
-        model = url, imageLoader = loader, contentDescription = null, loading = {}, error = {},
-        success = { s ->
-            Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "ดูรูปเต็ม", role = Role.Button) { viewing = true }) {
-                // ของมักวางอยู่ด้านล่างของรูป จึงตัดจากด้านบน
-                Image(s.painter, "รูปตอนส่งถึง", Modifier.fillMaxWidth().aspectRatio(4f / 3f), Alignment.BottomCenter, ContentScale.Crop)
-                Text("รูปตอนส่งถึง", style = KType.footnote.semibold(), color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.66f)).padding(horizontal = 12.dp, vertical = 5.dp).clearAndSetSemantics {})
-            }
-        },
-    )
-    if (viewing) PhotoViewer(url, loader) { viewing = false }
+    val image = androidx.compose.runtime.produceState(ChatPhotoStore.cached(path, thumb = false), path) { if (value == null) value = ChatPhotoStore.load(path, thumb = false) }.value ?: return
+    Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "ดูรูปเต็ม", role = Role.Button) { viewing = true }) {
+        // ของมักวางอยู่ด้านล่างของรูป จึงตัดจากด้านบน
+        Image(remember(image) { image.asImageBitmap() }, "รูปตอนส่งถึง", Modifier.fillMaxWidth().aspectRatio(4f / 3f), Alignment.BottomCenter, ContentScale.Crop)
+        Text("รูปตอนส่งถึง", style = KType.footnote.semibold(), color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.66f)).padding(horizontal = 12.dp, vertical = 5.dp).clearAndSetSemantics {})
+    }
+    if (viewing) PhotoGallery(listOf(ChatPic(photoId, path, "รูปตอนส่งถึง", 0)), photoId) { viewing = false }
 }
 
 // ---------- รายการแชท ----------
@@ -209,6 +193,8 @@ sealed interface ChatEntry {
     /** ป้ายเล็กข้างชื่อ */
     val tag: String?
     val empty: String
+    /** บรรทัดเล็กใต้ข้อความในรายการของมือถือ: คุยเรื่องไหนอยู่ */
+    val about: String? get() = null
 
     data class Order(val r: ChatRow) : ChatEntry {
         override val id get() = "chat-${r.orderId}"
@@ -220,6 +206,7 @@ sealed interface ChatEntry {
         override val route get() = Routes.chat(r.orderId)
         override val path get() = "/orders/${r.orderId}/chat"
         override val tag get() = "#${r.code}"
+        override val about get() = "ออเดอร์ #${r.code} ${Labels.status(r.status)}"
         override val empty get() = "แตะเพื่อทักร้าน"
     }
 
@@ -233,6 +220,7 @@ sealed interface ChatEntry {
         override val route get() = Routes.ask(a.shopId)
         override val path get() = "/shops/${a.shopId}/ask"
         override val tag get() = "ยังไม่สั่ง"
+        override val about get() = "ยังไม่ได้สั่ง"
         override val empty get() = "แตะเพื่อถามร้าน"
     }
 

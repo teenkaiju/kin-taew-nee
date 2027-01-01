@@ -1,10 +1,13 @@
 package com.kintaewnee.shop.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,12 +66,15 @@ import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.ActButton
 import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
+import com.kintaewnee.shop.ui.components.Chip
 import com.kintaewnee.shop.ui.components.CircleButton
 import com.kintaewnee.shop.ui.components.Dim
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Item
 import com.kintaewnee.shop.ui.components.LoadingOrError
+import com.kintaewnee.shop.ui.components.Look
 import com.kintaewnee.shop.ui.components.Num
+import com.kintaewnee.shop.ui.components.PhoneButton
 import com.kintaewnee.shop.ui.components.PhoneHead
 import com.kintaewnee.shop.ui.components.PhonePage
 import com.kintaewnee.shop.ui.components.PhoneRoot
@@ -80,6 +88,7 @@ import com.kintaewnee.shop.ui.components.RemoteImage
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.box
 import com.kintaewnee.shop.ui.components.colors
+import com.kintaewnee.shop.ui.components.phoneSide
 import com.kintaewnee.shop.ui.components.phoneSwitchColors
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.imageUrl
@@ -98,7 +107,10 @@ import kotlinx.coroutines.CancellationException
 @Composable
 fun PhoneMenu(edit: Boolean) {
     val menu = rememberLoader<MenuResponse>("/shop/menu")
-    val (working, patch) = rememberPatch(menu)
+    val desk = rememberDesk(menu)
+    val view = remember { MenuView() }
+    val working = desk.working
+    val patch = desk::patch
     var ask by remember { mutableStateOf<Ask?>(null) }
     var more by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
@@ -112,7 +124,8 @@ fun PhoneMenu(edit: Boolean) {
                 CircleButton(Icons.Filled.MoreHoriz, "จัดการวัตถุดิบและหมวด") { more = true }
                 PopMenu(more, { more = false }, buildList {
                     add(Item("เพิ่มวัตถุดิบ") { adding = "ingredient" })
-                    add(Item("เพิ่มหมวด") { adding = "category" })
+                    add(Item("จัดหมวด") { adding = "category" })
+                    if (!d?.items.isNullOrEmpty()) add(Item("แก้หลายเมนู") { view.picks = emptySet() })
                     if (ings.isNotEmpty()) add(Item("ลบวัตถุดิบ", danger = true) { removing = true })
                 })
                 PopMenu(removing, { removing = false }, ings.map { x -> Item(x.name, danger = true) { remove(x) } })
@@ -123,32 +136,57 @@ fun PhoneMenu(edit: Boolean) {
             }
         }
     }) {
+        // แถบหมวดใต้หัว อยู่กับที่ตอนเลื่อน
+        val tabs = d?.let { m ->
+            val out = m.items.count { !it.sellable }
+            listOf("all" to "ทั้งหมด ${m.items.size}") + (if (out > 0) listOf("out" to "หมดอยู่ $out") else emptyList()) + m.categories.orEmpty().map { c -> c.id to "${c.name} ${m.items.count { it.categoryId == c.id }}" }
+        }.orEmpty()
+        if (tabs.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = phoneSide(), end = phoneSide(), top = 4.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+            tabs.forEach { (id, title) -> Chip(title, view.category == id) { view.category = id } }
+        }
         PhoneScroll({ menu.load() }, Modifier.weight(1f)) {
             if (d == null) return@PhoneScroll LoadingOrError(menu.error) { menu.load() }
-            Stock(ings, edit, working, onFlip = { x -> patch("/shop/ingredients/${x.id}", x.id, mapOf("available" to !x.available)) }, onRemove = remove)
+            if (view.picks == null) Stock(ings, edit, working, onFlip = { x -> patch("/shop/ingredients/${x.id}", x.id, mapOf("available" to !x.available)) }, onRemove = remove)
             // มีหมวด = แยกกล่องตามหมวด · ไม่มี = กล่องเดียว
             val cats = d.categories.orEmpty()
             val known = cats.map { it.id }.toSet()
-            val rest = d.items.filter { it.categoryId !in known }
-            val groups = cats.map { c -> c.name to d.items.filter { it.categoryId == c.id } } + ((if (cats.isEmpty() || rest.size == d.items.size) "" else "ไม่มีหมวด") to rest)
-            groups.filter { it.second.isNotEmpty() }.forEach { (name, items) ->
-                if (name.isNotEmpty()) PhoneHead(name)
-                PhoneRows(items, { it.id }) { i -> DishRow(i, ings, edit, i.id in working) { on -> patch("/shop/menu/items/${i.id}", i.id, mapOf("available" to on)) } }
+            val shown = d.items.filter(view::shows)
+            val rest = shown.filter { it.categoryId !in known }
+            val groups = (cats.map { c -> Triple(c.id, c.name, shown.filter { it.categoryId == c.id }) } + Triple("", if (cats.isEmpty() || rest.size == shown.size) "" else "ไม่มีหมวด", rest)).filter { it.third.isNotEmpty() }
+            if (d.items.size > MENU_SEARCH) MenuSearch(view.query) { view.query = it }
+            if (edit && view.category == "out" && view.picks == null) PhoneButton("เปิดขายทุกอย่างที่หมด", look = Look.Line, height = 48.dp) { ask = askReopen(desk, view) }
+            groups.forEach { (id, name, items) ->
+                if (name.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    PhoneHead(name)
+                    if (edit && id.isNotEmpty() && view.picks == null && !view.searching && view.category != "out") {
+                        val word = if (items.any { it.available }) "ปิด" else "เปิด"
+                        Box(Modifier.heightIn(min = 44.dp).tap { desk.go(items, mapOf("available" to (word == "เปิด"))) }.semantics { contentDescription = "${word}ทั้งหมวด $name" }, Alignment.Center) { T("${word}ทั้งหมวด", b(14, W6), K.colors.brandDark, Modifier.clearAndSetSemantics {}, maxLines = 1) }
+                    }
+                }
+                PhoneRows(items, { it.id }) { i ->
+                    val picks = view.picks
+                    if (picks != null) PickRow(i, ings, i.id in picks) { view.tap(i.id) }
+                    else DishRow(i, ings, edit, i.id in working, desk, view) { on -> if (edit) desk.flip(i, on) else patch("/shop/menu/items/${i.id}", i.id, mapOf("available" to on)) }
+                }
             }
+            if (d.items.isNotEmpty() && groups.isEmpty()) PintoEmpty(if (view.searching) "ไม่พบเมนูนี้" else "ไม่มีเมนูในหมวดนี้")
             if (d.items.isEmpty()) PintoEmpty("ยังไม่มีเมนู", if (edit) "แตะเพิ่มเมนูเพื่อเริ่มขาย" else "เจ้าของร้านเป็นคนเพิ่มเมนู")
         }
+        if (view.picks != null) BulkBar(menu, desk, view)
     }
     AskDialog(ask) { ask = null }
-    if (adding == "category") NameSheet("เพิ่มหมวด", "เช่น เครื่องดื่ม", "/shop/menu/categories", menu) { adding = "" }
+    if (adding == "category") CategorySheet(menu, desk) { adding = "" }
     if (adding == "ingredient") IngredientSheet(null, menu) { adding = "" }
 }
 
 @Composable
 private fun Stock(all: List<Ingredient>, edit: Boolean, working: Set<String>, onFlip: (Ingredient) -> Unit, onRemove: (Ingredient) -> Unit) {
+    var open by remember { mutableStateOf(false) }
     if (all.isEmpty()) return T(if (edit) "เพิ่มวัตถุดิบแล้วผูกกับเมนู กดหมดครั้งเดียวปิดทุกเมนูที่ใช้" else "ปิดเมนูที่หมด ลูกค้าจะสั่งไม่ได้ทันที", b(14), K.colors.muted)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         T("แตะวัตถุดิบที่หมด เมนูที่ใช้จะปิดให้เอง", b(14), K.colors.muted)
-        all.sortedBy { it.available }.chunked(2).forEach { pair ->
+        val sorted = all.sortedBy { it.available }
+        (if (open) sorted else sorted.filterIndexed { i, x -> i < MENU_STOCK || !x.available }).chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { x ->
                     val on = x.available
@@ -170,33 +208,55 @@ private fun Stock(all: List<Ingredient>, edit: Boolean, working: Set<String>, on
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        if (all.size > MENU_STOCK) Box(Modifier.heightIn(min = 44.dp).tap { open = !open }, Alignment.Center) { T(if (open) "ย่อวัตถุดิบ" else "ดูวัตถุดิบทั้งหมด ${all.size}", b(15, W6), K.colors.brandDark, maxLines = 1) }
     }
 }
 
 private val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
 
 @Composable
-private fun DishRow(i: MenuItem, ings: List<Ingredient>, edit: Boolean, busy: Boolean, flip: (Boolean) -> Unit) {
+private fun DishRow(i: MenuItem, ings: List<Ingredient>, edit: Boolean, busy: Boolean, desk: MenuDesk, view: MenuView, flip: (Boolean) -> Unit) {
     val why = i.why(ings)
+    var more by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 73.dp).alpha(if (busy) 0.6f else 1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Row(
-            Modifier.weight(1f).then(if (edit) Modifier.tap(scale = 0.99f, label = "แก้เมนู") { App.router.push(Route.Dish(i.id)) } else Modifier).semantics(mergeDescendants = true) {}.padding(vertical = 10.dp),
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-        ) {
-            if (edit) {
-                if (i.imageUrl == null) Box(Modifier.size(50.dp).drawBehind { drawRoundRect(Dim, cornerRadius = CornerRadius(13.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = dash)) }, Alignment.Center) { Ic(Icons.Filled.PhotoCamera, 18.dp) }
-                else RemoteImage(thumb(i.imageUrl), Modifier.size(50.dp).clip(RoundedCornerShape(13.dp)))
-            }
-            Column(Modifier.weight(1f)) {
-                T(i.name, b(16, W6), if (why == null) K.colors.ink else K.colors.muted)
-                if (why != null) T(if (edit) "${baht(i.price)} $why" else why, b(14, W6), K.colors.bad)
-                else if (edit) T(baht(i.price), b(14), K.colors.muted)
-            }
+        Box(Modifier.weight(1f)) {
+            Row(
+                Modifier.fillMaxWidth().then(if (edit) Modifier.tap(scale = 0.99f, label = "แก้เมนู", onLongClick = { more = true }) { App.router.push(Route.Dish(i.id)) } else Modifier).semantics(mergeDescendants = true) {}.padding(vertical = 10.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) { DishInfo(i, why, edit) }
+            PopMenu(more, { more = false }, listOf(
+                Item(if (i.available) "ปิดขาย" else "เปิดขาย") { desk.flip(i, !i.available) },
+                Item("เลือกหลายเมนู") { view.picks = setOf(i.id) },
+                Item("ลบ", danger = true) { desk.go(listOf(i), mapOf("deleted" to true)) },
+            ))
         }
         Switch(
             i.sellable, { on -> if (on && i.available && why != null) Toast.show("$why เปิดวัตถุดิบก่อนถึงจะขายได้") else flip(on) },
             Modifier.semantics { contentDescription = "ขาย ${i.name}" }, enabled = !busy, colors = phoneSwitchColors(),
         )
+    }
+}
+
+/** แถวตอนแก้หลายเมนู: แตะเพื่อเลือก */
+@Composable
+private fun PickRow(i: MenuItem, ings: List<Ingredient>, on: Boolean, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 73.dp).toggleable(on, remember { MutableInteractionSource() }, null, role = Role.Checkbox) { Feedback.tap(); onClick() }.padding(vertical = 10.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    PickBox(on)
+    DishInfo(i, i.why(ings), true)
+}
+
+@Composable
+private fun RowScope.DishInfo(i: MenuItem, why: String?, edit: Boolean) {
+    if (edit) {
+        if (i.imageUrl == null) Box(Modifier.size(50.dp).drawBehind { drawRoundRect(Dim, cornerRadius = CornerRadius(13.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = dash)) }, Alignment.Center) { Ic(Icons.Filled.PhotoCamera, 18.dp) }
+        else RemoteImage(thumb(i.imageUrl), Modifier.size(50.dp).clip(RoundedCornerShape(13.dp)))
+    }
+    Column(Modifier.weight(1f)) {
+        T(i.name, b(16, W6), if (why == null) K.colors.ink else K.colors.muted)
+        if (why != null) T(if (edit) "${baht(i.price)} $why" else why, b(14, W6), K.colors.bad)
+        else if (edit) T(baht(i.price), b(14), K.colors.muted)
     }
 }
 

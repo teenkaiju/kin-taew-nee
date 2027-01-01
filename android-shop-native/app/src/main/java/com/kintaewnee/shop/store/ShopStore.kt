@@ -28,6 +28,7 @@ import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.openWords
+import com.kintaewnee.shop.ui.screens.NotePrefs
 import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.userMessage
 import kotlinx.coroutines.CancellationException
@@ -123,6 +124,7 @@ class ShopStore {
 
     /** หน้างานส่งและแท็บแชทของคนส่งเป็นคนบอก */
     fun show(jobs: List<DeliveryJob>) {
+        JobsLive.apply(jobs)
         activeJobs = jobs.count { it.active }
         val unread = jobs.sumOf { it.chatUnread }
         // เปิดแอปมาเจอของค้างไม่ต้องดัง ดังเฉพาะข้อความที่เพิ่งเข้า
@@ -156,6 +158,8 @@ class ShopStore {
         if (watch == w) return
         watch = w
         if (w != Watch.Badges) launchApp { loadOrders() }
+        // เห็นออเดอร์แล้ว แจ้งเตือนหมวดออเดอร์ถือว่าอ่าน
+        if (w == Watch.Orders) launchApp { quiet { Api.run("POST", "/notifications/read", mapOf("category" to "order")) } }
     }
 
     // MARK: ร้าน
@@ -293,7 +297,7 @@ class ShopStore {
                     if (!takeover) Toast.show(if (added.size == 1) "ออเดอร์ใหม่ #${added[0].code} · รอตรวจสลิป" else "ออเดอร์ใหม่ ${added.size} รายการ · รอตรวจสลิป")
                     fresh = added.map { it.id }.toSet()
                     if (takeover) incoming = waiting
-                } else if (late.isEmpty() && unread > (seenUnread ?: unread)) {
+                } else if (late.isEmpty() && unread > (seenUnread ?: unread) && !NotePrefs.muted("chat")) {
                     Chime.play(Chime.Name.Chat)
                 }
             }
@@ -404,7 +408,7 @@ class ShopStore {
     /** ปุ่มบนการ์ดออเดอร์: confirm-payment · advance · reject · assign · not-paid */
     suspend fun act(order: ShopOrder, action: String, body: Map<String, Any?> = emptyMap()): Boolean {
         val ok = try {
-            Api.run("POST", "/shop/orders/${order.id}/$action", body)
+            order.command(action, body)
             Feedback.success()
             if (action == "confirm-payment" || action == "advance") Chime.play(Chime.Name.Done)
             true
@@ -417,12 +421,13 @@ class ShopStore {
             false
         }
         resync()
+        if (action == "not-paid") loadDone() // ออเดอร์ที่ปิดนานแล้วมาจากรายการทั้งวัน
         return ok
     }
 
     /** สั่งงานอย่างเดียว ยังไม่ดึงรายการใหม่ (มือถือ: ให้ปุ่มขึ้นเครื่องหมายถูกก่อนการ์ดหาย) */
     suspend fun post(order: ShopOrder, action: String, body: Map<String, Any?> = emptyMap(), quiet: Boolean = false): Boolean = try {
-        Api.run("POST", "/shop/orders/${order.id}/$action", body)
+        order.command(action, body)
         if (!quiet) {
             Feedback.success()
             Chime.play(Chime.Name.Done)
