@@ -67,7 +67,7 @@ struct HomeView: View {
                     NoteBox(text: "คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", tone: .warn).padding(.horizontal)
                 }
                 // หมวดหมู่มาก่อนแบนเนอร์ · ค้นหาอยู่ที่หน้าค้นหา
-                cuisineRow
+                cuisineRow.padding(.top, -8)
                 PromoCarousel(banners: openBanners)
                 if cuisine == nil, !mine.again.isEmpty { OrderAgainRow(list: mine.again).padding(.horizontal) }
                 Button { chrome.select?(1) } label: { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
@@ -155,7 +155,6 @@ struct HomeView: View {
                         .foregroundStyle(Theme.onInk)
                 }
             }
-            Text(greeting).font(.kTitle2).foregroundStyle(Theme.ink)
             phoneSearch
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -329,6 +328,10 @@ struct HomeView: View {
                     }
                 }
             }
+            // จอกว้างบอกที่หัวหน้าแล้ว
+            if !screen.wide, !searching, let shops, !shops.isEmpty, !shops.contains(where: \.isOpen) {
+                Text("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้").font(.kFootnote).foregroundStyle(Theme.muted)
+            }
             if let e = loc.error {
                 Text(e).font(.kFootnote).foregroundStyle(Theme.muted)
                 if loc.isDenied { SettingsLinkButton() }
@@ -352,12 +355,9 @@ struct HomeView: View {
             let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 340, spacing: 12, most: 3)) : AnyLayout(VStackLayout(spacing: 12))
             layout {
                 ForEach((searching && found?.isEmpty != false ? [] : adShops(shown)).map { s in AdSlot(shop: s) }) { slot in
-                    NavigationLink(value: Route.shop(slot.shop.id)) {
-                        ShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), fav: favorites.ids.contains(slot.shop.id), ad: true) {
-                            if session.isLoggedIn { favorites.toggle(slot.shop.id) } else { showLogin = true }
-                        }
+                    FoundShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), hit: nil, fav: favorites.ids.contains(slot.shop.id), ad: true) {
+                        if session.isLoggedIn { favorites.toggle(slot.shop.id) } else { showLogin = true }
                     }
-                    .buttonStyle(.plain)
                     .simultaneousGesture(TapGesture().onEnded { Ads.tapAdCard(slot.shop.id) })
                     .onAppear { Ads.seeAdCard(slot.shop.id) }
                     .columnItem()
@@ -513,21 +513,17 @@ private struct AdSlot: Identifiable {
     var id: String { "ad-" + shop.id }
 }
 
-/// การ์ดร้านในรายการ: แถวเล็ก รูปซ้าย ข้อมูลขวา หัวใจมุมขวา
+/// การ์ดร้านในรายการ: แถวเล็ก รูปซ้าย ข้อมูลขวา หัวใจมุมขวา · พื้นและเงาอยู่ที่ FoundShopCard
 struct ShopCard: View {
     let shop: ShopSummary
     let distance: String?
     let fav: Bool
     var ad = false
-    /// อยู่ในการ์ดอื่นแล้ว ไม่ต้องมีพื้นและเงาของตัวเอง
-    var bare = false
     let onFav: () -> Void
 
-    var body: some View {
-        if bare { row } else { row.cardSurface(radius: Theme.radius, shadow: 0.05, blur: 8, y: 3) }
-    }
+    private static let heart: CGFloat = 44
 
-    private var row: some View {
+    var body: some View {
         HStack(alignment: .top, spacing: 12) {
             RemoteImage(path: shop.imageUrl, placeholder: shop.name)
                 .frame(width: 84, height: 84)
@@ -539,33 +535,57 @@ struct ShopCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(shop.name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
                     if ad { Tag(text: "โฆษณา") }
-                    Spacer(minLength: 0)
-                    RatingLabel(rating: shop.rating, count: shop.ratingCount)
                 }
+                .padding(.trailing, Self.heart - 8)
                 Text([shop.kinds.isEmpty ? shop.description : shop.kinds.joined(separator: ", "), distance].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1)
-                HStack(spacing: 6) {
-                    InfoChip(icon: "clock", text: shop.isOpen ? shop.queueText : "ปิดอยู่",
-                             tone: shop.queueCount > 0 ? .warn : .ok)
-                    if shop.methods.delivery { InfoChip(icon: "bicycle", text: "ร้านส่ง", tone: .brand) }
-                    else if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน", tone: .neutral) }
+                // ที่แคบหรือตัวอักษรใหญ่: คะแนนลงบรรทัดใหม่
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { state; stars }
+                    VStack(alignment: .leading, spacing: 6) { HStack(spacing: 6) { state }; stars }
                 }
                 if shop.methods.delivery, let d = shop.delivery?.text, !d.isEmpty {
                     Text(d).font(.kCaption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
-            Button(action: onFav) {
-                HeartIcon(on: fav)
-                    .font(.body.weight(.semibold))
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(fav ? "เอา \(shop.name) ออกจากร้านโปรด" : "เก็บ \(shop.name) เป็นร้านโปรด")
+            Spacer(minLength: 0)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) {
+            Button(action: onFav) {
+                HeartIcon(on: fav)
+                    .font(.body.weight(.semibold))
+                    .frame(width: Self.heart, height: Self.heart)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(4)
+            .accessibilityLabel(fav ? "เอา \(shop.name) ออกจากร้านโปรด" : "เก็บ \(shop.name) เป็นร้านโปรด")
+        }
         .opacity(shop.isOpen ? 1 : 0.7)
+    }
+
+    @ViewBuilder private var state: some View {
+        InfoChip(icon: "clock", text: shop.isOpen ? shop.queueText : "ปิดอยู่", tone: shop.queueCount > 0 ? .warn : .ok)
+        if shop.methods.delivery { InfoChip(icon: "bicycle", text: "ร้านส่ง", tone: .brand) }
+        else if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน", tone: .neutral) }
+        else if shop.methods.dinein { InfoChip(icon: "fork.knife", text: "กินที่ร้าน", tone: .neutral) }
+    }
+
+    /// ร้านที่ยังไม่มีรีวิวขึ้นว่า "ใหม่"
+    private var stars: some View {
+        HStack(spacing: 4) {
+            Text("★").foregroundStyle(Color(hex: 0xF59E0B))
+            Text(shop.rating.map { String(format: "%.1f", $0) } ?? "ใหม่").foregroundStyle(Theme.ink)
+            if shop.rating != nil, let n = shop.ratingCount, n > 0 { Text("(\(n))").fontWeight(.regular).foregroundStyle(Theme.muted) }
+        }
+        .font(.kCaption.weight(.medium))
+        .lineLimit(1)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(Theme.fill, in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(shop.rating.map { "คะแนน \(String(format: "%.1f", $0)) จาก 5" } ?? "ร้านใหม่")
     }
 }
 

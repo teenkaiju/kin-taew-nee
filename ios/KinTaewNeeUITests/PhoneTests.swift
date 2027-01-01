@@ -111,7 +111,13 @@ final class PhoneTests: XCTestCase {
         app.swipeUp(velocity: 500)
         XCTAssertTrue(any("สั่งอีกครั้ง") != nil, "สั่งอีกครั้งไม่อยู่ในจอ")
         shot("03-home-list")
-        app.swipeDown(velocity: 2000)
+        // แถวเมนูในการ์ดร้าน: แตะแล้วเปิดเมนูนั้นเลย
+        tap("ข้าวมันไก่ต้ม", "ในการ์ดร้านหน้าแรก")
+        shot("03a-home-menu-open")
+        // เมนูนี้ต้องเลือกขนาดก่อน ปุ่มจึงยังไม่ใช่คำว่าใส่ตะกร้า
+        sees("เลือกขนาดก่อน", "แตะเมนูในการ์ดแล้วต้องเปิดเมนูนั้น")
+        launch()
+        home()
         sleep(1)
         button("ค้นหา")
         sees("อีสาน", "หมวดในหน้าค้นหา")

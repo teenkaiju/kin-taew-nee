@@ -4,7 +4,7 @@
  */
 import type { Env, Shop } from "../types.ts";
 import type { MenuDoc, ShopDoc } from "../../shared/food-search.ts";
-import { groupsOf } from "../../shared/dishes.ts";
+import { dishOf, groupsOf } from "../../shared/dishes.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
 import { now } from "./auth.ts";
@@ -26,7 +26,20 @@ type Row = {
   lng: number | null;
   shop_open: boolean;
 };
-type Index = { at: number; soldAt: number; sold: Map<string, number>; shops: ShopDoc[]; menus: MenuDoc[]; rows: Map<string, Row> };
+type Index = {
+  at: number;
+  soldAt: number;
+  sold: Map<string, number>;
+  /** จานที่ขายได้ต่อเมนูใน 30 วัน */
+  dishes: Map<string, number>;
+  shops: ShopDoc[];
+  menus: MenuDoc[];
+  rows: Map<string, Row>;
+  top: Map<string, TopItem[]>;
+};
+export type TopItem = { id: string; name: string; price: number; image_url: string | null };
+/** เมนูในการ์ดร้านหน้าแรก */
+const TOP_ITEMS = 3;
 const CACHE = new WeakMap<object, Index>();
 
 export async function foodIndex(env: Env): Promise<Index> {
@@ -35,7 +48,7 @@ export async function foodIndex(env: Env): Promise<Index> {
   if (old && t - old.at < KEEP_SEC && t >= old.at) return old;
   const shown = `s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND ${listedSql("s")}`;
   const keepSold = old && t - old.soldAt < SOLD_SEC;
-  const [shopRes, menuRes, outRes, soldRes] = await env.DB.batch([
+  const [shopRes, menuRes, outRes, soldRes, dishRes] = await env.DB.batch([
     env.DB.prepare(`SELECT s.* FROM shops s WHERE ${shown}`),
     env.DB.prepare(
       `SELECT m.id, m.shop_id, m.name, m.description, m.price, m.image_key, m.available, m.options, m.ingredients
@@ -44,10 +57,17 @@ export async function foodIndex(env: Env): Promise<Index> {
     env.DB.prepare("SELECT id FROM ingredients WHERE available = 0"),
     ...(keepSold
       ? []
-      : [env.DB.prepare("SELECT shop_id, COUNT(*) AS n FROM orders WHERE status = 'completed' AND created_at > ? GROUP BY shop_id").bind(t - 30 * 86400)]),
+      : [
+          env.DB.prepare("SELECT shop_id, COUNT(*) AS n FROM orders WHERE status = 'completed' AND created_at > ? GROUP BY shop_id").bind(t - 30 * 86400),
+          env.DB.prepare(
+            `SELECT i.menu_item_id AS id, SUM(i.qty) AS n FROM orders o JOIN order_items i ON i.order_id = o.id
+             WHERE o.status = 'completed' AND o.created_at > ? GROUP BY i.menu_item_id`
+          ).bind(t - 30 * 86400),
+        ]),
   ]);
   const out = new Set((outRes.results as { id: string }[]).map((r) => r.id));
   const sold = keepSold ? old.sold : new Map((soldRes.results as { shop_id: string; n: number }[]).map((r) => [r.shop_id, r.n]));
+  const dishes = keepSold ? old.dishes : new Map((dishRes.results as { id: string; n: number }[]).map((r) => [r.id, r.n]));
   const names = new Map<string, string[]>();
   const menuRows = menuRes.results as {
     id: string;
@@ -89,9 +109,28 @@ export async function foodIndex(env: Env): Promise<Index> {
     rating: s.rating_count ? (s.rating_sum ?? 0) / s.rating_count : null,
     orders: sold.get(s.id) ?? 0,
   }));
-  const next = { at: t, soldAt: keepSold ? old.soldAt : t, sold, shops, menus, rows };
+  const next = { at: t, soldAt: keepSold ? old.soldAt : t, sold, dishes, shops, menus, rows, top: topItems([...rows.values()], dishes) };
   CACHE.set(env.DB, next);
   return next;
+}
+
+/** เมนูขายดีของแต่ละร้าน เฉพาะที่ยังสั่งได้ · ขายเท่ากันหรือยังไม่เคยขาย = ตามลำดับที่ร้านจัด */
+function topItems(rows: Row[], dishes: Map<string, number>) {
+  const by = new Map<string, Row[]>();
+  for (const r of rows) if (r.available) by.set(r.shop_id, [...(by.get(r.shop_id) ?? []), r]);
+  const n = (r: Row) => dishes.get(r.id) ?? 0;
+  const drink = (r: Row) => dishOf(r.name)?.group === "ชานม กาแฟ";
+  // น้ำของร้านข้าวขายดีกว่าจานหลักได้ แต่ไม่ใช่สิ่งที่บอกว่าร้านขายอะไร จึงอยู่ท้าย
+  const side = (r: Row, list: Row[]) => Number(drink(r) && list.filter(drink).length * 2 <= list.length);
+  return new Map(
+    [...by].map(([shop, list]): [string, TopItem[]] => [
+      shop,
+      list
+        .sort((a, b) => side(a, list) - side(b, list) || n(b) - n(a))
+        .slice(0, TOP_ITEMS)
+        .map(({ id, name, price, image_url }) => ({ id, name, price, image_url })),
+    ])
+  );
 }
 
 /** หมวดของร้านในรายการร้าน · ร้านทดลองไม่อยู่ในดัชนี ใช้หมวดที่ร้านเลือกไว้ */
@@ -99,4 +138,10 @@ export async function groupsByShop(env: Env) {
   const { shops } = await foodIndex(env);
   const by = new Map(shops.map((s) => [s.id, s.groups]));
   return (s: Shop) => by.get(s.id) ?? groupsOf(s, []);
+}
+
+/** เมนูขายดีไม่เกิน 3 อย่างของแต่ละร้าน (การ์ดร้านหน้าแรก) · ร้านทดลองไม่อยู่ในดัชนี = ว่าง */
+export async function topItemsByShop(env: Env) {
+  const { top } = await foodIndex(env);
+  return (s: Shop) => top.get(s.id) ?? [];
 }

@@ -10,6 +10,8 @@ struct ShopView: View {
     @State var error: String?
     @State var category = "all"
     @State var picking: MenuItem?
+    /// เมนูที่แตะมาจากการ์ดร้าน: เปิดให้เลือกครั้งเดียวเมื่อเมนูมาแล้ว
+    @State private var opens: String?
     @State var showLogin = false
     @State var confirmBlock = false
     @Environment(\.dismiss) var dismiss
@@ -26,8 +28,9 @@ struct ShopView: View {
     @State private var token: OpenShop
 
     /// เคยเปิดร้านนี้แล้ว = เห็นเมนูทันที แล้ว load() โหลดของใหม่มาแทน
-    init(shopId: String) {
+    init(shopId: String, open item: String? = nil) {
         self.shopId = shopId
+        _opens = State(initialValue: item)
         _token = State(initialValue: OpenShop(shopId))
         _data = State(initialValue: APIClient.shared.last("/shops/\(shopId)"))
     }
@@ -254,6 +257,10 @@ struct ShopView: View {
         do {
             let next: ShopDetail = try await APIClient.shared.fetch("/shops/\(shopId)")
             if data != next { data = next }
+            if let id = opens {
+                opens = nil
+                if next.shop.isOpen, let item = next.items.first(where: { $0.id == id }), item.isAvailable { picking = item }
+            }
         } catch {
             self.error = error.localizedDescription
         }

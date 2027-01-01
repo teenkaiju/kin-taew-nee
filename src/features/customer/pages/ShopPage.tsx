@@ -132,7 +132,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
     history.replaceState(history.state, "", location.pathname + (rest ? `?${rest}` : "") + location.hash);
   }, [data, fresh, shopId]);
 
-  // มาจากผลค้นหาเมนู (#item-…) → เลื่อนไปที่เมนูนั้น
+  // มาจากเมนูในการ์ดร้านหรือผลค้นหา (#item-…) → เลื่อนไปที่เมนูนั้น แล้วเปิดให้เลือกเลยถ้ายังสั่งได้ (มือถือ)
   const jumped = useRef(false);
   useEffect(() => {
     if (!data || jumped.current || !location.hash.startsWith("#item-")) return;
@@ -140,7 +140,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
     const el = document.getElementById(location.hash.slice(1));
     el?.scrollIntoView({ block: "center" });
     el?.classList.add("flash");
-  }, [data]);
+    const item = data.items.find((i) => `#item-${i.id}` === location.hash);
+    if (!wide && data.shop.is_open && item?.available) setOpen(item);
+  }, [data, wide]);
 
   const { count, total } = useMemo(() => {
     const lines = cartLines(data, cart);

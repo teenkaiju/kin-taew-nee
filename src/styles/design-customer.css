@@ -1070,10 +1070,6 @@ button.refund-slip {
   justify-content: flex-start;
   gap: 10px;
 }
-.cust .home-sub {
-  font-size: 13px;
-  color: #a8a29e;
-}
 .cust .home-hero .icon-circle {
   position: relative;
   width: 48px;
@@ -1363,16 +1359,6 @@ button.refund-slip {
 .cust .home-login:hover {
   color: #fff;
 }
-.home-greet h1 {
-  margin: 0;
-  font-size: 26px;
-  font-weight: 800;
-  line-height: 1.25;
-}
-.cust .home-sub {
-  color: var(--muted);
-  font-size: 14px;
-}
 .home-search-row {
   display: flex;
   gap: 10px;
@@ -1524,6 +1510,21 @@ button.refund-slip {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.popular-sub {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.popular-sub b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.popular-way {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ok);
+}
 .popular-img {
   height: 110px;
   border-radius: 12px;
@@ -1563,6 +1564,133 @@ button.refund-slip {
   background: rgb(17 17 17 / 0.8);
   color: #fff;
   font-size: 11px;
+  font-weight: 600;
+}
+/* ป้ายในการ์ดร้าน: คิว วิธีรับ คะแนน */
+.shop-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  /* ใช้ที่ใต้หัวใจด้วย ป้ายจะได้อยู่แถวเดียว */
+  margin-right: -40px;
+}
+.shop-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 14px;
+  background: #f0f0f0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.shop-tag.free {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.shop-tag.busy {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.shop-tag.quiet,
+.shop-tag small {
+  color: var(--muted);
+}
+.shop-tag small {
+  font-size: inherit;
+  font-weight: 400;
+}
+.shop-tag i {
+  font-style: normal;
+  color: #f59e0b;
+}
+.shop-fee {
+  margin-right: -40px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cust .shop-card-wrap {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cust .shop-card-wrap .shop-card {
+  padding-right: 52px;
+}
+.cust .shop-card-wrap .fav-btn {
+  top: 4px;
+  bottom: auto;
+}
+.shop-name {
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-name ~ .ad-tag {
+  flex: none;
+}
+
+/* เมนูขายดีในการ์ดร้าน ปัดดูได้ */
+.shop-top {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px 12px;
+  border-radius: 0 0 16px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.shop-top::-webkit-scrollbar {
+  display: none;
+}
+.shop-top.off {
+  opacity: 0.7;
+}
+.shop-top a {
+  flex: none;
+  width: 148px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #f6f6f6;
+  color: var(--ink);
+}
+.shop-top .pic {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ececec;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+.shop-top .pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.shop-top .txt {
+  min-width: 0;
+  display: grid;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.shop-top .txt span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-top b {
   font-weight: 600;
 }
 .cust .queue-tag {

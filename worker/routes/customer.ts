@@ -1,7 +1,7 @@
 import { extrasOf, receiptOf } from "../services/receipt.ts";
 import { orderChats } from "../services/pick.ts";
 import { deviceOf } from "./ads.ts";
-import { groupsByShop } from "../services/food-index.ts";
+import { groupsByShop, topItemsByShop } from "../services/food-index.ts";
 import { isCustomerBlocked } from "../services/blocks.ts";
 import { openChat, openChatRows } from "../lib/chat-crypt.ts";
 import { Hono, type Context } from "hono";
@@ -63,9 +63,11 @@ const customer = new Hono<AppEnv>();
 /** รายการร้าน (หน้าแรก) จากแถวใน shops */
 async function shopSummaries(env: AppEnv["Bindings"], rows: Shop[]) {
   const [sponsored, queues, groups] = await Promise.all([sponsoredShopIds(env), queueCounts(env, now()), groupsByShop(env)]);
+  const top = await topItemsByShop(env); // ดัชนีเดียวกับ groupsByShop อยู่ในหน่วยความจำแล้ว
   return rows.map((s) => ({
     ...publicShop(s),
     groups: groups(s),
+    top_items: top(s),
     delivery_summary: deliverySummary(s.delivery_config),
     sponsored: sponsored.has(s.id),
     queue_count: queues.get(s.id) ?? 0,

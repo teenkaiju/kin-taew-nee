@@ -56,24 +56,28 @@ struct SearchNote: View {
     }
 }
 
-/// การ์ดร้านในผลค้นหา: การ์ดร้านเดิม + เมนูที่ตรงคำค้นไม่เกิน 3 อย่างในการ์ดเดียวกัน
+/// การ์ดร้านพร้อมเมนูในการ์ดเดียวกัน: ผลค้นหา = เมนูที่ตรงคำค้นไม่เกิน 3 อย่าง · หน้าแรกบนมือถือ = เมนูขายดี ปัดดูได้
 struct FoundShopCard: View {
     let shop: ShopSummary
     let distance: String?
     let hit: FoundShop?
     let fav: Bool
+    var ad = false
     let onFav: () -> Void
+    @Environment(\.screen) private var screen
 
     private static let most = 3
     private var menus: ArraySlice<FoundMenu> { (hit?.items ?? []).prefix(Self.most) }
+    private var top: [ShopSummary.TopItem] { screen.wide || hit != nil ? [] : shop.topItems ?? [] }
     private var more: Int { (hit?.count ?? 0) - menus.count }
 
     var body: some View {
         VStack(spacing: 0) {
             NavigationLink(value: Route.shop(shop.id)) {
-                ShopCard(shop: shop, distance: distance, fav: fav, bare: true, onFav: onFav)
+                ShopCard(shop: shop, distance: distance, fav: fav, ad: ad, onFav: onFav)
             }
             .buttonStyle(.plain)
+            if !top.isEmpty { topRow }
             if !menus.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(menus) { m in
@@ -89,6 +93,44 @@ struct FoundShopCard: View {
             }
         }
         .cardSurface(radius: Theme.radius, shadow: 0.05, blur: 8, y: 3)
+    }
+
+    private var topRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(top) { m in
+                    NavigationLink(value: Route.menu(shop: shop.id, item: m.id)) {
+                        HStack(spacing: 8) {
+                            Group {
+                                if let path = m.imageUrl { RemoteImage(path: path) } else {
+                                    Theme.fill.overlay { Image(systemName: "fork.knife").font(.footnote).foregroundStyle(Theme.muted) }
+                                }
+                            }
+                            .frame(width: 44, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(m.name).font(.kFootnote)
+                                Text(baht(m.price)).font(.kFootnote.weight(.semibold))
+                            }
+                            .foregroundStyle(Theme.ink).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(6)
+                        .frame(width: 148)
+                        .background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint("ดูเมนูนี้")
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+        .padding(.bottom, 12)
+        .opacity(shop.isOpen ? 1 : 0.7)
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: Theme.radius, bottomTrailingRadius: Theme.radius, style: .continuous))
+        .accessibilityLabel("เมนูขายดีของ \(shop.name)")
     }
 
     private func menuRow(_ m: FoundMenu) -> some View {

@@ -94,6 +94,9 @@ const PATHS = {
   heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
   tag: "M3.5 12V4.500H11l9.5 9.5-7.5 7.500zM8 8.500v.1",
   store: "M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5",
+  bike: "M6 18a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M18 18a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M6 14.5l4-6h5l3 6M10 8.5l3 6H6M14 6h3",
+  bag: "M5 8h14v12H5zM9 8a3 3 0 0 1 6 0",
+  dine: "M8 3v18M5 3v5a3 3 0 0 0 6 0V3M16 21v-8c-2-1-2-9 1-10v18",
   table: "M3 9h18M5 9v11M19 9v11M8 9V4h8v5",
 } as const;
 export type PhIconName = keyof typeof PATHS;
