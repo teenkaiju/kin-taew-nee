@@ -57,6 +57,8 @@ import androidx.compose.material.icons.outlined.LunchDining
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.RamenDining
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.RiceBowl
+import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Storefront
@@ -106,8 +108,6 @@ import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.Banner
 import com.kintaewnee.customer.store.Ads
 import com.kintaewnee.customer.api.BannersResponse
-import com.kintaewnee.customer.api.MenuHit
-import com.kintaewnee.customer.api.SearchResponse
 import com.kintaewnee.customer.api.ShopSummary
 import com.kintaewnee.customer.api.ShopsResponse
 import com.kintaewnee.customer.store.Safety
@@ -122,6 +122,7 @@ import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Finder
 import com.kintaewnee.customer.ui.components.GAP
 import com.kintaewnee.customer.ui.components.InfoChip
+import com.kintaewnee.customer.ui.components.LoadError
 import com.kintaewnee.customer.ui.components.Loading
 import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.NoteBox
@@ -143,14 +144,16 @@ import com.kintaewnee.customer.ui.theme.medium
 import com.kintaewnee.customer.ui.theme.semibold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.net.URLEncoder
 import java.util.Locale
 
 private val methods = listOf("all" to "ทั้งหมด", "pickup" to "รับที่ร้าน", "delivery" to "ร้านส่ง", "dinein" to "กินที่ร้าน")
 private val cuisines: List<Pair<String, ImageVector>> = listOf(
+    // ชื่อตรงกับ FOOD_GROUPS ใน shared/dishes.ts
     "ข้าวมันไก่" to Icons.Outlined.Restaurant,
+    "ข้าวราด" to Icons.Outlined.RiceBowl,
     "ก๋วยเตี๋ยว" to Icons.Outlined.RamenDining,
     "ตามสั่ง" to Icons.Outlined.LunchDining,
+    "อีสาน" to Icons.Outlined.Whatshot,
     "ชานม กาแฟ" to Icons.Outlined.LocalCafe,
     "ของหวาน" to Icons.Outlined.Cake,
     "ของทานเล่น" to Icons.Outlined.EmojiFoodBeverage,
@@ -179,7 +182,8 @@ fun HomeScreen() {
     // เริ่มจากของที่เห็นล่าสุด: กลับจากหน้าร้านหรือสลับแท็บมาแล้วอยู่ตำแหน่งเดิมทันที แล้วโหลดของใหม่มาแทน
     var shops by remember { mutableStateOf(Api.last<ShopsResponse>("/shops")?.shops) }
     var banners by remember { mutableStateOf(Api.last<BannersResponse>("/banners")?.banners.orEmpty()) }
-    var hits by remember { mutableStateOf<List<MenuHit>>(emptyList()) }
+    var found by remember { mutableStateOf<FoodFound?>(null) }
+    var searchError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     // คำค้นอยู่ที่ Finder เพราะจอกว้างพิมพ์จากแถบบน
@@ -212,12 +216,13 @@ fun HomeScreen() {
     // เข้าหรือออกจากระบบ: ที่อยู่ที่บันทึกไว้เปลี่ยน ชื่อ "สั่งจาก" จึงต้องหาใหม่
     LaunchedEffect(me?.user?.id) { loc.refreshSpot() }
     if (naming) PlaceNameSheet { naming = false }
-    // ค้นหาเมนูทุกร้าน (หน่วง 300ms ระหว่างพิมพ์)
+    // จอกว้างพิมพ์จากแถบบน: รายการร้านกลายเป็นร้านที่ตรงคำค้น (หน่วงระหว่างพิมพ์ ผลเดิมค้างไว้จนผลใหม่มา)
     LaunchedEffect(q) {
         val term = q.trim()
-        if (term.isEmpty()) { hits = emptyList(); return@LaunchedEffect }
-        delay(300)
-        hits = runCatching { Api.get<SearchResponse>("/search?q=" + URLEncoder.encode(term, "UTF-8")).items }.getOrDefault(emptyList())
+        searchError = null
+        if (term.isEmpty()) { found = null; return@LaunchedEffect }
+        delay(250)
+        try { found = FoodFound(term, FoodFound.reply(term), shops.orEmpty(), isDemo) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { searchError = e.message }
     }
 
     // แบนเนอร์: เฉพาะร้านที่เปิดและสั่งได้จากตำแหน่งนี้ แล้วสุ่มลำดับถ่วงน้ำหนัก (ผลสุ่มต่อแบนเนอร์คงที่ตลอดการเปิดหน้า)
@@ -239,22 +244,23 @@ fun HomeScreen() {
     }
     // มือถือค้นหาที่หน้าค้นหา คำที่พิมพ์ค้างบนจอกว้างไม่กรองรายการ
     val screen = LocalScreen.current
-    val needle = if (screen.wide) q.trim().lowercase() else ""
-    val shown = remember(shops, method, openOnly, favOnly, if (favOnly) favIds else null, cuisine, needle, sortBy, location) {
+    val searching = screen.wide && q.isNotBlank()
+    val shown = remember(shops, method, openOnly, favOnly, if (favOnly) favIds else null, cuisine, searching, found, sortBy, location) {
         val far = HashMap<String, Double>()
         shops.orEmpty().filter { s ->
             (method == "all" || s.methods.has(method)) && (!openOnly || s.isOpen) && (!favOnly || s.id in favIds) &&
-                (cuisine == null || s.cuisine == cuisine) &&
-                (needle.isEmpty() || s.name.lowercase().contains(needle) || s.description.lowercase().contains(needle))
+                (if (searching) found?.has(s.id) == true else cuisine == null || cuisine in s.kinds)
         }.onEach { far[it.id] = loc.distance(it.lat, it.lng) ?: 1e9 }.sortedWith { a, b ->
             // ร้านเปิดก่อนเสมอ → (เลือกเรียง) คิวน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
             if (a.isOpen != b.isOpen) return@sortedWith if (a.isOpen) -1 else 1
             if (sortBy == "wait" && a.queueCount != b.queueCount) return@sortedWith a.queueCount.compareTo(b.queueCount)
+            val f = found
+            if (searching && sortBy != "near" && f != null) return@sortedWith f.order(a.id).compareTo(f.order(b.id))
             far.getValue(a.id).compareTo(far.getValue(b.id))
         }
     }
     // การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงตัวกรอง ไม่เกิน 2 ร้าน) · ร้านเดียวกันยังอยู่ตำแหน่งจริงด้านล่างแบบไม่มีป้าย
-    val adShops = remember(shown) { shown.filter { it.sponsored == true && it.isOpen }.take(Ads.AD_CARDS) }
+    val adShops = remember(shown) { if (searching && found?.isEmpty != false) emptyList() else shown.filter { it.sponsored == true && it.isOpen }.take(Ads.AD_CARDS) }
     val openCount = remember(shops) { shops?.count { it.isOpen } ?: 0 }
     val greeting = when {
         shops == null -> "วันนี้กินอะไรดี?"
@@ -265,7 +271,8 @@ fun HomeScreen() {
 
     val listHead: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val f = found
+            if (searching) { if (f != null) SearchNote(f, shown.size) } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(cuisine ?: "ร้านทั้งหมด", style = KType.title3, color = c.ink, modifier = Modifier.weight(1f))
                 if (location == null) TextButton(onClick = { askLocation() }) {
                     Icon(Icons.Outlined.LocationSearching, null, tint = c.brand, modifier = Modifier.size(16.dp))
@@ -277,9 +284,10 @@ fun HomeScreen() {
                 Text(locError!!, style = KType.footnote, color = c.muted)
                 if (locDenied) SettingsLinkButton()
             }
-            ErrorBanner(error)
-            if (shops == null && error == null) Loading()
-            else if (shown.isEmpty()) EmptyState(
+            val e = error
+            if (e != null && shops == null && !searching) LoadError(e) { load() } else ErrorBanner(e ?: searchError)
+            if ((shops == null && e == null) || (searching && f == null && searchError == null)) Loading()
+            else if (shown.isEmpty() && shops != null && !(searching && f?.isEmpty != false)) EmptyState(
                 if (favOnly && favIds.isEmpty()) "ยังไม่มีร้านโปรด" else "ยังไม่มีร้านที่ตรงกับที่ค้นหา",
                 if (favOnly && favIds.isEmpty()) "กดรูปหัวใจที่ร้านเพื่อเก็บไว้" else null,
                 Icons.Outlined.Storefront,
@@ -288,15 +296,15 @@ fun HomeScreen() {
     }
     val shopCard: @Composable (ShopSummary, Boolean, Modifier) -> Unit = { s, ad, m ->
         if (ad) LaunchedEffect(s.id) { Ads.seeAdCard(s.id) }
-        ShopCard(
-            s, distance = loc.distanceText(s.lat, s.lng), fav = s.id in favIds, modifier = m, ad = ad,
-            onFav = {
-                if (me?.user != null) {
-                    if (!ad) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    AppState.favorites.toggle(s.id)
-                } else nav.navigate(Routes.LOGIN)
-            },
-        ) {
+        val onFav = {
+            if (me?.user != null) {
+                if (!ad) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                AppState.favorites.toggle(s.id)
+            } else nav.navigate(Routes.LOGIN)
+        }
+        val hit = if (searching && !ad) found?.hit(s.id) else null
+        if (hit != null) FoundShopCard(s, loc.distanceText(s.lat, s.lng), hit, s.id in favIds, m, onFav) { nav.navigate(Routes.shop(s.id)) }
+        else ShopCard(s, distance = loc.distanceText(s.lat, s.lng), fav = s.id in favIds, modifier = m, ad = ad, onFav = onFav) {
             if (ad) Ads.tapAdCard(s.id)
             nav.navigate(Routes.shop(s.id))
         }
@@ -327,9 +335,7 @@ fun HomeScreen() {
                             )
                         }
                     }
-                    if (needle.isNotEmpty()) {
-                        if (hits.isNotEmpty()) item(key = "hits") { MenuResults(q, hits) }
-                    } else {
+                    if (!searching) {
                         if (!screen.roomy) item(key = "live") {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (uid != null) LiveOrderBar(uid, Modifier.weight(1f))
@@ -343,7 +349,7 @@ fun HomeScreen() {
                                         Text("หมวดหมู่", style = KType.title3, color = c.ink, modifier = Modifier.weight(1f))
                                         if (cuisine != null) Text("ดูทั้งหมด", style = KType.subheadline.medium(), color = c.brand, modifier = Modifier.clip(CircleShape).clickable { cuisine = null }.padding(horizontal = 10.dp, vertical = 4.dp))
                                     }
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         cuisines.forEach { (name, icon) -> CuisineButton(name, icon, cuisine == name) { pickCuisine(name) } }
                                     }
                                 }
@@ -537,40 +543,15 @@ private fun SectionTitle(title: String, trailing: String? = null, action: () -> 
     }
 }
 
+/** การ์ดร้านในรายการ: รูปซ้าย ข้อมูลขวา หัวใจมุมขวา · bare = อยู่ในการ์ดอื่นแล้ว ไม่ต้องมีพื้นและเงาของตัวเอง */
 @Composable
-private fun MenuResults(q: String, hits: List<MenuHit>) {
-    val c = K.colors
-    val nav = LocalNav.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle("เมนูที่ตรงกับ \"$q\"")
-        val list = hits.sortedByDescending { if (it.shopOpen && it.available) 1 else 0 }.take(20)
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(list, key = { it.id }) { h ->
-                val ok = h.shopOpen && h.available
-                Column(
-                    Modifier.width(160.dp).clip(RoundedCornerShape(K.radius)).background(c.surface)
-                        .clickable { nav.navigate(Routes.shop(h.shopId)) }.padding(10.dp).alpha(if (ok) 1f else 0.55f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    RemoteImage(h.imageUrl, Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(14.dp)))
-                    Text(h.name, style = KType.subheadline.semibold(), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(h.shopName, style = KType.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (!h.available) "หมดแล้ว" else if (!h.shopOpen) "ร้านปิดอยู่" else baht(h.price), style = KType.subheadline.semibold(), color = c.ink)
-                }
-            }
-        }
-    }
-}
-
-/** การ์ดร้านในรายการ: รูปซ้าย ข้อมูลขวา หัวใจมุมขวา */
-@Composable
-fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modifier = Modifier, ad: Boolean = false, onFav: () -> Unit, onClick: () -> Unit) {
+fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modifier = Modifier, ad: Boolean = false, bare: Boolean = false, onFav: () -> Unit, onClick: () -> Unit) {
     val c = K.colors
     val dark = K.colors.dark
     Row(
         modifier.fillMaxWidth()
-            .then(if (dark) Modifier else Modifier.shadow(5.dp, RoundedCornerShape(K.radius), ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.06f)))
-            .clip(RoundedCornerShape(K.radius)).background(c.surface).clickable(onClick = onClick)
+            .then(if (dark || bare) Modifier else Modifier.shadow(5.dp, RoundedCornerShape(K.radius), ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.06f)))
+            .then(if (bare) Modifier else Modifier.clip(RoundedCornerShape(K.radius)).background(c.surface)).clickable(onClick = onClick)
             .padding(12.dp).alpha(if (shop.isOpen) 1f else 0.7f),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -585,7 +566,7 @@ fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modif
                 Spacer(Modifier.weight(1f))
                 RatingLabel(shop.rating, shop.ratingCount)
             }
-            val sub = listOfNotNull(shop.cuisine ?: shop.description, distance).filter { it.isNotEmpty() }.joinToString(" · ")
+            val sub = listOfNotNull(shop.kinds.joinToString(", ").ifEmpty { shop.description }, distance).filter { it.isNotEmpty() }.joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 InfoChip(
