@@ -26,6 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.ClosureNotice
@@ -36,7 +39,9 @@ import com.kintaewnee.customer.api.ShopDetail
 import com.kintaewnee.customer.ui.components.Card
 import com.kintaewnee.customer.ui.components.Loading
 import com.kintaewnee.customer.ui.components.NoteBox
+import com.kintaewnee.customer.ui.components.P
 import com.kintaewnee.customer.ui.components.Tone
+import com.kintaewnee.customer.ui.components.tuck
 import com.kintaewnee.customer.ui.nowSec
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
@@ -59,7 +64,7 @@ import com.kintaewnee.customer.ui.Routes
 
 // เวลาเปิดร้าน วันหยุด โหมดยุ่ง รีวิว (เหมือน ShopPage บนเว็บ + shared/hours.ts, shared/closures.ts)
 
-private val DAY_TH = listOf("อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์")
+val DAY_TH = listOf("อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์")
 private val TH = Locale("th", "TH")
 
 fun fmtMinute(m: Int): String = String.format(Locale.US, "%02d:%02d", m / 60, m % 60)
@@ -190,7 +195,7 @@ private fun ReviewReport(id: String, hasReply: Boolean) {
     var part by remember(id) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     if (note != null) Text(note.orEmpty(), style = KType.footnote, color = c.muted, modifier = Modifier.padding(vertical = 12.dp))
-    else Box(Modifier.heightIn(min = 44.dp).clickable { if (me?.user == null) nav.navigate(Routes.LOGIN) else part = if (hasReply) "" else "review" }, Alignment.CenterStart) {
+    else Box(Modifier.tuck(6.dp).heightIn(min = 48.dp).clickable { if (me?.user == null) nav.navigate(Routes.LOGIN) else part = if (hasReply) "" else "review" }, Alignment.CenterStart) {
         Text("แจ้งรีวิวนี้", style = KType.footnote, color = c.muted)
     }
     val p = part ?: return
@@ -221,7 +226,36 @@ private fun ReviewReport(id: String, hasReply: Boolean) {
 private fun ReportLine(text: String, onClick: () -> Unit) =
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick), Alignment.CenterStart) { Text(text, style = KType.body, color = K.colors.ink) }
 
-/** รีวิวของร้าน + คำตอบจากร้าน */
+/** วันที่รีวิว: เดือนนี้บอกวันที่ นอกนั้นบอกว่ากี่วัน กี่เดือน หรือกี่ปีที่แล้ว */
+fun reviewDate(sec: Long, now: Long = nowSec()): String {
+    val zone = java.time.ZoneId.of("Asia/Bangkok")
+    fun day(s: Long) = java.time.Instant.ofEpochSecond(s).atZone(zone).toLocalDate()
+    val d = day(sec)
+    val today = day(now)
+    if (d.year == today.year && d.month == today.month) return SimpleDateFormat("d MMM", TH).apply { timeZone = TimeZone.getTimeZone("Asia/Bangkok") }.format(Date(sec * 1000))
+    val days = java.time.temporal.ChronoUnit.DAYS.between(d, today).coerceAtLeast(1)
+    return if (days < 30) "$days วันที่แล้ว" else if (days < 365) "${days / 30} เดือนที่แล้ว" else "${days / 365} ปีที่แล้ว"
+}
+
+/** รีวิว 1 อัน: ดาว ชื่อ (เซิร์ฟเวอร์ย่อมาแล้ว) วันที่ ป้าย ข้อความ คำตอบ */
+@Composable
+fun ReviewItem(r: Review) {
+    val c = K.colors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Box(Modifier.semantics { contentDescription = "${r.rating} ดาว" }) { Stars(r.rating.toDouble(), 16) }
+            Text("${r.name} · ${reviewDate(r.createdAt)}", style = KType.footnote, color = c.muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
+        ReviewTagLine(r.tags)
+        if (!r.body.isNullOrBlank()) Text(r.body, style = KType.callout, color = c.ink)
+        listOf("ร้านตอบ" to r.reply, "ทีมงานกินแถวนี้ตอบ" to r.teamReply).forEach { (who, text) ->
+            if (!text.isNullOrBlank()) Text("$who: $text", style = KType.footnote, color = c.ink, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.tile).padding(horizontal = 12.dp, vertical = 8.dp))
+        }
+        r.id?.let { ReviewReport(it, !r.reply.isNullOrBlank()) }
+    }
+}
+
+/** รีวิวของร้าน + คำตอบจากร้าน (จอกว้าง) */
 @Composable
 fun ReviewsSection(shopId: String, count: Int) {
     val c = K.colors
@@ -235,23 +269,7 @@ fun ReviewsSection(shopId: String, count: Int) {
             Text("รีวิว ($count)", style = KType.headline, color = c.ink)
             val l = list
             if (l == null) Loading() else l.forEachIndexed { i, r ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Stars(r.rating.toDouble())
-                        Text("${r.name} · ${SimpleDateFormat("d MMM", TH).format(Date(r.createdAt * 1000))}", style = KType.footnote, color = c.muted)
-                    }
-                    ReviewTagLine(r.tags)
-                    if (!r.body.isNullOrBlank()) Text(r.body, style = KType.body, color = c.ink)
-                    if (!r.reply.isNullOrBlank()) Text(
-                        "ร้านตอบ: ${r.reply}", style = KType.footnote, color = c.ink,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.bgSoft).padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                    if (!r.teamReply.isNullOrBlank()) Text(
-                        "ทีมงานกินแถวนี้ตอบ: ${r.teamReply}", style = KType.footnote, color = c.ink,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.bgSoft).padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                    r.id?.let { ReviewReport(it, !r.reply.isNullOrBlank()) }
-                }
+                ReviewItem(r)
                 if (i < l.lastIndex) HorizontalDivider(color = c.line, thickness = 0.5.dp)
             }
         }

@@ -231,10 +231,13 @@ fun dial(ctx: android.content.Context, phone: String) {
     runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + phone.filter { it.isDigit() || it == '+' }))) }
 }
 
-fun wayTo(ctx: android.content.Context, d: OrderDetail) {
-    val at = "${d.shop.lat},${d.shop.lng}"
+fun wayTo(ctx: android.content.Context, d: OrderDetail) = wayTo(ctx, d.shop.name, d.shop.lat, d.shop.lng)
+
+/** เปิดแอปแผนที่ของเครื่องที่ตำแหน่งร้าน */
+fun wayTo(ctx: android.content.Context, name: String, lat: Double?, lng: Double?) {
+    val at = "$lat,$lng"
     fun open(u: String) = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) }
-    open("geo:$at?q=$at(${android.net.Uri.encode(d.shop.name)})").onFailure { open("https://www.google.com/maps/dir/?api=1&destination=$at") }
+    open("geo:$at?q=$at(${android.net.Uri.encode(name)})").onFailure { open("https://www.google.com/maps/dir/?api=1&destination=$at") }
 }
 
 /** แผ่นใหญ่บนสุด: ปิ่นโตเติมตามขั้น · พร้อมแล้ว = แผ่นส้มกับรหัสรับ */
