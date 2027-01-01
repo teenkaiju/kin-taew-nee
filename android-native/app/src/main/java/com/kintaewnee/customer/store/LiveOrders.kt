@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationCompat
 import com.kintaewnee.customer.MainActivity
 import com.kintaewnee.customer.R
@@ -270,6 +271,8 @@ object SlipAsk {
 fun SlipAsked(id: String, pick: () -> Unit) {
     val ask by SlipAsk.slip.collectAsState()
     val run by rememberUpdatedState(pick)
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { SlipReader.warm(ctx) }
     DisposableEffect(id) {
         SlipAsk.visible += id
         onDispose { SlipAsk.visible -= id }

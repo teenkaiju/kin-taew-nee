@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.kintaewnee.customer.api.RestQr
 import com.kintaewnee.customer.store.QrImage
 import com.kintaewnee.customer.store.SlipAsk
+import com.kintaewnee.customer.store.SlipReader
 
 // ส่วนเสริมของหน้าออเดอร์ให้ตรงกับเว็บ (FEATURES.md): คืนเงิน · ข้อพิพาท · คิว · สลิปช้า · โทร/แชท · สั่งซ้ำ · โต๊ะ
 
@@ -358,6 +359,7 @@ fun PayRestCard(orderId: String, rest: OrderDetail.SlipCheck.Rest) {
     val sent = sentNow || rest.sent == true
     LaunchedEffect(orderId, sent) {
         if (sent || qr != null) return@LaunchedEffect
+        SlipReader.warm(ctx)
         try {
             val r = Api.get<RestQr>("/orders/$orderId/rest-qr")
             name = r.promptpayName

@@ -66,7 +66,16 @@ tidy() { adb shell "run-as $PKG kill -10 \$(pidof $PKG)" || echo "tidy ไม่
 TABS=(หน้าแรก จับฉลาก ออเดอร์ แชท บัญชี)
 tab() { tap "${TABS[$1]}" last 3; }
 
+# อ่านสลิปตัวอย่างในเครื่อง: เซิร์ฟเวอร์ทดสอบไม่มีไฟล์ตัวอ่าน (เว็บจริงใส่ตอน build) จึงวางให้ก่อน
+part_slip() {
+  mkdir -p dist/client/ocr/7; cp node_modules/@tesseract.js-data/{tha,eng}/4.0.0_best_int/*.traineddata.gz dist/client/ocr/7/ || bad "ไม่มีไฟล์ตัวอ่านสลิป"
+  for _ in $(seq 20); do [ "$(curl -s http://localhost:8787/ocr/7/tha.traineddata.gz | wc -c)" -gt 500000 ] && break; sleep 1; done
+  launch --ez ktn.slip_read true; for _ in $(seq 10); do dump; grep -q "ใช้เวลา" ui.xml && break; sleep 2; done
+  echo "SLIP $(texts)"; shot 08-slip-read
+  sees "โอนเงิน" "อ่านไทยบนสลิป"; sees "016360120355APP08417" "อ่านเลขที่รายการบนสลิป"; sees "179.00" "อ่านยอดบนสลิป"
+}
 part1() {
+  part_slip
   node scripts/ci-chat-photos.mjs shop2 ci-p2 4 || bad "ใส่รูปในแชทไม่ได้"
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
@@ -224,7 +233,10 @@ places_ready() {
 }
 part_places() {
   # GPS ของเครื่องจำลองใช้เวลากว่าจะได้ตำแหน่งครั้งแรก
-  login; for _ in $(seq 12); do adb emu geo fix 100.5160 13.8230 > /dev/null; sleep 4; dump; [ -n "$(at "หอทดสอบหลังมอ")" ] && break; done
+  # แอปหาตำแหน่งตอนเปิดครั้งเดียว: ป้อนพิกัดต่อเนื่องไว้เบื้องหลัง และรอบแรกหาไม่ทันให้เปิดแอปใหม่
+  while adb emu geo fix 100.5160 13.8230 > /dev/null 2>&1; do sleep 2; done & local gps=$!
+  for _ in 1 2 3; do login; for _ in $(seq 10); do dump; [ -n "$(at "หอทดสอบหลังมอ")" ] && break 2; sleep 4; done; done
+  kill $gps 2> /dev/null
   sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
   tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet
   # เลื่อนจากหัวข้อ ไม่ใช่บนแผนที่ (ลากแผนที่ = ย้ายหมุดไปที่อื่น)

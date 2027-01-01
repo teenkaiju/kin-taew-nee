@@ -42,10 +42,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderExtra
 import com.kintaewnee.customer.store.ImageEncoder
 import com.kintaewnee.customer.store.QrImage
+import com.kintaewnee.customer.store.SlipReader
 import com.kintaewnee.customer.ui.baht
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
@@ -63,6 +65,7 @@ import kotlinx.serialization.Serializable
 
 /** QR พร้อมเพย์ปัจจุบันของร้าน ยอดส่วนเพิ่มเท่านั้น · คืนรูปกับชื่อบัญชี */
 internal suspend fun loadExtraQr(orderId: String, extraId: String): Pair<Bitmap, String?> {
+    SlipReader.warm(AppState.context)
     val r = Api.get<ExtraQr>("/orders/$orderId/extras/$extraId/qr")
     return withContext(Dispatchers.Default) { QrImage.bitmap(r.payload) } to r.promptpayName
 }
@@ -73,8 +76,9 @@ internal suspend fun sendExtraSlip(ctx: Context, orderId: String, extraId: Strin
     val bmp = ImageEncoder.load(ctx, uri, 2400)
     val code = ImageEncoder.readQr(bmp)
     if (code.isEmpty()) throw IllegalStateException("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
+    val words = SlipReader.read(ctx, bmp)
     step("กำลังส่งสลิป…")
-    Api.uploadSlip("/orders/$orderId/extras/$extraId/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), code)
+    Api.uploadSlip("/orders/$orderId/extras/$extraId/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), code, words)
 }
 
 @Composable
