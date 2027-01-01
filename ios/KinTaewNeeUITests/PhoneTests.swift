@@ -114,7 +114,8 @@ final class PhoneTests: XCTestCase {
         // แถวเมนูในการ์ดร้าน: แตะแล้วเปิดเมนูนั้นเลย
         tap("ข้าวมันไก่ต้ม", "ในการ์ดร้านหน้าแรก")
         shot("03a-home-menu-open")
-        XCTAssertTrue(wait(20) { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ตะกร้า")).allElementsBoundByIndex.first { $0.isHittable } } != nil, "แตะเมนูในการ์ดแล้วไม่เปิดเมนู")
+        // เมนูนี้ต้องเลือกขนาดก่อน ปุ่มจึงยังไม่ใช่คำว่าใส่ตะกร้า
+        sees("เลือกขนาดก่อน", "แตะเมนูในการ์ดแล้วต้องเปิดเมนูนั้น")
         launch()
         home()
         sleep(1)
