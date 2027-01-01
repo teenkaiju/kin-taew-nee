@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.ApiError
-import com.kintaewnee.shop.api.Encoded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -45,6 +44,10 @@ object Outbox {
         val tries: Int = 0,
         /** หัวข้อเคส (ห้องทีมงาน) */
         val topic: String? = null,
+        /** รหัสข้อความที่ตอบ */
+        val replyTo: String? = null,
+        /** รหัสสติกเกอร์ */
+        val sticker: String? = null,
         /** เซิร์ฟเวอร์ไม่รับ: เหตุผล */
         val error: String? = null,
         /** ส่งถึงแล้ว: รหัสในห้อง (รอให้รายการที่โหลดมีข้อความนี้แล้วค่อยเอาออก ข้อความจึงไม่กระพริบ) */
@@ -55,7 +58,7 @@ object Outbox {
     private data class Draft(val text: String, val at: Long)
 
     /** รูปที่รอส่ง · preview = ของที่ Coil เปิดได้ (Uri หรือ Bitmap) */
-    class Photo(val preview: Any, val encode: suspend () -> Encoded)
+    class Photo(val preview: Any, val encode: suspend () -> ChatPhoto)
 
     private const val GIVE_UP = 600L
     private const val DRAFT_SEC = 86_400L
@@ -109,10 +112,10 @@ object Outbox {
     fun pending(path: String): List<Item> = items.filter { it.path == path }
     fun photo(id: String): Photo? = photos[id]
 
-    fun send(path: String, body: String, topic: String? = null, photo: Photo? = null) {
+    fun send(path: String, body: String, topic: String? = null, photo: Photo? = null, replyTo: String? = null, sticker: String? = null) {
         val text = body.trim()
         if (text.isEmpty()) return
-        val item = Item(UUID.randomUUID().toString(), path, text, now(), if (online) State.Sending else State.Queued, topic = topic)
+        val item = Item(UUID.randomUUID().toString(), path, text, now(), if (online) State.Sending else State.Queued, topic = topic, replyTo = replyTo, sticker = sticker)
         if (photo != null) photos[item.id] = photo
         items = items + item
         save()
@@ -230,8 +233,11 @@ object Outbox {
     }
 
     private suspend fun post(item: Item, attempt: Int): Api.Said {
-        val photo = photos[item.id] ?: return Api.say(item.path, mapOf("body" to item.body, "topic" to item.topic), item.id, attempt)
+        val photo = photos[item.id] ?: return Api.say(item.path, mapOf("body" to item.body, "topic" to item.topic, "reply_to" to item.replyTo, "kind" to item.sticker?.let { "sticker" }, "sticker" to item.sticker), item.id, attempt)
         val at = if (item.path.startsWith("/orders/")) item.path + "/photo" else item.path.removeSuffix("/messages") + "/photo"
-        return Api.sayPhoto(at + item.topic?.let { "?topic=$it" }.orEmpty(), photo.encode(), item.id, attempt)
+        val image = photo.encode()
+        val said = Api.sayPhoto(at + item.topic?.let { "?topic=$it" }.orEmpty(), image, item.id, attempt)
+        ChatPhotoStore.keep(image.thumb, if (item.path.startsWith("/orders/")) "${item.path}/${said.id}/photo" else "${at}s/${said.id}")
+        return said
     }
 }

@@ -120,6 +120,7 @@ import androidx.compose.ui.unit.sp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.R
 import com.kintaewnee.customer.api.*
+import com.kintaewnee.customer.api.oneLine
 import com.kintaewnee.customer.store.*
 import com.kintaewnee.customer.ui.*
 import com.kintaewnee.customer.ui.components.*
@@ -194,7 +195,7 @@ private fun ColumnScope.Track(d: OrderDetail, id: String, now: Long, error: Stri
             // แถวอื่น ๆ ของออเดอร์: แชท ใบเสร็จ โทร นำทาง แจ้งปัญหา
             RowGroup {
                 if (d.isTerminal) { InfoRow("แชทกับร้าน", icon = Icons.AutoMirrored.Outlined.Chat, onClick = { nav.navigate(Routes.chat(id)) }) { RowNext() }; RowLine() }
-                if (o.hasReceipt) { InfoRow("ดูใบเสร็จ", icon = Icons.Outlined.ReceiptLong, onClick = { nav.navigate(Routes.receipt(id)) }) { RowNext() }; RowLine() }
+                if (d.receipt != null) { InfoRow("ดูใบเสร็จ", icon = Icons.Outlined.ReceiptLong, onClick = { nav.navigate(Routes.receipt(id)) }) { RowNext() }; RowLine() }
                 d.shop.phone?.takeIf { it.isNotBlank() }?.let { p ->
                     InfoRow("โทรหาร้าน", icon = Icons.Outlined.Phone, onClick = { dial(ctx, p) }) { RowNext(p) }
                     RowLine()
@@ -331,11 +332,12 @@ private fun Items(d: OrderDetail) {
                 Column(Modifier.weight(1f)) {
                     Text(i.name, style = KType.body.medium(), color = c.ink)
                     i.optionsText?.takeIf { it.isNotBlank() }?.let { Text(it, style = KType.footnote, color = c.muted) }
-                    i.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = KType.footnote.semibold(), color = c.brandDark) }
+                    i.noted?.let { Text(it, style = KType.footnote.semibold(), color = c.brandDark) }
                 }
                 Text(baht(i.price * i.qty), style = KType.body, color = c.ink)
             }
         }
+        d.shopNotes.oneLine?.let { Text(it, style = KType.footnote.semibold(), color = c.brandDark) }
         RowLine(inset = 0.dp)
         val extra = d.extrasTotal ?: 0
         if (extra > 0) Row {
@@ -410,6 +412,8 @@ private fun ColumnScope.PhonePay(d: OrderDetail, live: Boolean, onCancel: () -> 
             }
         }
     }
+    val pick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    SlipAsked(o.id, pick)
     Box(Modifier.weight(1f)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             PayCard {
@@ -430,13 +434,14 @@ private fun ColumnScope.PhonePay(d: OrderDetail, live: Boolean, onCancel: () -> 
             }
             if (live) PaySteps("บันทึก QR แล้วเปิดแอปธนาคาร", if (name != null) "เช็กชื่อ $name แล้วโอน" else "เช็กชื่อร้านแล้วโอน", "กลับมาแนบสลิปตรงนี้")
             else PaySteps("โอนไปแล้ว ไม่ต้องโอนซ้ำ", "เปิดสลิปเต็มจากแอปธนาคาร", "กลับมาแนบสลิปตรงนี้")
+            PushPromptCard("เปิดแจ้งเตือน แล้วกดกลับมาแนบสลิปจากแถบบนของจอได้เลย")
             TextLink("ยกเลิกออเดอร์", onCancel, color = c.bad)
         }
         Toast(toast, { toast = null })
     }
     Footer {
         ErrorBanner(error)
-        PillButton("แนบสลิป", { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, icon = Icons.Filled.AttachFile, press = press, busyText = step)
+        PillButton("แนบสลิป", pick, icon = Icons.Filled.AttachFile, press = press, busyText = step)
     }
 }
 

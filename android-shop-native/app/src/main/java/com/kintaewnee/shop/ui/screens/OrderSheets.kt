@@ -98,9 +98,9 @@ private fun RefundSheet(o: ShopOrder, onClose: () -> Unit) {
     var picked by remember { mutableStateOf(emptySet<String>()) }
     val menuItems = remember(o) { o.items.mapNotNull { i -> i.menuItemId?.let { it to i.name } }.distinctBy { it.first } }
     AskSheet(
-        "ทำ #${o.code} ให้ไม่ได้ ต้องคืนเงินลูกค้า?",
-        "ลูกค้าจ่ายแล้ว ออเดอร์จะย้ายไป \"ต้องโอนเงินคืน\" ร้านต้องโอนคืน ${baht(o.total)} ให้ลูกค้า ภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน",
-        "ยกเลิกและคืนเงิน", onClose, cancel = "ทำต่อ", enabled = reason.isNotBlank(),
+        if (o.refundDue == 0) "ยกเลิก #${o.code}?" else "ทำ #${o.code} ให้ไม่ได้ ต้องคืนเงินลูกค้า?",
+        if (o.refundDue == 0) "ออเดอร์ฟรี ไม่ต้องคืนเงิน ลูกค้าจะเห็นเหตุผลที่เลือก" else "ลูกค้าจ่ายแล้ว ออเดอร์จะย้ายไป \"ต้องโอนเงินคืน\" ร้านต้องโอนคืน ${baht(o.refundDue)} ให้ลูกค้า ภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน",
+        if (o.refundDue == 0) "ยกเลิกออเดอร์" else "ยกเลิกและคืนเงิน", onClose, cancel = "ทำต่อ", enabled = reason.isNotBlank(),
         action = { App.store.act(o, "reject", mapOf("reason" to reason, "sold_out" to picked.toList().takeIf { reason == SOLD_OUT && it.isNotEmpty() })) },
     ) {
         Field("เหตุผล (ลูกค้าเห็น)", reason, { reason = it })

@@ -2,12 +2,14 @@ package com.kintaewnee.shop
 
 import android.app.Application
 import android.content.Context
-import com.kintaewnee.shop.api.ApiError
 import com.kintaewnee.shop.api.Api
+import com.kintaewnee.shop.api.ApiError
 import com.kintaewnee.shop.auth.Session
 import com.kintaewnee.shop.store.Feedback
+import com.kintaewnee.shop.store.JobsLive
 import com.kintaewnee.shop.store.Outbox
 import com.kintaewnee.shop.store.ShopStore
+import com.kintaewnee.shop.store.ShopWidgets
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.Router
 import kotlinx.coroutines.CancellationException
@@ -24,6 +26,8 @@ class ShopApp : Application() {
         Api.init(this)
         Outbox.init(this, App.scope)
         Feedback.init(this)
+        ShopWidgets.init(this)
+        JobsLive.init(this)
         // แผนที่ OpenFreeMap ไม่ใช้กุญแจ
         org.maplibre.android.MapLibre.getInstance(this)
     }

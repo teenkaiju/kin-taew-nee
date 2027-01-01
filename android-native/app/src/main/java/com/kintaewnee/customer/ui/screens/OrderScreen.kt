@@ -62,9 +62,12 @@ import androidx.compose.ui.unit.dp
 import com.caverock.androidsvg.SVG
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
+import com.kintaewnee.customer.api.oneLine
 import com.kintaewnee.customer.store.ImageEncoder
+import com.kintaewnee.customer.store.LiveOrders
 import com.kintaewnee.customer.store.OrdersStore
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.SlipAsked
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
@@ -136,6 +139,7 @@ fun OrderScreen(id: String, plain: Boolean = false) {
             Sounds.status(detail?.order?.status, next.order.status)
             if (detail != null && detail?.order?.status != next.order.status) OrdersStore.poke()
             detail = next
+            LiveOrders.apply(next)
             error = null
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message }
     }
@@ -143,6 +147,9 @@ fun OrderScreen(id: String, plain: Boolean = false) {
     // ร้านขยับสถานะ = ขึ้นทันทีผ่านสายสดของออเดอร์ · ไม่มีสาย = ดึงทุก 6 วินาที · จบแล้ว = หยุด
     rememberLiveRoom(if (detail?.isSettled == true) null else "/orders/$id/ws", every = 6000) { load() }
     LaunchedEffect(Unit) { while (true) { now = nowSec(); delay(1000) } }
+    // เพิ่งอนุญาตแจ้งเตือน: ขึ้นแจ้งเตือนสดให้เลย
+    val allowed by Push.allowed.collectAsState()
+    LaunchedEffect(allowed) { detail?.let(LiveOrders::apply) }
 
     val d = detail
     if (!LocalScreen.current.wide) PhoneOrder(d, id, now, error, { load() }) { showCancel = true }
@@ -200,7 +207,7 @@ fun OrderScreen(id: String, plain: Boolean = false) {
             }
             if (o.status == "preparing") Text("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน", style = KType.footnote, color = c.muted)
             ItemsCard(d)
-            if (o.hasReceipt) {
+            if (d.receipt != null) {
                 TextButton(onClick = { nav.navigate(Routes.receipt(id)) }) { Text("ดูใบเสร็จ", color = c.brand, style = KType.callout) }
             }
             TableRoundsCard(d)
@@ -311,6 +318,8 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
             }
         }
     }
+    val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    SlipAsked(o.id, pick)
 
     Card {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -338,7 +347,7 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
                 orange = true,
                 press = press,
                 busyText = busyText,
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onClick = pick,
             )
         }
     }
@@ -459,11 +468,12 @@ private fun ItemsCard(d: OrderDetail) {
                     Column(Modifier.weight(1f)) {
                         Text(it.name, style = KType.callout, color = c.ink)
                         it.optionsText?.takeIf { s -> s.isNotBlank() }?.let { s -> Text(s, style = KType.footnote, color = c.muted) }
-                        it.note?.takeIf { s -> s.isNotBlank() }?.let { s -> Text("โน้ต: $s", style = KType.footnote, color = c.muted) }
+                        it.noted?.let { s -> Text("หมายเหตุ: $s", style = KType.footnote, color = c.muted) }
                     }
                     Text(baht(it.price * it.qty), style = KType.callout, color = c.ink)
                 }
             }
+            d.shopNotes.oneLine?.let { Text("หมายเหตุ: $it", style = KType.footnote, color = c.muted) }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
             o.deliveryFee?.takeIf { it > 0 }?.let { Line("ค่าส่ง", baht(it)) }
             o.promoDiscount?.takeIf { it > 0 }?.let { Line(o.promoText ?: "โปรร้าน", "-" + baht(it), c.ok) }

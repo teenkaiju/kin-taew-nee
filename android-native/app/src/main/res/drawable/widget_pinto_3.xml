@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ปิ่นโตเต็ม 3 ชั้น (รูปเดียวกับ LivePinto ของ iOS) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="46dp" android:height="46dp" android:viewportWidth="158" android:viewportHeight="158">
+    <group android:translateX="-49" android:translateY="-54">
+        <path android:strokeColor="?attr/wInk" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M74,200 V106 Q74,100 80,100 H176 Q182,100 182,106 V200 M110,98 V82 A18,18 0 0 1 146,82 V98" />
+        <path android:fillColor="?attr/wInk" android:pathData="M85,177 h86 a4,4 0 0 1 4,4 v0 a4,4 0 0 1 -4,4 h-86 a4,4 0 0 1 -4,-4 v-0 a4,4 0 0 1 4,-4 z M92,181 h72 a7,7 0 0 1 7,7 v7 a7,7 0 0 1 -7,7 h-72 a7,7 0 0 1 -7,-7 v-7 a7,7 0 0 1 7,-7 z" />
+        <path android:fillColor="?attr/wInk" android:pathData="M85,149 h86 a4,4 0 0 1 4,4 v0 a4,4 0 0 1 -4,4 h-86 a4,4 0 0 1 -4,-4 v-0 a4,4 0 0 1 4,-4 z M92,153 h72 a7,7 0 0 1 7,7 v7 a7,7 0 0 1 -7,7 h-72 a7,7 0 0 1 -7,-7 v-7 a7,7 0 0 1 7,-7 z" />
+        <path android:fillColor="?attr/wNow" android:pathData="M85,120 h86 a4,4 0 0 1 4,4 v0 a4,4 0 0 1 -4,4 h-86 a4,4 0 0 1 -4,-4 v-0 a4,4 0 0 1 4,-4 z M92,124 h72 a7,7 0 0 1 7,7 v7 a7,7 0 0 1 -7,7 h-72 a7,7 0 0 1 -7,-7 v-7 a7,7 0 0 1 7,-7 z" />
+    </group>
+</vector>

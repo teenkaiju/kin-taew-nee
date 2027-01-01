@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.StarHalf
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -447,8 +449,18 @@ fun KV(key: String, value: String) = Row(Modifier.fillMaxWidth(), Arrangement.sp
     SelectionContainer(Modifier.weight(1f)) { T(value, KType.subheadline.medium(), align = TextAlign.End, modifier = Modifier.fillMaxWidth()) }
 }
 
+/** คำอธิบายหลังปุ่ม ⓘ */
 @Composable
-fun StatBox(label: String, value: String, sub: String? = null, hot: Boolean = false, modifier: Modifier = Modifier) {
+fun ExplainDialog(title: String, text: String, onClose: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose, confirmButton = { TextBtn("เข้าใจแล้ว", onClick = onClose) }, title = { T(title, KType.title3) }, text = { T(text, KType.subheadline, K.colors.muted) },
+    containerColor = K.colors.surface, shape = RoundedCornerShape(20.dp),
+)
+
+@Composable
+fun StatBox(label: String, value: String, sub: String? = null, hot: Boolean = false, modifier: Modifier = Modifier, info: String? = null) {
+    // มีคำอธิบาย: ขึ้นปุ่ม ⓘ แทนบรรทัดเล็ก ช่องจึงสูงเท่ากัน
+    var explain by remember { mutableStateOf(false) }
+    if (info != null && explain) ExplainDialog(label, info) { explain = false }
     val fg = if (hot) K.colors.brandDark else K.colors.muted
     val shape = RoundedCornerShape(14.dp)
     Column(
@@ -457,7 +469,10 @@ fun StatBox(label: String, value: String, sub: String? = null, hot: Boolean = fa
         Arrangement.spacedBy(2.dp),
     ) {
         T(label, KType.caption, fg, maxLines = 1)
-        T(value, KType.title3, if (hot) K.colors.brandDark else K.colors.ink, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T(value, KType.title3, if (hot) K.colors.brandDark else K.colors.ink, Modifier.weight(1f), maxLines = 1)
+            if (info != null) Box(Modifier.size(28.dp).tap(onClick = { explain = true }).semantics { contentDescription = "$label คืออะไร" }, Alignment.Center) { Ic(Icons.Outlined.Info, 18.dp) }
+        }
         if (sub != null) T(sub, KType.caption2, fg, maxLines = 1)
     }
 }

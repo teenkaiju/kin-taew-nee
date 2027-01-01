@@ -81,6 +81,14 @@ object BKK {
 /** นาทีของวัน → "09:30" */
 fun hhmm(minute: Int): String = String.format(Locale.US, "%02d:%02d", minute / 60, minute % 60)
 
+/** เวลาที่รอ: 9 → "9 นาที" · 395 → "6 ชม. 35 นาที" · ครบวันบอกแค่วัน (ตรงกับ waitText ใน iOS และเว็บ) */
+fun waitText(m: Long): String = when {
+    m < 60 -> "$m นาที"
+    m >= 1440 -> "${m / 1440} วัน"
+    m % 60 == 0L -> "${m / 60} ชม."
+    else -> "${m / 60} ชม. ${m % 60} นาที"
+}
+
 /** ช่วงนัดรับ 15 นาที เช่น "12:15–12:30" */
 fun slotText(at: Long): String = "${BKK.time(at)}–${BKK.time(at + 15 * 60)}"
 
@@ -101,6 +109,10 @@ fun thumb(path: String?): String? = if (path != null && path.startsWith("/api/im
 val dayNames = listOf("อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์")
 val dayShort = listOf("อา", "จ", "อ", "พ", "พฤ", "ศ", "ส")
 val cuisines = listOf("ข้าวมันไก่", "ก๋วยเตี๋ยว", "ตามสั่ง", "ชานม กาแฟ", "ของหวาน", "ของทานเล่น", "อื่นๆ")
+
+/** หมวดในหน้าแรกของแอปลูกค้า (ตรงกับ FOOD_GROUPS ใน shared/dishes.ts) · ร้านเลือกได้ไม่เกิน groupsMax */
+val foodGroups = listOf("ข้าวมันไก่", "ข้าวราด", "ก๋วยเตี๋ยว", "ตามสั่ง", "อีสาน", "ชานม กาแฟ", "ของหวาน", "ของทานเล่น")
+const val groupsMax = 3
 
 object Labels {
     private val status = mapOf(

@@ -19,6 +19,7 @@ sealed interface Route {
     data object Report : Route
     data object Payback : Route
     data object Tokens : Route
+    data object Ads : Route
     data object Staff : Route
     data object Settings : Route
     data object Holidays : Route
@@ -33,13 +34,16 @@ sealed interface Route {
     /** จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ */
     data class Refund(val id: String) : Route
     data object Account : Route
-    /** มือถือ: ตรวจสลิป ขายหน้าร้าน แก้เมนู (null = เพิ่มใหม่) ข้อมูลร้านเต็ม งานส่งทีละงาน */
+    /** มือถือ: ตรวจสลิป ขายหน้าร้าน แก้เมนู (null = เพิ่มใหม่) ตั้งค่าร้านทีละส่วน งานส่งทีละงาน */
     data class Slip(val id: String) : Route
     data object Walkin : Route
     data class Dish(val id: String?) : Route
-    data object ShopForm : Route
+    data class ShopForm(val section: ShopSection) : Route
     data class Job(val id: String) : Route
 }
+
+/** ส่วนของหน้าตั้งค่าร้าน */
+enum class ShopSection(val title: String) { Info("ข้อมูลร้าน"), Hours("เวลาและคิว"), Methods("วิธีรับและค่าส่ง"), Pay("รับเงิน") }
 
 enum class Tab { Home, Chat, Menu, Alerts, More }
 
@@ -81,6 +85,7 @@ class Router {
     fun reset() {
         tab = Tab.Home
         slip = null
+        job = null
         lane = Lane.New
         stacks.values.forEach { it.clear() }
     }
@@ -94,6 +99,14 @@ class Router {
     fun home(l: Lane) {
         lane = l
         show(Tab.Home)
+    }
+
+    /** งานส่งที่กดมาจากวิดเจ็ตหรือแจ้งเตือนสด (จอกว้างเลือกงานนั้นในรายการ มือถือเปิดเป็นหน้า) */
+    var job by mutableStateOf<String?>(null)
+    fun home() = show(Tab.Home)
+    fun pushJob(id: String) {
+        job = null
+        show(Tab.Home, Route.Job(id))
     }
 
     /** มือถือ: ตรวจสลิปเป็นหน้าที่เลื่อนเข้ามาในแท็บออเดอร์ */
@@ -132,6 +145,7 @@ class Router {
             "report" -> show(Tab.More, Route.Report)
             "payback" -> show(Tab.More, Route.Payback)
             "tokens" -> show(Tab.More, Route.Tokens)
+            "ads" -> show(Tab.More, Route.Tokens, Route.Ads)
             "staff" -> show(Tab.More, Route.Staff)
             "settings" -> show(Tab.More, Route.Settings)
             "holidays" -> show(Tab.More, Route.Holidays)
