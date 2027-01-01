@@ -54,7 +54,7 @@ private struct PhoneShop: View {
         .animation(.snappy, value: cart.count(shopId) > 0)
         .animation(Motion.swap, value: scrolled)
         .sheet(isPresented: $reviewing) {
-            ReviewSheet(shopId: shopId, rating: shop.rating, count: shop.ratingCount ?? 0) { infoAtReviews = true; info = true }
+            ShopReviewsSheet(shopId: shopId, rating: shop.rating, count: shop.ratingCount ?? 0) { infoAtReviews = true; info = true }
         }
         .navigationDestination(isPresented: $info) {
             ShopInfoView(shopId: shopId, atReviews: infoAtReviews) { item in

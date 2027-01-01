@@ -158,14 +158,14 @@ struct ReviewBoard: View {
 }
 
 /// แผ่นรีวิว: ลากขึ้นสุด = onFull (ไปหน้ารายละเอียดร้านตรงช่วงรีวิว) · ลากลงหรือกด X = ปิด
-struct ReviewSheet: View {
+struct ShopReviewsSheet: View {
     let shopId: String
     let rating: Double?
     let count: Int
     let onFull: () -> Void
     @Environment(\.dismiss) private var dismiss
     private static let half = PresentationDetent.fraction(0.86)
-    @State private var size = ReviewSheet.half
+    @State private var size = ShopReviewsSheet.half
 
     var body: some View {
         VStack(spacing: 0) {
