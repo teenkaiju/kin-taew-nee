@@ -39,13 +39,27 @@ data class EatSummary(
 @Serializable
 data class Address(
     val id: String,
+    /** ชื่อเรียกที่เจ้าของเห็นคนเดียว เช่น บ้าน คอนโด */
     val label: String = "",
+    /** ชื่อสถานที่ที่ร้านเห็น · null = แถวเดิม ใช้ label */
+    val place: String? = null,
     val note: String? = null,
     val lat: Double = 0.0,
     val lng: Double = 0.0,
     val isDefault: Boolean = false,
     val createdAt: Long = 0,
-)
+) {
+    val placeName: String get() = place?.takeIf { it.isNotEmpty() } ?: label
+    val nick: String get() = if (placeName == label) "" else label
+
+    /** ข้อความที่ส่งให้ร้าน ไม่มีชื่อเรียกส่วนตัว (savedNote ใน shared/drop-note.ts) */
+    val shopNote: String get() = listOf(placeName, note.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+
+    companion object {
+        /** ค่าที่บันทึก: ไม่ตั้งชื่อเรียก = ใช้ชื่อสถานที่ (เหมือน savedBody ใน shared/drop-note.ts) */
+        fun names(nick: String, place: String): Map<String, Any?> = mapOf("label" to nick.trim().ifEmpty { place.trim() }.take(40), "place" to place.trim())
+    }
+}
 @Serializable data class AddressesResponse(val addresses: List<Address> = emptyList(), val max: Int = 10)
 
 // ---------- ข้อมูลการกิน: GET|PUT /account/diet → { diet } ----------

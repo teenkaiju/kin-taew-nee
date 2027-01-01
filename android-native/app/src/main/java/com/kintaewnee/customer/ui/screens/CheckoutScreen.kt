@@ -5,6 +5,8 @@ import com.kintaewnee.customer.ui.components.PinStatus
 import com.kintaewnee.customer.ui.components.MapPoint
 import com.kintaewnee.customer.ui.components.PlaceMap
 import com.kintaewnee.customer.ui.components.PinPicker
+import com.kintaewnee.customer.ui.components.NearNames
+import com.kintaewnee.customer.ui.components.PlaceNamer
 import com.kintaewnee.customer.ui.components.FoldRows
 import com.kintaewnee.customer.ui.components.SoftPrice
 import com.kintaewnee.customer.ui.components.SlidingTabs
@@ -122,6 +124,9 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
     var method by remember { mutableStateOf("") }
     var payMethod by remember { mutableStateOf("promptpay") }
     var note by remember { mutableStateOf("") }
+    // ชื่อจุดส่งมาจากไหน: พิมพ์เอง ค้นหา หรือระบบเติมจากหมุด (หน้าที่อยู่ของมือถือบอกมาทาง placeBy)
+    val namer = remember { PlaceNamer() }
+    var placeBy by remember { mutableStateOf<String?>(null) }
     var phone by remember { mutableStateOf("") }
     var table by remember { mutableStateOf("") }
     var codeInput by remember { mutableStateOf("") }
@@ -178,8 +183,12 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
     }
     fun choose(a: Address) {
         chosen = a
-        note = listOf(a.label, a.note.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+        note = a.shopNote
     }
+    // "ชื่อหอ · ชั้น ห้อง" เก็บเป็นข้อความเดียว แยกช่องพิมพ์ (รูปแบบเดียวกับเว็บ shared/drop-note.ts)
+    fun dropName() = note.substringBefore(" · ")
+    fun dropMore() = note.substringAfter(" · ", "")
+    fun setDrop(name: String, more: String) { note = if (more.isEmpty()) name else "$name · $more" }
     LaunchedEffect(method, saved) {
         if (!payshopOK) payMethod = "promptpay"
         // ร้านส่ง: ใช้ที่อยู่ค่าเริ่มต้นให้เลย ถ้ายังไม่ได้ปักหมุด
@@ -213,7 +222,8 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
             try {
                 val r = press.run { Api.post<CreatedOrder>("/orders", body(mapOf(
                     "phone" to if (method == "delivery") phone else null,
-                    "note" to note.ifEmpty { null },
+                    "note" to note.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null },
+                    "placeBy" to if (method == "delivery" && chosen == null) placeBy ?: namer.source(dropName()) else null,
                     "tableLabel" to if (method == "dinein") table else null,
                     "tableSession" to if (method == "dinein") tableSession(ctx, shopId, table) else null,
                     "pickupAt" to if (slotsOn && whenSlot) slotAt else null,
@@ -240,8 +250,8 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
             shopId, data?.shop, lines, { l, q -> cart.setQty(shopId, l.key, q) }, method, { method = it }, payMethod, { payMethod = it }, payshopOK,
             note, { note = it }, phone, table, { table = it },
             slotsOn, if (slotsOn && whenSlot) slotAt else null, { slotAt = it; whenSlot = it != null },
-            pin?.let { MapPoint.of(it.first, it.second) }, chosen?.label, saved, chosen?.id,
-            { id, at, text, tel -> chosen = saved.firstOrNull { it.id == id }; if (chosen == null) picked = at; note = text; phone = tel },
+            pin?.let { MapPoint.of(it.first, it.second) }, chosen?.placeName, saved, chosen?.id,
+            { id, at, text, tel, by -> placeBy = by; chosen = saved.firstOrNull { it.id == id }; if (chosen == null) picked = at; note = text; phone = tel },
             { p -> Api.post<Quote>("/quote", body(mapOf("lat" to p.lat, "lng" to p.lng))) },
             code, { code = it }, codes, diet, sendDiet, { sendDiet = it }, quote, quoteError, error, me?.user != null, canOrder, press, { placeOrder() },
         ))
@@ -291,11 +301,18 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
                         }
                         chosen?.let { a -> PlaceMap(MapPoint.of(a.lat, a.lng), label = "แผนที่จุดส่ง ${a.label}", height = 200.dp) }
                         if (chosen == null) {
-                            PinPicker(pin?.let { MapPoint.of(it.first, it.second) }, { picked = it }, { usePhone() })
+                            PinPicker(pin?.let { MapPoint.of(it.first, it.second) }, { picked = it }, { usePhone() }, onName = { name, at -> setDrop(name, dropMore()); namer.choose(name, at) })
+                            LaunchedEffect(pin) {
+                                val at = pin ?: return@LaunchedEffect
+                                placeBy = null
+                                namer.moved(MapPoint.of(at.first, at.second)) { dropName() }?.let { setDrop(it, dropMore()) }
+                            }
                             PinStatus(pin != null)
                         }
                         if (locError != null) Text(locError!!, style = KType.footnote, color = c.bad)
-                        Field(note, { note = it }, "รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512")
+                        Field(dropName(), { setDrop(it, dropMore()) }, "ชื่อหอ ตึก หรือสถานที่")
+                        if (chosen == null) NearNames(namer.near, dropName()) { p -> setDrop(p.name, dropMore()); namer.choose(p.name, MapPoint.of(p.lat, p.lng)) }
+                        Field(dropMore(), { setDrop(dropName(), it) }, "ชั้น ห้อง หรือจุดสังเกต (ไม่บังคับ)")
                         Field(phone, { phone = it }, "เบอร์โทรให้ร้านติดต่อ", keyboard = KeyboardType.Phone)
                         val d = data?.shop?.delivery?.text
                         if (!d.isNullOrEmpty()) Text(d, style = KType.footnote, color = c.muted)
@@ -420,7 +437,7 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
             data?.shop, lines, { l, n -> cart.setQty(shopId, l.key, minOf(50, n)) }, { cart.clear(shopId) },
             method, { method = it }, pin?.let { MapPoint(it.first, it.second) },
             if (method == "delivery") PlaceLine(
-                note.ifEmpty { chosen?.label ?: if (pin == null) "ยังไม่ได้ปักหมุดที่ส่ง" else "ปักหมุดแล้ว" },
+                note.ifEmpty { chosen?.placeName ?: if (pin == null) "ยังไม่ได้ปักหมุดที่ส่ง" else "ปักหมุดแล้ว" },
                 if (ready) listOfNotNull(quote?.distanceM?.let { String.format(Locale.US, "%.1f กม.", it / 1000) }, "โทร $phone").joinToString(" ") else if (pin == null) "เลือกจุดส่งและใส่เบอร์โทรก่อนสั่ง" else "ใส่เบอร์โทรให้ร้านติดต่อก่อนสั่ง",
                 !ready, if (ready) "เปลี่ยน" else "ใส่",
             ) else PlaceLine(

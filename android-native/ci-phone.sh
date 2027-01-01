@@ -21,7 +21,8 @@ launch() {
   sleep 7
 }
 login() { launch --es ktn.demo_email 1234 --es ktn.demo_password 1234 "$@"; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1; }
+# จอที่ขยับทุกวินาที (นับถอยหลัง) อ่านไม่ได้: คืนหน้าว่าง ไม่ใช้ของเก่า
+dump() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1 || echo "<h/>" > ui.xml; }
 at() { python3 - "$1" "${2:-first}" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 want, which = sys.argv[1], sys.argv[2]
@@ -41,12 +42,17 @@ tap() {
     [ -n "$p" ] && { adb shell input tap $p; sleep "${3:-2}"; return; }
     sleep 1
   done
-  bad "ไม่เจอ \"$1\" บนหน้าจอ"
+  bad "ไม่เจอ \"$1\" · บนจอ: $(texts)"
 }
 sees() { for _ in 1 2 3 4; do dump; [ -n "$(python3 - "$1" <<'PY'
 import sys; print("y" if sys.argv[1] in open("ui.xml", encoding="utf8").read() else "")
 PY
-)" ] && return; sleep 1; done; bad "ไม่เห็น \"$1\" ที่ $2"; }
+)" ] && return; sleep 1; done; bad "ไม่เห็น \"$1\" ที่ $2 · บนจอ: $(texts)"; }
+texts() { python3 - <<'PY'
+import xml.etree.ElementTree as ET
+print(" | ".join(t for n in ET.parse("ui.xml").iter("node") if (t := (n.get("text") or n.get("content-desc") or "").replace("\n", " ")))[:700])
+PY
+}
 up() { adb shell input swipe 443 1500 443 "${1:-600}" 250; sleep 1; }
 back() { adb shell input keyevent BACK; sleep 2; }
 TABS=(หน้าแรก จับฉลาก ออเดอร์ แชท บัญชี)
@@ -55,7 +61,7 @@ tab() { tap "${TABS[$1]}" last 3; }
 part1() {
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
-  up; shot 03-home-list; adb shell input swipe 443 600 443 1600 150; sleep 1
+  up; shot 03-home-list; for _ in 1 2; do adb shell input swipe 443 600 443 1600 300; sleep 1; done
   tap "ค้นหาร้านหรือเมนู"; shot 04-search; tap "ข้าวผัด"; sleep 1; shot 05-search-found
   back; back
   login; tab 1; shot 10-spin; tap "เขย่าเลย"; shot 11-spin-result; tap "ตัวกรอง"; shot 12-spin-filter; back
@@ -80,10 +86,13 @@ part2() {
   login --ei ktn.tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last; shot 38-logout
 }
 part3() {
+  # หลังบ้านจำรายชื่อหอไว้ 5 นาที ต้องใส่ก่อนมีหน้าไหนถาม
+  places_ready
   login --es url /shops/demo-shop-4; tap "ถามร้าน"; sees "วันนี้เปิดถึงกี่โมง" "ห้องถามร้านที่ยังว่าง"; shot 39-ask-empty; back; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
   tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
-  tap "ร้านส่ง"; shot 46-cart-delivery; tap "เลือก"; sleep 5; shot 47-address
+  tap "ร้านส่ง"; shot 46-cart-delivery; tap "ใส่เบอร์"; sleep 5; shot 47-address
+  part_places
   adb shell pm clear $PKG > /dev/null
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 > /dev/null; sleep 8; sees "เข้าด้วย Google" "หน้าแรกสุด"; shot 50-welcome
   launch --ei ktn.tab 2; shot 51-out-orders; tab 4; shot 52-out-account
@@ -92,6 +101,24 @@ part3() {
   adb shell settings put system font_scale 1.3
   login; shot 60-large-home; tab 2; shot 61-large-orders; tab 4; shot 62-large-account; login --es url /shops/demo-shop-4; shot 63-large-shop
   adb shell settings put system font_scale 1.0
+}
+# "สั่งจาก" เป็นชื่อหอ ตั้งชื่อที่นี่ แล้วตอนสั่งร้านเห็นชื่อสถานที่ ไม่เห็นชื่อเรียก
+places_ready() {
+  # ห่างจากที่อยู่ตัวอย่างที่บันทึกไว้เกิน 100 ม. ไม่งั้นขึ้นชื่อที่อยู่นั้นแทนชื่อหอ
+  CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "INSERT OR REPLACE INTO places (id, name, lat, lng, created_at) VALUES ('ci-pl1', 'หอทดสอบหลังมอ', 13.8230, 100.5160, 0), ('ci-pl3', 'ตึกทดสอบกลางมอ', 13.8196, 100.5145, 0), ('ci-pl2', 'ตึกทดสอบข้างหอ', 13.8198, 100.5146, 0)" > places.log 2>&1 || { tail -20 places.log; bad "ใส่สถานที่ทดสอบไม่ได้"; }
+  for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p; done
+  adb shell cmd location set-location-enabled true; adb emu geo fix 100.5160 13.8230 > /dev/null
+}
+part_places() {
+  # GPS ของเครื่องจำลองใช้เวลากว่าจะได้ตำแหน่งครั้งแรก
+  login; for _ in $(seq 12); do adb emu geo fix 100.5160 13.8230 > /dev/null; sleep 4; dump; [ -n "$(at "หอทดสอบหลังมอ")" ] && break; done
+  sees "หอทดสอบหลังมอ" "สั่งจาก"; shot 48-spot-name
+  tap "สั่งจาก"; sees "ที่นี่คือที่ไหน" "แผ่นตั้งชื่อที่นี่"; tap "บ้าน"; shot 48a-name-sheet
+  # เลื่อนจากหัวข้อ ไม่ใช่บนแผนที่ (ลากแผนที่ = ย้ายหมุดไปที่อื่น)
+  local t; dump; t=$(at "ที่นี่คือที่ไหน"); [ -n "$t" ] && adb shell input swipe $t ${t% *} 160 300; sleep 1
+  tap "บันทึก" last 4; sees "บ้าน" "สั่งจากหลังตั้งชื่อ"; shot 48b-named
+  login --es url /shops/demo-shop-4; up; tap "ไข่เจียวหมูสับ"; tap "ใส่ตะกร้า"; sleep 1; tap "ดูตะกร้า"; tap "ร้านส่ง"; sleep 2; shot 49-cart-saved
+  tap "ใส่"; sleep 4; sees "ชื่อหอ ตึก หรือสถานที่" "หน้าปักหมุด"; shot 49a-address-saved; adb shell input swipe 443 500 300 420 300; sleep 5; sees "ใกล้หมุด" "ชื่อใกล้หมุดหลังลากแผนที่"; shot 49b-address-near
 }
 if [ "$PART" = all ]; then part1; part2; part3; else "part$PART"; fi
 if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi

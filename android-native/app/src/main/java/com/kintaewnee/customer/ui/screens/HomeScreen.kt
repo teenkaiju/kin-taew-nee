@@ -170,6 +170,8 @@ fun HomeScreen() {
     val favIds by AppState.favorites.ids.collectAsState()
     val location by loc.location.collectAsState()
     val placeName by loc.placeName.collectAsState()
+    val spotName by loc.spotName.collectAsState()
+    var naming by remember { mutableStateOf(false) }
     val locError by loc.error.collectAsState()
     val locDenied by loc.denied.collectAsState()
     val blocksVersion by Safety.blocksVersion.collectAsState()
@@ -189,8 +191,8 @@ fun HomeScreen() {
     var sortBy by rememberSaveable { mutableStateOf("auto") }
     val isDemo = me?.user?.isDemo == true
 
-    val requestLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.fetch() } else loc.onDenied() }
-    fun askLocation() { if (loc.hasPermission) scope.launch { loc.fetch() } else requestLocation() }
+    val requestLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.here() } else loc.onDenied() }
+    fun askLocation() { if (loc.hasPermission) scope.launch { loc.here() } else requestLocation() }
 
     suspend fun load() {
         error = null
@@ -206,7 +208,10 @@ fun HomeScreen() {
     }
 
     LaunchedEffect(isDemo, blocksVersion) { load() }
-    LaunchedEffect(Unit) { if (loc.hasPermission && location == null) loc.fetch() }
+    LaunchedEffect(Unit) { if (loc.hasPermission && location == null) loc.here() }
+    // เข้าหรือออกจากระบบ: ที่อยู่ที่บันทึกไว้เปลี่ยน ชื่อ "สั่งจาก" จึงต้องหาใหม่
+    LaunchedEffect(me?.user?.id) { loc.refreshSpot() }
+    if (naming) PlaceNameSheet { naming = false }
     // ค้นหาเมนูทุกร้าน (หน่วง 300ms ระหว่างพิมพ์)
     LaunchedEffect(q) {
         val term = q.trim()
@@ -256,7 +261,7 @@ fun HomeScreen() {
         openCount > 0 -> "วันนี้กินอะไรดี? เปิดอยู่ $openCount ร้าน"
         else -> "ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้"
     }
-    val placeText = placeName ?: if (location != null) "ตำแหน่งปัจจุบัน" else "ร้านหลัง มจพ."
+    val placeText = spotName ?: placeName ?: if (location != null) "ตำแหน่งปัจจุบัน" else "ร้านหลัง มจพ."
 
     val listHead: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -375,7 +380,7 @@ fun HomeScreen() {
             item(key = "head") {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { askLocation() }) {
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (location == null) "ใช้ตำแหน่งปัจจุบัน" else "ตั้งชื่อที่นี่") { if (location == null) askLocation() else naming = true }) {
                             Text("สั่งจาก", style = KType.caption, color = c.muted)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(if (location == null) Icons.Outlined.LocationSearching else Icons.Filled.MyLocation, null, tint = c.brand, modifier = Modifier.size(18.dp))

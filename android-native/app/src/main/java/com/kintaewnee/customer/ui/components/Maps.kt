@@ -10,7 +10,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.key
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.sp
@@ -202,7 +204,11 @@ fun TwoPinMap(shop: MapPoint?, home: MapPoint?, modifier: Modifier, bottom: Dp =
 /** onLocate = กดปุ่มตำแหน่งของฉัน (หน้าที่ใช้เป็นคนขอตำแหน่งและย้ายหมุด) */
 /** height = null: เต็มที่ว่าง ไม่มีมุมมน (หน้าปักหมุดเต็มจอบนมือถือ) · inset = เว้นที่ให้ปุ่มกลับและแผ่นล่างที่ซ้อนอยู่ */
 @Composable
-fun PinPicker(point: MapPoint?, onPick: (MapPoint) -> Unit, onLocate: () -> Unit, modifier: Modifier = Modifier, height: Dp? = 320.dp, inset: PaddingValues = PaddingValues(0.dp)) {
+fun PinPicker(
+    point: MapPoint?, onPick: (MapPoint) -> Unit, onLocate: () -> Unit, modifier: Modifier = Modifier, height: Dp? = 320.dp, inset: PaddingValues = PaddingValues(0.dp),
+    /** ชื่อที่เลือกจากผลค้นหา (มีพิกัด) หรือชื่อที่พิมพ์แล้วไม่เจอ (null) · ไม่ส่งมา = หน้านี้ไม่มีช่องชื่อ */
+    onName: ((String, MapPoint?) -> Unit)? = null,
+) {
     var located by remember { mutableStateOf(false) }
     /** เปลี่ยนเลข = เริ่มช่องค้นหาใหม่ (ล้างคำค้น) */
     var search by remember { mutableIntStateOf(0) }
@@ -211,7 +217,7 @@ fun PinPicker(point: MapPoint?, onPick: (MapPoint) -> Unit, onLocate: () -> Unit
         onDrag = { located = false; search++ },
         onLocate = { located = true; search++; onLocate() }, located = located, onPick = onPick, inset = inset,
     ) {
-        key(search) { PlaceSearch({ located = false; onPick(it) }, Modifier.align(Alignment.TopCenter).padding(inset).padding(8.dp)) }
+        key(search) { PlaceSearch({ located = false; onPick(it) }, onName, Modifier.align(Alignment.TopCenter).padding(inset).padding(8.dp)) }
     }
 }
 
@@ -225,6 +231,69 @@ fun PinStatus(set: Boolean) {
     }
 }
 
+// ---------------- ชื่อตรงหมุด ----------------
+
+@Serializable
+data class NearPlace(val name: String, val lat: Double, val lng: Double)
+
+@Serializable
+private data class NearAnswer(val auto: String? = null, val list: List<NearPlace> = emptyList())
+
+/** ชื่อจุดส่ง: ลากหมุดไปตรงไหนขึ้นชื่อตรงนั้น · ไม่ทับชื่อที่ลูกค้าพิมพ์เอง (กติกาเดียวกับเว็บ CheckoutPage และ iOS PlaceNamer) */
+class PlaceNamer {
+    var near by mutableStateOf<List<NearPlace>>(emptyList())
+    private var by: String? = null
+    private var at: MapPoint? = null
+    private var given = ""
+
+    /** เลือกจากช่องค้นหา (มีพิกัด) หรือใช้ชื่อที่พิมพ์ (null) */
+    fun choose(name: String, point: MapPoint?) {
+        given = name
+        at = point
+        by = if (point == null) "typed" else "search"
+    }
+
+    /** typed · search · near · ชื่อในช่องเปลี่ยนไปจากที่ระบบใส่ = ลูกค้าพิมพ์เอง */
+    fun source(name: String): String? = when {
+        name.isBlank() -> null
+        name == given -> by ?: "typed"
+        else -> "typed"
+    }
+
+    /** หมุดนิ่งแล้ว: คืนชื่อที่ควรใส่ในช่อง · null = ไม่ต้องเปลี่ยน · name อ่านค่าล่าสุดหลังได้คำตอบ */
+    suspend fun moved(point: MapPoint, name: () -> String): String? {
+        delay(450)
+        val r = try {
+            Api.post<NearAnswer>("/places/near", mapOf("lat" to point.lat, "lng" to point.lng))
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { return null }
+        near = r.list
+        val now = source(name())
+        val far = now == "search" && at?.let { meters(it, point) > 100 } == true
+        if (now != null && now != "near" && !far) return null
+        given = r.auto.orEmpty()
+        at = null
+        by = if (r.auto == null) null else "near"
+        return given
+    }
+
+    private fun meters(a: MapPoint, b: MapPoint): Double {
+        val y = (a.lat - b.lat) * 111_200
+        val x = (a.lng - b.lng) * 111_200 * cos(a.lat * PI / 180)
+        return kotlin.math.sqrt(x * x + y * y)
+    }
+}
+
+/** ชื่อใกล้หมุดให้แตะเลือก */
+@Composable
+fun NearNames(list: List<NearPlace>, name: String, onPick: (NearPlace) -> Unit) {
+    val others = list.filter { it.name != name.trim() }
+    if (others.isEmpty()) return
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Text("ใกล้หมุด", style = KType.footnote, color = K.colors.muted)
+        others.forEach { p -> Chip(p.name, false) { onPick(p) } }
+    }
+}
+
 // ---------------- ค้นหาสถานที่ ----------------
 
 @Serializable
@@ -235,16 +304,18 @@ private data class FoundPlaces(val places: List<FoundPlace> = emptyList())
 
 /** พิมพ์ชื่อ → เลือก → แผนที่ไปที่นั่น แล้วเลื่อนหมุดต่อเองได้ (ค้นผ่านเซิร์ฟเวอร์เรา ส่งไปแค่คำที่พิมพ์) */
 @Composable
-private fun PlaceSearch(onPick: (MapPoint) -> Unit, modifier: Modifier = Modifier) {
+private fun PlaceSearch(onPick: (MapPoint) -> Unit, onName: ((String, MapPoint?) -> Unit)?, modifier: Modifier = Modifier) {
     val c = K.colors
     val focus = LocalFocusManager.current
     var text by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<FoundPlace>?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
+    // ค้นหาล่มก็ยังใช้ชื่อที่พิมพ์ได้
+    var error by remember { mutableStateOf<String?>(null) }
     val query = text.trim()
     LaunchedEffect(query) {
-        note = null
+        note = null; error = null
         if (query.length < 2 || query == picked) { found = null; return@LaunchedEffect }
         // รอให้หยุดพิมพ์ก่อนค่อยถาม (พิมพ์ต่อ = งานเดิมถูกยกเลิก)
         delay(450)
@@ -252,13 +323,24 @@ private fun PlaceSearch(onPick: (MapPoint) -> Unit, modifier: Modifier = Modifie
         try {
             val r = Api.post<FoundPlaces>("/places", mapOf("q" to query)).places
             found = r
-            note = if (r.isEmpty()) "ไม่เจอชื่อนี้ ลองคำอื่น หรือเลื่อนแผนที่ปักหมุดเอง" else null
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { found = null; note = e.message }
+            note = if (r.isEmpty() && onName == null) "ไม่เจอชื่อนี้ ลองคำอื่น หรือเลื่อนแผนที่ปักหมุดเอง" else null
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            note = null
+            if (onName == null) { found = null; note = e.message } else { found = emptyList(); error = e.message }
+        }
+    }
+    /** ไม่เจอที่ต้องการ: เก็บชื่อที่พิมพ์ไว้ แล้วให้ปักหมุดเอง */
+    fun useTyped(tell: (String, MapPoint?) -> Unit) {
+        val name = query
+        picked = name; text = name; found = null; note = null; error = null
+        focus.clearFocus()
+        tell(name, null)
     }
     fun pick(p: FoundPlace) {
         picked = p.name; text = p.name; found = null; note = null
         focus.clearFocus()
         onPick(MapPoint.of(p.lat, p.lng))
+        onName?.invoke(p.name, MapPoint.of(p.lat, p.lng))
     }
     Column(modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -277,7 +359,8 @@ private fun PlaceSearch(onPick: (MapPoint) -> Unit, modifier: Modifier = Modifie
         )
         // ผลค้นหาลอยอยู่บนแผนที่ ยาวเกินเลื่อนได้
         val list = found.orEmpty()
-        if (note != null || list.isNotEmpty()) Column(
+        val typed = onName?.takeIf { found != null }
+        if (note != null || list.isNotEmpty() || typed != null) Column(
             Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(max = 210.dp).shadow(6.dp, RoundedCornerShape(12.dp)).background(c.surface).verticalScroll(rememberScrollState()),
         ) {
             note?.let { Text(it, style = KType.footnote, color = c.muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) }
@@ -286,6 +369,16 @@ private fun PlaceSearch(onPick: (MapPoint) -> Unit, modifier: Modifier = Modifie
                 Column(Modifier.fillMaxWidth().clickable { pick(p) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
                     Text(p.name, style = KType.body, color = c.ink)
                     if (p.detail.isNotEmpty()) Text(p.detail, style = KType.footnote, color = c.muted, maxLines = 1)
+                }
+            }
+            if (typed != null) {
+                if (list.isNotEmpty()) HorizontalDivider(color = c.line, thickness = 0.5.dp)
+                Column(Modifier.fillMaxWidth().clickable { useTyped(typed) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text("ใช้ชื่อ “$query”", style = KType.body, color = c.brandDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        error ?: if (list.isEmpty()) "ไม่มีในรายชื่อ เลื่อนแผนที่ปักหมุดเอง" else "ไม่ใช่ที่เหล่านี้ เลื่อนแผนที่ปักหมุดเอง",
+                        style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
