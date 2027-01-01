@@ -205,6 +205,8 @@ fun Modifier.pressable(enabled: Boolean = true, label: String? = null, role: Rol
 fun PillButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Kind = Kind.Brand, height: Dp = 54.dp, size: Int = 17, full: Boolean = true, pad: Dp = 16.dp,
     enabled: Boolean = true, icon: ImageVector? = null, press: Press? = null, busyText: String = text, trailing: (@Composable () -> Unit)? = null,
+    /** ชิดสองข้าง: ข้อความซ้าย trailing (ราคา) ขวา */
+    spread: Boolean = false,
 ) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
@@ -219,9 +221,9 @@ fun PillButton(
     ) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
             val label = @Composable {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(if (spread) Modifier.fillMaxWidth() else Modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (icon != null) Icon(icon, null, Modifier.size((size + 4).dp), tint = fg)
-                    Text(text, style = KType.headline.copy(fontSize = size.sp), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(text, style = KType.headline.copy(fontSize = size.sp), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (spread) Modifier.weight(1f) else Modifier)
                     trailing?.invoke()
                 }
             }
@@ -444,14 +446,14 @@ fun BoxScope.Toast(text: String?, onDone: () -> Unit, bottom: Dp = 20.dp) {
 
 /** ปุ่มคัดลอกทรงแคปซูล: ไอคอนเปลี่ยนเป็นเครื่องหมายถูก แล้วกลับเองใน 1.5 วิ */
 @Composable
-fun CopyPill(text: String, title: String = "คัดลอก", kind: Kind = Kind.Line) {
+fun CopyPill(text: String, title: String = "คัดลอก", kind: Kind = Kind.Line, modifier: Modifier = Modifier, height: Dp = 42.dp) {
     val clip = LocalClipboardManager.current
     var count by remember { mutableIntStateOf(0) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(count) { if (count > 0) { copied = true; delay(1500); copied = false } }
     val c = K.colors
     Box(
-        Modifier.pressable { clip.setText(AnnotatedString(text)); count++ }.height(42.dp).clip(CircleShape).background(if (kind == Kind.Soft) c.fill else c.surface).padding(horizontal = 16.dp),
+        modifier.pressable { clip.setText(AnnotatedString(text)); count++ }.heightIn(min = height).clip(CircleShape).background(if (kind == Kind.Soft) c.fill else c.surface).padding(horizontal = 16.dp),
         Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

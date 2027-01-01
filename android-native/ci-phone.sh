@@ -101,9 +101,9 @@ part1() {
 }
 part2() {
   login --ei ktn.tab 2; tap "รอจ่ายเงิน"; sees "QR ใช้ได้อีก" "หน้าจ่ายเงิน"; sleep 2; shot 30-pay; back
-  tap "พร้อมรับ"; sees "บอกรหัสนี้ที่หน้าร้าน" "หน้าพร้อมรับ"; shot 31-ready; tap "ได้รับแล้ว" first 3; sees "อร่อยไหม" "แผ่นให้คะแนนหลังกดได้รับแล้ว"; shot 32-received
-  tap "ไว้ทีหลัง"; shot 33-completed; back
-  tap "ข้าวมันไก่ป้าแดง"; shot 34-track; up; shot 35-track-end
+  tap "พร้อมรับ"; sees "บอกรหัสนี้ที่หน้าร้าน" "หน้าพร้อมรับ"; shot 31-ready; tap "ได้รับแล้ว" first 3; sees "มื้อนี้เป็นไงบ้าง" "ให้คะแนนในหน้าออเดอร์หลังกดได้รับแล้ว"; sees "สั่งเหมือนเดิม" "ปุ่มล่างหลังได้รับแล้ว"; shot 32-received
+  tap "4 ดาว"; sees "อร่อยไหม" "แผ่นให้คะแนน"; shot 33-completed; tap "ไว้ทีหลัง"; back
+  tap "ข้าวมันไก่ป้าแดง"; sees "ร้านรับออเดอร์" "ขั้นของออเดอร์"; shot 34-track; up; sees "มีปัญหากับออเดอร์นี้" "แถวท้ายหน้าติดตาม"; shot 35-track-end
   login --es url /orders/ci-p4; shot 36-refund
   login --es url /notifications; sees "อาหารพร้อมแล้ว" "แจ้งเตือน"; sees "สลิปผ่านแล้ว" "แจ้งเตือน"; sees "ร้านโอนคืนแล้ว" "แจ้งเตือน"; shot 37-notifications
   part_receipts; part_live; part_widgets
@@ -126,7 +126,7 @@ part3() {
   tap "เพิ่ม ข้าวมันไก่ต้ม"; sees "เลือกขนาดก่อน" "ปุ่มบอกว่ายังขาดขนาด"; shot 40d-item; tap "เลือกขนาดก่อน"; tap "จานใหญ่"; tap "ไข่ต้ม"; sees "ใส่ตะกร้า" "เลือกครบแล้ว"; shot 40e-item-picked; tap "ใส่ตะกร้า"; sees "ดูตะกร้า" "ใส่ตะกร้าจากหน้าเลือกเมนู"; shot 40f-added
   login --es url /shops/demo-shop-4; up; shot 41-shop-menu
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
-  tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
+  tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sees "รับอาหารแบบไหน" "วิธีรับในตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; tap "โค้ดส่วนลด"; shot 45a-cart-code; adb shell input swipe 443 700 443 1600 150
   # ภาพแผนที่เล็กต้องวาดเสร็จก่อนเปิดแผนที่จริง: สองตัวพร้อมกันทำเครื่องจำลองของ Actions ดับ
   tap "ร้านส่ง"; shot 46-cart-delivery; sleep 8; tidy; tap "ใส่เบอร์"; sleep 5; shot 47-address
   part_places
