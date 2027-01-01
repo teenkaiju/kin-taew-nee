@@ -15,6 +15,8 @@ object Routes {
     const val PROFILE = "profile"
     const val SPIN = "spin"
     const val SEARCH = "search"
+    /** สั่งจาก: ปักหมุดและตั้งชื่อที่ที่อยู่ (มือถือ) */
+    const val PLACE = "place"
     const val ACCT_MORE = "acct/more"
     const val ACCT_SUMMARY = "acct/summary"
     const val ACCT_HISTORY = "acct/history"

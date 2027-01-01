@@ -193,6 +193,8 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
         if (!payshopOK) payMethod = "promptpay"
         // ร้านส่ง: ใช้ที่อยู่ค่าเริ่มต้นให้เลย ถ้ายังไม่ได้ปักหมุด
         if (method == "delivery" && chosen == null && location == null) saved.firstOrNull { it.isDefault }?.let { choose(it) }
+        // เลือก "สั่งจาก" เป็นที่ที่บันทึกไว้ = ส่งที่นั่น พร้อมชั้นและห้องของที่นั้น
+        if (method == "delivery" && chosen == null && picked == null && loc.chosen) saved.firstOrNull { it.id == loc.savedHere.value?.id }?.let { choose(it) }
         if (method == "delivery" && note.isEmpty()) note = me?.user?.homeNote.orEmpty()
     }
     LaunchedEffect(slotsOn, whenSlot) {

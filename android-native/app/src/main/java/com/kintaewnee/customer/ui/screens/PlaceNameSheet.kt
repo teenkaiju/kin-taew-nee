@@ -60,7 +60,7 @@ fun PlaceNameSheet(onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun move() = scope.launch { loc.fetch(exact = true); loc.location.value?.let { pin = MapPoint.of(it.latitude, it.longitude) } }
+    fun move() = scope.launch { loc.fetch(exact = true); loc.gps.value?.let { pin = MapPoint.of(it.latitude, it.longitude) } }
     val ask = rememberLocationRequest { ok -> if (ok) move() else loc.onDenied() }
 
     PhoneSheet(onClose) { close ->
@@ -97,7 +97,7 @@ fun PlaceNameSheet(onClose: () -> Unit) {
     LaunchedEffect(Unit) { loc.error.value = null }
 }
 
-private val NICKS = listOf("บ้าน", "คอนโด", "หอ", "ห้อง", "ที่ทำงาน")
+val NICKS = listOf("บ้าน", "คอนโด", "หอ", "ห้อง", "ที่ทำงาน")
 
 /** ช่องชื่อของที่อยู่ที่บันทึก: ชื่อเรียกที่เห็นคนเดียว + ชื่อสถานที่ที่ร้านเห็น · เหมือน PlaceFields.tsx ในเว็บ */
 @Composable

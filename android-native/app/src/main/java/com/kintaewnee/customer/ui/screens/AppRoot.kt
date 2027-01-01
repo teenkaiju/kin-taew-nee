@@ -266,6 +266,11 @@ private fun NavGraphBuilder.pages() {
     composable(Routes.PAYMENTS) { ReceiptsScreen() }
     composable(Routes.PROFILE) { Readable { ProfileEditScreen(required = false) } }
     composable(Routes.SEARCH) { SearchScreen() }
+    composable(
+        Routes.PLACE,
+        enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, Motion.open()) },
+        popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(Motion.OPEN, easing = Motion.Out)) },
+    ) { PlaceScreen() }
     composable(Routes.SPIN) { Readable(640.dp) { SpinScreen(pushed = true) } }
     composable(Routes.ACCT_MORE) { Readable { AcctMoreScreen() } }
     composable(Routes.ACCT_SUMMARY) { Readable { AcctSummaryScreen() } }

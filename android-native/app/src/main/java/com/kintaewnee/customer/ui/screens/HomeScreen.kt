@@ -179,7 +179,6 @@ fun HomeScreen() {
     val location by loc.location.collectAsState()
     val placeName by loc.placeName.collectAsState()
     val spotName by loc.spotName.collectAsState()
-    var naming by remember { mutableStateOf(false) }
     val locError by loc.error.collectAsState()
     val locDenied by loc.denied.collectAsState()
     val blocksVersion by Safety.blocksVersion.collectAsState()
@@ -224,7 +223,6 @@ fun HomeScreen() {
     LaunchedEffect(Unit) { if (loc.hasPermission && location == null) loc.here() }
     // เข้าหรือออกจากระบบ: ที่อยู่ที่บันทึกไว้เปลี่ยน ชื่อ "สั่งจาก" จึงต้องหาใหม่
     LaunchedEffect(me?.user?.id) { loc.refreshSpot() }
-    if (naming) PlaceNameSheet { naming = false }
     // จอกว้างพิมพ์จากแถบบน: รายการร้านกลายเป็นร้านที่ตรงคำค้น (หน่วงระหว่างพิมพ์ ผลเดิมค้างไว้จนผลใหม่มา)
     LaunchedEffect(q) {
         val term = q.trim()
@@ -395,7 +393,7 @@ fun HomeScreen() {
             item(key = "head") {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (location == null) "ใช้ตำแหน่งปัจจุบัน" else "ตั้งชื่อที่นี่") { if (location == null) askLocation() else naming = true }) {
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "เปลี่ยนที่ที่สั่ง") { nav.navigate(Routes.PLACE) }) {
                             Text("สั่งจาก", style = KType.caption, color = c.muted)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(if (location == null) Icons.Outlined.LocationSearching else Icons.Filled.MyLocation, null, tint = c.brand, modifier = Modifier.size(18.dp))

@@ -231,12 +231,14 @@ fun PillButton(
 ) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
-    val fg = when (kind) { Kind.Brand -> Color.White; Kind.Ink -> c.onInk; else -> c.ink }
-    val bg = when (kind) { Kind.Brand -> c.brand; Kind.Ink -> c.ink; Kind.Line -> c.surface; Kind.Soft -> c.fill }
+    // ปุ่มหลักที่ยังกดไม่ได้ = เทา ไม่ใช่ส้มจาง
+    val off = !enabled && (kind == Kind.Brand || kind == Kind.Ink)
+    val fg = if (off) c.ink.copy(alpha = 0.72f) else when (kind) { Kind.Brand -> Color.White; Kind.Ink -> c.onInk; else -> c.ink }
+    val bg = if (off) c.line else when (kind) { Kind.Brand -> c.brand; Kind.Ink -> c.ink; Kind.Line -> c.surface; Kind.Soft -> c.fill }
     Box(
         modifier.then(if (full) Modifier.fillMaxWidth() else Modifier).pressable(enabled) {
             if (press?.busy != true) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
-        }.graphicsLayer { alpha = if (enabled) 1f else 0.45f }.heightIn(min = height).clip(CircleShape).background(bg)
+        }.graphicsLayer { alpha = if (enabled || off) 1f else 0.45f }.heightIn(min = height).clip(CircleShape).background(bg)
             .then(if (kind == Kind.Line) Modifier.border(1.dp, c.line, CircleShape) else Modifier).padding(horizontal = pad),
         Alignment.Center,
     ) {
