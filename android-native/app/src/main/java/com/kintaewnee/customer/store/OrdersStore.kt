@@ -68,8 +68,8 @@ object OrdersStore {
 
 val OrderRow.unpaid get() = status in OrdersStore.UNPAID
 private val QTY = Regex(" x(\\d+)$")
-/** "ข้าวมันไก่ต้ม x2 · น้ำเก๊กฮวย x1" → "ข้าวมันไก่ต้ม 2, น้ำเก๊กฮวย 1" */
-val OrderRow.items get() = itemSummary.orEmpty().split(" · ").joinToString(", ") { it.replace(QTY, " $1") }
+/** "ข้าวมันไก่ต้ม x2 · น้ำเก๊กฮวย x1" → "ข้าวมันไก่ต้ม ×2, น้ำเก๊กฮวย ×1" */
+val OrderRow.items get() = itemSummary.orEmpty().split(" · ").joinToString(", ") { it.replace(QTY, " ×$1") }
 
 /** คำสั้นของสถานะที่ใช้ในแถบหน้าแรก การ์ดออเดอร์ และหน้าติดตาม */
 object OrderWords {

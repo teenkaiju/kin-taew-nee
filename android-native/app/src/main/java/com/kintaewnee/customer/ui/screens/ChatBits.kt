@@ -60,6 +60,7 @@ import com.kintaewnee.customer.api.ChatsResponse
 import com.kintaewnee.customer.api.TeamChatRow
 import com.kintaewnee.customer.store.ChatPhotoStore
 import com.kintaewnee.customer.store.Outbox
+import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.components.InfoDialog
 import com.kintaewnee.customer.ui.components.LocalScreen
@@ -192,6 +193,8 @@ sealed interface ChatEntry {
     /** ป้ายเล็กข้างชื่อ */
     val tag: String?
     val empty: String
+    /** บรรทัดเล็กใต้ข้อความในรายการของมือถือ: คุยเรื่องไหนอยู่ */
+    val about: String? get() = null
 
     data class Order(val r: ChatRow) : ChatEntry {
         override val id get() = "chat-${r.orderId}"
@@ -203,6 +206,7 @@ sealed interface ChatEntry {
         override val route get() = Routes.chat(r.orderId)
         override val path get() = "/orders/${r.orderId}/chat"
         override val tag get() = "#${r.code}"
+        override val about get() = "ออเดอร์ #${r.code} ${Labels.status(r.status)}"
         override val empty get() = "แตะเพื่อทักร้าน"
     }
 
@@ -216,6 +220,7 @@ sealed interface ChatEntry {
         override val route get() = Routes.ask(a.shopId)
         override val path get() = "/shops/${a.shopId}/ask"
         override val tag get() = "ยังไม่สั่ง"
+        override val about get() = "ยังไม่ได้สั่ง"
         override val empty get() = "แตะเพื่อถามร้าน"
     }
 
