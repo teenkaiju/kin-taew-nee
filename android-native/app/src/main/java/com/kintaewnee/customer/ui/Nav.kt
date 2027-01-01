@@ -29,6 +29,8 @@ object Routes {
     const val ACCT_LINKED = "acct/linked"
     fun problem(orderId: String? = null) = if (orderId == null) "problem" else "problem?order=$orderId"
     fun shop(id: String) = "shop/$id"
+    /** เข้าหน้าร้านแล้วเปิดเมนูนี้ให้เลือกเลย */
+    fun menu(shop: String, item: String) = "shop/$shop?item=$item"
     fun checkout(id: String) = "checkout/$id"
     fun order(id: String) = "order/$id"
     fun chat(id: String) = "chat/$id"

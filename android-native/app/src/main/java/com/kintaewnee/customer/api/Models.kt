@@ -82,7 +82,11 @@ data class ShopSummary(
     val queueMinutes: Double = 0.0,
     /** หมวดในหน้าแรก (ร้านหนึ่งอยู่ได้หลายหมวด) · null = เซิร์ฟเวอร์รุ่นก่อน ใช้ cuisine */
     val groups: List<String>? = null,
+    /** เมนูขายดีที่ยังสั่งได้ ไม่เกิน 3 อย่าง (การ์ดร้านหน้าแรกบนมือถือ) · ว่างหรือ null = ไม่มีแถว */
+    val topItems: List<TopItem>? = null,
 ) {
+    @Serializable data class TopItem(val id: String, val name: String, val price: Int = 0, val imageUrl: String? = null)
+
     val kinds: List<String> get() = groups ?: listOfNotNull(cuisine)
     val queueText: String get() = Queue.text(queueCount)
 }

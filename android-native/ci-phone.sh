@@ -70,7 +70,14 @@ part1() {
   node scripts/ci-chat-photos.mjs shop2 ci-p2 4 || bad "ใส่รูปในแชทไม่ได้"
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
-  up; shot 03-home-list; for _ in 1 2; do adb shell input swipe 443 600 443 1600 300; sleep 1; done
+  up; shot 03-home-list
+  # แถวเมนูขายดีในการ์ดร้าน: แตะแล้วเปิดเมนูนั้นเลย (หลังบ้านรุ่นที่ยังไม่มี top_items ไม่มีแถวนี้)
+  local top; top=$(curl -s http://127.0.0.1:8787/api/shops | python3 -c 'import json,sys; print(next((i["name"] for s in json.load(sys.stdin)["shops"] if s["is_open"] for i in s.get("top_items") or []), ""))')
+  if [ -n "$top" ]; then
+    for _ in 1 2 3 4; do dump; [ -n "$(at "$top")" ] && break; up; done
+    tap "$top"; sees "ตะกร้า" "เมนูที่เปิดจากการ์ดร้าน"; shot 03a-home-menu-open; login
+  else echo "หลังบ้านยังไม่ส่ง top_items ข้ามแถวเมนูขายดี"; fi
+  for _ in 1 2; do adb shell input swipe 443 600 443 1600 300; sleep 1; done
   tap "ค้นหาร้านหรือเมนู"; sees "อีสาน" "หมวดในหน้าค้นหา"; shot 04-search; adb shell input text vulko; sleep 2; sees "ค้นหา “vulko”" "คำแนะนำระหว่างพิมพ์"; shot 05-search-typing
   tap "ล้างคำค้นหา"; tap "ก๋วยเตี๋ยว" first 3; sees "เจอ " "ผลค้นหาเป็นร้าน"; sees "ใกล้สุด" "ตัวกรองในผลค้นหา"; shot 05-search-found
   back

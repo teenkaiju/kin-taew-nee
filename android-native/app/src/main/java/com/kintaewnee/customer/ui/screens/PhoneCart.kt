@@ -163,7 +163,7 @@ fun PhoneCart(f: CartForm) {
     val addressReady = f.method != "delivery" || (f.pin != null && !phoneShort)
     fun toShop() {
         val from = nav.previousBackStackEntry
-        if (from?.destination?.route == "shop/{id}" && from.arguments?.getString("id") == f.shopId) nav.popBackStack() else nav.navigate(Routes.shop(f.shopId))
+        if (from?.destination?.route?.startsWith("shop/{id}") == true && from.arguments?.getString("id") == f.shopId) nav.popBackStack() else nav.navigate(Routes.shop(f.shopId))
     }
     Box(Modifier.fillMaxSize().background(c.bgSoft)) {
         Column(Modifier.fillMaxSize()) {
