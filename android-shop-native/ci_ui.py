@@ -1,6 +1,7 @@
 """ตัวช่วยกดและอ่านหน้าจอเครื่องจำลอง ใช้ร่วมกันใน ci-flow.py (มือถือ) และ ci-tablet-flow.py (แท็บเล็ต)"""
 import re
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 
@@ -12,6 +13,8 @@ def adb(*args):
 
 
 def open_page(page, user="shop1", extra=""):
+    if adb("get-state").strip() != "device":  # เครื่องจำลองดับกลางทาง: จบเลย ไม่งั้นรอเครื่องจนหมดเวลา
+        sys.exit("::error::เครื่องจำลองดับ รันงานนี้ใหม่")
     adb("shell", "am", "force-stop", PKG)
     adb("shell", f"am start -W -n {PKG}/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api --es ktn.open '{page}' --es ktn.demo_email {user} --es ktn.demo_password 1234 {extra}")
     time.sleep(6)
@@ -37,15 +40,16 @@ def screen():
     return map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
 
 
-def tap(part, scroll=True, wait=2.5, exact=False, on=False, last=False):
-    """แตะสิ่งแรกที่มีข้อความนี้ (on = เฉพาะสวิตช์ที่เปิดอยู่ · last = ตัวล่างสุด เช่น ปุ่มที่ชื่อเหมือนหัวหน้า) · ไม่เจอหรือชิดขอบล่างก็เลื่อนลงหา"""
+def tap(part, scroll=True, wait=2.5, exact=False, on=False, last=False, hold=False):
+    """แตะสิ่งแรกที่มีข้อความนี้ (on = เฉพาะสวิตช์ที่เปิดอยู่ · last = ตัวล่างสุด เช่น ปุ่มที่ชื่อเหมือนหัวหน้า · hold = กดค้าง) · ไม่เจอหรือชิดขอบล่างก็เลื่อนลงหา"""
     W, H = screen()
     seen = []
     for _ in range(7):
         seen = nodes()
         hit = next((n for n in (seen[::-1] if last else seen) if (n[0] == part if exact else part in n[0]) and (n[4] or not on) and n[3] > 4 and n[2] < H * (0.88 if scroll else 0.99)), None)
         if hit:
-            adb("shell", "input", "tap", str(hit[1]), str(hit[2]))
+            at = [str(hit[1]), str(hit[2])]
+            adb("shell", "input", *(["swipe", *at, *at, "900"] if hold else ["tap", *at]))
             print(f"FLOW tap {part}")
             time.sleep(wait)
             if wait >= 4:  # จังหวะที่บันทึก: พิมพ์ข้อความบนจอ (รวม toast) ไว้ดูเหตุถ้าพลาด

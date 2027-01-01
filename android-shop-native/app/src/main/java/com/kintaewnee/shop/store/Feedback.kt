@@ -11,6 +11,7 @@ import android.os.VibratorManager
 import android.util.Log
 import androidx.annotation.RawRes
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kintaewnee.shop.App
@@ -122,16 +123,31 @@ object Toast {
     /** ทำสำเร็จ: มือถือขึ้นเครื่องหมายถูกหน้าข้อความ */
     var good by mutableStateOf(false)
         private set
+    /** ปุ่ม "เลิกทำ" ท้ายข้อความ (มี = ค้าง 5 วินาที) */
+    var undo by mutableStateOf<(() -> Unit)?>(null)
+        private set
+    /** ยกข้อความ (มือถือ) ให้พ้นแถบที่ลอยอยู่ด้านล่าง หน่วย dp */
+    var lift by mutableIntStateOf(0)
     private var hide: Job? = null
 
-    fun show(text: String, good: Boolean = false) {
+    fun show(text: String, good: Boolean = false, undo: (() -> Unit)? = null) {
         this.good = good
+        this.undo = undo
         message = text
         hide?.cancel()
         hide = App.scope.launch {
-            delay(2600)
+            delay(if (undo == null) 2600 else 5000)
             message = null
         }
+    }
+
+    /** กดเลิกทำแล้วปิดข้อความทันที */
+    fun runUndo() {
+        val work = undo
+        hide?.cancel()
+        message = null
+        undo = null
+        work?.invoke()
     }
 
     fun show(e: Throwable) = show(userMessage(e))

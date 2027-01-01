@@ -84,6 +84,7 @@ import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.Route
+import com.kintaewnee.shop.ui.ShopSection
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.Act
 import com.kintaewnee.shop.ui.components.ActButton
@@ -279,7 +280,7 @@ private fun Me() {
 
 // ---------- ตั้งค่าร้าน ----------
 
-/** เรื่องที่เปลี่ยนบ่อยเป็นสวิตช์ ที่เหลือเปิดหน้าข้อมูลร้านเต็ม */
+/** เรื่องที่เปลี่ยนบ่อยเป็นสวิตช์ ที่เหลือเปิดหน้าตั้งค่าทีละส่วน */
 @Composable
 fun PhoneSetup() = PhonePage("ตั้งค่าร้าน", refresh = { App.store.load() }) {
     val store = App.store
@@ -298,6 +299,7 @@ fun PhoneSetup() = PhonePage("ตั้งค่าร้าน", refresh = { Ap
     val clear = mapOf("action" to "clear")
     val extra = s.extraMinutes(now)
     val paused = s.deliveryPaused(now)
+    val fee = s.deliveryConfig?.feeTiers?.firstOrNull()?.let { "ใน ${short(it.upToKm)} กม. ค่าส่ง ${baht(it.fee)}" }
     PhoneHead("ตอนนี้")
     PhoneGroup {
         PhoneSwitch(
@@ -324,18 +326,20 @@ fun PhoneSetup() = PhonePage("ตั้งค่าร้าน", refresh = { Ap
         }
         method("accept_pickup", Icons.Filled.ShoppingBag, "รับที่ร้าน", null, s.acceptPickup)
         PhoneLine()
-        method("accept_delivery", Icons.AutoMirrored.Filled.DirectionsBike, "ร้านส่ง", s.deliveryConfig?.feeTiers?.firstOrNull()?.let { "ใน ${short(it.upToKm)} กม. ค่าส่ง ${baht(it.fee)}" }, s.acceptDelivery)
+        method("accept_delivery", Icons.AutoMirrored.Filled.DirectionsBike, "ร้านส่ง", fee, s.acceptDelivery)
         PhoneLine()
         method("accept_dinein", Icons.Filled.Restaurant, "กินที่ร้าน", null, s.acceptDinein)
     }
     PhoneHead("ร้าน")
     PhoneGroup {
-        val form: @Composable (ImageVector, String, String) -> Unit = { icon, title, sub -> PhoneRow(title, icon, sub.ifEmpty { "ยังไม่ได้ตั้ง" }) { App.router.push(Route.ShopForm) } }
-        form(Icons.Filled.Storefront, "ข้อมูลร้าน", "ชื่อ รูป เบอร์ ตำแหน่ง ค่าส่ง คิว")
+        val form: @Composable (ImageVector, ShopSection, String) -> Unit = { icon, section, sub -> PhoneRow(section.title, icon, sub.ifEmpty { "ยังไม่ได้ตั้ง" }) { App.router.push(Route.ShopForm(section)) } }
+        form(Icons.Filled.Storefront, ShopSection.Info, "ชื่อ รูป เบอร์ ตำแหน่ง")
         PhoneLine()
-        form(Icons.Filled.CalendarMonth, "เวลาเปิด", openHours(s))
+        form(Icons.Filled.CalendarMonth, ShopSection.Hours, openHours(s))
         PhoneLine()
-        form(Icons.Filled.AccountBalance, "พร้อมเพย์", listOfNotNull(s.promptpayId?.ifEmpty { null }?.let { "ลงท้าย ${it.takeLast(4)}" }, s.promptpayName?.ifEmpty { null }).joinToString(" "))
+        form(Icons.AutoMirrored.Filled.DirectionsBike, ShopSection.Methods, fee ?: "ยังไม่ได้ตั้งค่าส่ง")
+        PhoneLine()
+        form(Icons.Filled.AccountBalance, ShopSection.Pay, listOfNotNull(s.promptpayId?.ifEmpty { null }?.let { "ลงท้าย ${it.takeLast(4)}" }, s.promptpayName?.ifEmpty { null }).joinToString(" "))
         PhoneLine()
         PhoneSwitch("เสียงออเดอร์ใหม่", Feedback.sound, Icons.AutoMirrored.Filled.VolumeUp, "ตอนเปิดแอปอยู่ ดังซ้ำจนกดรับหรือดูทีหลัง") { Feedback.updateSound(it) }
     }

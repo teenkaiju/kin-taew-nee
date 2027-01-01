@@ -62,9 +62,13 @@ import androidx.compose.ui.unit.dp
 import com.caverock.androidsvg.SVG
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
+import com.kintaewnee.customer.api.oneLine
 import com.kintaewnee.customer.store.ImageEncoder
+import com.kintaewnee.customer.store.LiveOrders
 import com.kintaewnee.customer.store.OrdersStore
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.SlipAsked
+import com.kintaewnee.customer.store.SlipReader
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
@@ -136,6 +140,7 @@ fun OrderScreen(id: String, plain: Boolean = false) {
             Sounds.status(detail?.order?.status, next.order.status)
             if (detail != null && detail?.order?.status != next.order.status) OrdersStore.poke()
             detail = next
+            LiveOrders.apply(next)
             error = null
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message }
     }
@@ -143,6 +148,9 @@ fun OrderScreen(id: String, plain: Boolean = false) {
     // ร้านขยับสถานะ = ขึ้นทันทีผ่านสายสดของออเดอร์ · ไม่มีสาย = ดึงทุก 6 วินาที · จบแล้ว = หยุด
     rememberLiveRoom(if (detail?.isSettled == true) null else "/orders/$id/ws", every = 6000) { load() }
     LaunchedEffect(Unit) { while (true) { now = nowSec(); delay(1000) } }
+    // เพิ่งอนุญาตแจ้งเตือน: ขึ้นแจ้งเตือนสดให้เลย
+    val allowed by Push.allowed.collectAsState()
+    LaunchedEffect(allowed) { detail?.let(LiveOrders::apply) }
 
     val d = detail
     if (!LocalScreen.current.wide) PhoneOrder(d, id, now, error, { load() }) { showCancel = true }
@@ -200,7 +208,7 @@ fun OrderScreen(id: String, plain: Boolean = false) {
             }
             if (o.status == "preparing") Text("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน", style = KType.footnote, color = c.muted)
             ItemsCard(d)
-            if (o.hasReceipt) {
+            if (d.receipt != null) {
                 TextButton(onClick = { nav.navigate(Routes.receipt(id)) }) { Text("ดูใบเสร็จ", color = c.brand, style = KType.callout) }
             }
             TableRoundsCard(d)
@@ -276,10 +284,12 @@ fun PayShopBlock(d: OrderDetail, paid: Press, onClaim: () -> Unit) {
 /** อ่าน QR บนสลิปแล้วส่งให้ร้าน (มือถือและจอกว้างใช้ร่วมกัน) */
 suspend fun sendSlip(ctx: Context, uri: Uri, orderId: String, path: String = "slip", onRead: () -> Unit) {
     val bmp = ImageEncoder.load(ctx, uri, 2400)
-    val text = ImageEncoder.readQr(bmp)
-    if (text.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
+    val qr = ImageEncoder.readQr(bmp)
+    if (qr.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
+    // อ่านจากรูปต้นฉบับก่อนย่อ · อ่านไม่ได้ = ส่งแค่รูป
+    val words = SlipReader.read(ctx, bmp)
     onRead()
-    Api.uploadSlip("/orders/$orderId/$path", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
+    Api.uploadSlip("/orders/$orderId/$path", ImageEncoder.encode(bmp, 1080, 65, gray = true), qr, words)
 }
 
 @Composable
@@ -311,6 +321,8 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
             }
         }
     }
+    val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    SlipAsked(o.id, pick)
 
     Card {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -338,7 +350,7 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
                 orange = true,
                 press = press,
                 busyText = busyText,
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onClick = pick,
             )
         }
     }
@@ -354,6 +366,26 @@ fun SaveQrButton(bmp: Bitmap, name: String) {
         scope.launch { note = if (saveToGallery(ctx, bmp, name)) "บันทึกรูป QR แล้ว เปิดแอปธนาคารแล้วสแกนจากรูปได้เลย" else "บันทึกรูป QR ไม่สำเร็จ แคปหน้าจอแทนได้" }
     }) { Text("บันทึกรูป QR", color = K.colors.brand, style = KType.callout) }
     note?.let { Text(it, style = KType.footnote, color = K.colors.muted, textAlign = TextAlign.Center) }
+}
+
+/** ชวนเปิดแจ้งเตือน: null = เปิดอยู่แล้ว · กดครั้งแรกขอสิทธิ์ เคยขอแล้วหรือเครื่องรุ่นเก่าพาไปหน้าตั้งค่า */
+@Composable
+fun rememberPushAsk(): (() -> Unit)? {
+    val ctx = LocalContext.current
+    val allowed by Push.allowed.collectAsState()
+    val scope = rememberCoroutineScope()
+    var asked by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        asked = true
+        Push.refreshPermission()
+        if (ok) scope.launch { Push.upload() }
+    }
+    if (allowed) return null
+    return {
+        if (asked || Build.VERSION.SDK_INT < 33) runCatching {
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null)))
+        } else launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 }
 
 /** การ์ดชวนเปิดแจ้งเตือน (ซ่อนเมื่อเปิดแล้ว) */
@@ -459,11 +491,12 @@ private fun ItemsCard(d: OrderDetail) {
                     Column(Modifier.weight(1f)) {
                         Text(it.name, style = KType.callout, color = c.ink)
                         it.optionsText?.takeIf { s -> s.isNotBlank() }?.let { s -> Text(s, style = KType.footnote, color = c.muted) }
-                        it.note?.takeIf { s -> s.isNotBlank() }?.let { s -> Text("โน้ต: $s", style = KType.footnote, color = c.muted) }
+                        it.noted?.let { s -> Text("หมายเหตุ: $s", style = KType.footnote, color = c.muted) }
                     }
                     Text(baht(it.price * it.qty), style = KType.callout, color = c.ink)
                 }
             }
+            d.shopNotes.oneLine?.let { Text("หมายเหตุ: $it", style = KType.footnote, color = c.muted) }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
             o.deliveryFee?.takeIf { it > 0 }?.let { Line("ค่าส่ง", baht(it)) }
             o.promoDiscount?.takeIf { it > 0 }?.let { Line(o.promoText ?: "โปรร้าน", "-" + baht(it), c.ok) }

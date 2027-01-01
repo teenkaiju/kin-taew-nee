@@ -25,18 +25,32 @@ data class DeliveryConfig(val minOrder: Int? = null, val feeTiers: List<Tier>? =
     @Serializable data class Rule(val type: String, val minSubtotal: Int? = null, val discount: Int? = null)
 
     /** "ส่ง 10฿ ใน 1 กม. · 20฿ ถึง 3 กม. · ส่งฟรีเมื่อซื้อครบ 200฿" */
-    val text: String
-        get() {
-            val tiers = feeTiers ?: return ""
-            if (tiers.isEmpty()) return ""
-            val parts = tiers.sortedBy { it.upToKm }.mapIndexed { i, x ->
-                if (i == 0) "ส่ง ${baht(x.fee)} ใน ${km(x.upToKm)} กม." else "${baht(x.fee)} ถึง ${km(x.upToKm)} กม."
-            }.toMutableList()
-            for (r in rules.orEmpty()) {
-                if (r.type == "free_over" && r.minSubtotal != null) parts += "ส่งฟรีเมื่อซื้อครบ ${baht(r.minSubtotal)}"
-                if (r.type == "discount_over" && r.minSubtotal != null && r.discount != null) parts += "ลดค่าส่ง ${baht(r.discount)} เมื่อซื้อครบ ${baht(r.minSubtotal)}"
+    val text: String get() = if (fees.isEmpty()) "" else (listOf("ส่ง $fees") + offers.map { (a, b) -> a + b }).joinToString(" · ")
+
+    /** ค่าส่งตามระยะ "10฿ ใน 1 กม. · 15฿ ถึง 3 กม." */
+    val fees: String
+        get() = feeTiers.orEmpty().sortedBy { it.upToKm }.mapIndexed { i, x -> "${baht(x.fee)} ${if (i == 0) "ใน" else "ถึง"} ${km(x.upToKm)} กม." }.joinToString(" · ")
+
+    /** ส่วนลดค่าส่งที่ร้านตั้ง: "ส่งฟรี" → "เมื่อซื้อครบ 100฿" */
+    val offers: List<Pair<String, String>>
+        get() = rules.orEmpty().mapNotNull { r ->
+            when {
+                r.minSubtotal == null -> null
+                r.type == "free_over" -> "ส่งฟรี" to "เมื่อซื้อครบ ${baht(r.minSubtotal)}"
+                r.type == "discount_over" && r.discount != null -> "ลดค่าส่ง" to " ${baht(r.discount)} เมื่อซื้อครบ ${baht(r.minSubtotal)}"
+                else -> null
             }
-            return parts.joinToString(" · ")
+        }
+
+    /** หัวหน้าร้าน: "ส่งเริ่ม 10฿" กับ "ครบ 100฿ ส่งฟรี" */
+    val short: Pair<String, String>?
+        get() {
+            val tiers = feeTiers.orEmpty()
+            val fee = tiers.minByOrNull { it.upToKm }?.fee ?: return null
+            val deal = rules.orEmpty().filter { it.minSubtotal != null }.sortedBy { it.minSubtotal }.joinToString(" · ") { r ->
+                if (r.type == "free_over") "ครบ ${baht(r.minSubtotal!!)} ส่งฟรี" else if (r.discount != null) "ครบ ${baht(r.minSubtotal!!)} ลดค่าส่ง ${baht(r.discount)}" else ""
+            }.trim(' ', '·')
+            return (if (fee == 0) "ส่งฟรี" else if (tiers.size > 1) "ส่งเริ่ม ${baht(fee)}" else "ค่าส่ง ${baht(fee)}") to deal
         }
 
     private fun km(v: Double) = if (v == Math.rint(v)) v.toInt().toString() else v.toString()
@@ -66,7 +80,14 @@ data class ShopSummary(
     val ratingCount: Int? = null,
     val queueCount: Int = 0,
     val queueMinutes: Double = 0.0,
+    /** หมวดในหน้าแรก (ร้านหนึ่งอยู่ได้หลายหมวด) · null = เซิร์ฟเวอร์รุ่นก่อน ใช้ cuisine */
+    val groups: List<String>? = null,
+    /** เมนูขายดีที่ยังสั่งได้ ไม่เกิน 3 อย่าง (การ์ดร้านหน้าแรกบนมือถือ) · ว่างหรือ null = ไม่มีแถว */
+    val topItems: List<TopItem>? = null,
 ) {
+    @Serializable data class TopItem(val id: String, val name: String, val price: Int = 0, val imageUrl: String? = null)
+
+    val kinds: List<String> get() = groups ?: listOfNotNull(cuisine)
     val queueText: String get() = Queue.text(queueCount)
 }
 
@@ -76,18 +97,20 @@ data class ShopSummary(
 @Serializable data class Banner(val id: String, val shopId: String, val shopName: String, val imageUrl: String, val weight: Double = 1.0, val newShop: Boolean? = null)
 @Serializable data class BannersResponse(val banners: List<Banner> = emptyList())
 
+/** ผลค้นหา: ร้านเรียงแล้ว พร้อมเมนูที่ตรงในแต่ละร้าน · suggest = คำแนะนำระหว่างพิมพ์ (q ว่าง = หมวดที่มีร้านขาย) */
 @Serializable
-data class MenuHit(
-    val id: String,
-    val name: String,
-    val price: Int,
-    val imageUrl: String? = null,
-    val available: Boolean = true,
-    val shopId: String,
-    val shopName: String,
-    val shopOpen: Boolean = true,
+data class SearchResponse(
+    val query: SearchQuery = SearchQuery(),
+    val results: List<FoundShop> = emptyList(),
+    val similar: List<SimilarShop> = emptyList(),
+    val suggest: List<FoodSuggestion> = emptyList(),
 )
-@Serializable data class SearchResponse(val items: List<MenuHit> = emptyList())
+@Serializable data class SearchQuery(val text: String = "", val fixed: Boolean = false)
+@Serializable data class SimilarShop(val shopId: String)
+@Serializable data class FoundShop(val shopId: String, val count: Int = 0, val items: List<FoundMenu> = emptyList())
+@Serializable data class FoundMenu(val id: String, val name: String, val price: Int, val imageUrl: String? = null, val available: Boolean = true)
+/** kind = dish เมนูกลาง · group หมวด · shop ชื่อร้าน */
+@Serializable data class FoodSuggestion(val text: String, val kind: String = "", val shopId: String? = null, val shops: Int = 0)
 
 @Serializable data class OptChoice(val id: String, val name: String, val price: Int = 0, val soldOut: Boolean? = null)
 
@@ -192,6 +215,17 @@ data class PublicCode(
 
 @Serializable data class CreatedOrder(val id: String)
 
+/** หมายเหตุที่ร้านใส่ในออเดอร์จากแชท (docs/CHAT-UI.md ข้อ 11) · แสดงต่อจากหมายเหตุที่ลูกค้าเขียนตอนสั่ง */
+@Serializable data class ShopNote(val id: String, val body: String)
+interface Noted {
+    val note: String?
+    val shopNotes: List<ShopNote>?
+    /** หมายเหตุทั้งหมดเป็นบรรทัดเดียว · null = ไม่มี */
+    val noted: String? get() = listOfNotNull(note?.ifBlank { null }, shopNotes.oneLine).joinToString(" · ").ifEmpty { null }
+}
+/** หมายเหตุของทั้งออเดอร์ · null = ไม่มี */
+val List<ShopNote>?.oneLine: String? get() = orEmpty().joinToString(" · ") { it.body }.ifEmpty { null }
+
 @Serializable
 data class OrderDetail(
     val order: Order,
@@ -201,12 +235,18 @@ data class OrderDetail(
     val chatUnread: Int? = null,
     /** ส่วนเพิ่มจากคำขอเพิ่มเมนูที่ร้านรับแล้ว */
     val extrasTotal: Int? = null,
+    /** หมายเหตุทั้งออเดอร์ที่ร้านใส่จากแชท */
+    val shopNotes: List<ShopNote>? = null,
     val shop: ShopInfo,
     val promptpayHint: String? = null,
     /** เรื่องคืนเงิน (ร้านปฏิเสธ/ยกเลิกหลังจ่าย) */
     val refund: Refund? = null,
     /** กินที่ร้าน: ทุกรอบของโต๊ะนี้ */
     val rounds: List<Round>? = null,
+    /** ใบเสร็จ (หลังบ้านคิดยอดให้ ใช้ชุดเดียวกับเว็บ) · null = ร้านยังไม่ยืนยันเงิน หรือไม่เคยได้รับเงิน */
+    val receipt: OrderReceipt? = null,
+    /** คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว: ยังบอกยอดส่วนเพิ่มไม่ได้ */
+    val receiptDown: Boolean? = null,
 ) {
     @Serializable
     data class Order(
@@ -250,8 +290,6 @@ data class OrderDetail(
     ) {
         /** ยอด 0 บาท: ไม่ต้องจ่าย ไม่มีสลิป */
         val free: Boolean get() = total == 0
-        /** ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า) */
-        val hasReceipt: Boolean get() = paidAt != null && status !in setOf("pending_payment", "awaiting_slip")
     }
 
     @Serializable data class SlipCheck(val autoPassed: Boolean? = null, val amountRead: Int? = null, val amountMatch: Boolean? = null, val rest: Rest? = null) {
@@ -266,8 +304,23 @@ data class OrderDetail(
         val aheadText: String get() = if ((ahead ?: 0) > 0) "ก่อนหน้าคุณอีก $ahead คิว" else "คิวถัดไปคือคุณ"
     }
 
-    /** การ์ดสดของออเดอร์ · renew = ขอ QR ใหม่ได้ */
-    @Serializable data class Live(val phase: String = "", val renew: Boolean? = null)
+    /** ออเดอร์อยู่ขั้นไหน สำหรับแจ้งเตือนสดและวิดเจ็ต (shared/live.ts) */
+    @Serializable
+    data class Live(
+        /** pay · payshop · slip · waiting · answer · cooking · next · ready · out · here · done · cancelled (คำที่ไม่รู้จัก = โชว์แบบกลาง ๆ) */
+        val phase: String = "",
+        /** คิวก่อนหน้า · รหัสรับ · เวลาที่ออกจากร้าน · รอร้านรับมากี่นาที */
+        val ahead: Int? = null,
+        val pin: String? = null,
+        val left: Long? = null,
+        val waited: Int? = null,
+        /** QR ใช้ได้ถึงเมื่อไหร่ (เฉพาะ pay) */
+        val until: Long? = null,
+        /** ยอดที่ต้องจ่าย สตางค์ (เฉพาะก่อนจ่าย) */
+        val total: Int? = null,
+        /** QR หมดอายุแล้วขอใหม่ได้ */
+        val renew: Boolean? = null,
+    )
 
     @Serializable
     data class Refund(
@@ -292,9 +345,10 @@ data class OrderDetail(
         val price: Int,
         val qty: Int,
         val optionsText: String? = null,
-        val note: String? = null,
+        override val note: String? = null,
         val choices: List<String>? = null,
-    )
+        override val shopNotes: List<ShopNote>? = null,
+    ) : Noted
 
     @Serializable
     data class ShopInfo(
@@ -338,17 +392,40 @@ data class OrderRow(
 )
 @Serializable data class OrdersResponse(val orders: List<OrderRow> = emptyList())
 
+/** ข้อความเดิมแบบย่อที่ถูกตอบ · gone = ลบ (deleted) หรือยกเลิก (unsent) ไปแล้ว */
+@Serializable
+data class ChatQuote(
+    val id: String, val body: String = "", val kind: String = "text", val mine: Boolean = false, val gone: String? = null,
+    val by: ChatMessage.By? = null, val authorName: String? = null, val sticker: String? = null,
+) {
+    val text: String
+        get() = when {
+            gone == "deleted" -> "ข้อความเดิมถูกลบแล้ว"
+            gone != null || kind == "unsent" -> "ข้อความเดิมถูกยกเลิก"
+            kind == "image" -> "รูปภาพ"
+            else -> body
+        }
+}
+
 @Serializable
 data class ChatMessage(
     val id: String,
     val body: String = "",
     val createdAt: Long,
     val mine: Boolean = false,
-    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน) · problem (แจ้งปัญหา) */
+    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน) · problem (แจ้งปัญหา) · charge (ร้านขอเก็บเงินเพิ่ม) */
     val kind: String? = null,
     val meta: Meta? = null,
     val by: By? = null,
+    /** ข้อความเดิมที่ตอบ */
+    val reply: ChatQuote? = null,
+    /** เรายกเลิกข้อความนี้ได้ถึงเวลานี้ · null = ไม่ได้ */
+    val unsendUntil: Long? = null,
+    /** รหัสสติกเกอร์ (kind = sticker) */
+    val sticker: String? = null,
 ) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, by = by, sticker = sticker)
+
     /** ใครในร้านเป็นคนส่ง (ไม่บอกชื่อ) · role = owner front courier */
     @Serializable data class By(val role: String = "")
 
@@ -376,6 +453,9 @@ data class ChatMessage(
         val qty: Int? = null,
         /** รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo */
         val photo: String? = null,
+        /** ขนาดรูป (รูปเก่าไม่มี) */
+        val w: Int? = null,
+        val h: Int? = null,
         /** แจ้งปัญหา (kind problem): เรื่อง และร้านตอบแล้วหรือยัง */
         val title: String? = null,
         val replied: Boolean? = null,
@@ -384,7 +464,7 @@ data class ChatMessage(
     }
 }
 
-/** คำขอเพิ่มเมนูในออเดอร์เดิม */
+/** คำขอเพิ่มเมนูในออเดอร์เดิม หรือร้านขอเก็บเงินเพิ่ม (items ว่าง) */
 @Serializable
 data class OrderExtra(
     val id: String,
@@ -397,18 +477,11 @@ data class OrderExtra(
     val createdAt: Long = 0,
     /** ปิดเพราะออเดอร์จบก่อนตกลงกัน */
     val ended: Boolean? = null,
+    /** ออเดอร์จบแล้ว แต่ยังแนบสลิปของที่โอนไปแล้วได้ */
+    val canSlip: Boolean? = null,
+    val updatedAt: Long? = null,
 ) {
     @Serializable data class Line(val itemId: String, val name: String, val qty: Int, val price: Int)
-
-    val statusText: String
-        get() = if (ended == true) "ปิดแล้ว" else when (status) {
-            "pending" -> "รอร้านตอบ"
-            "accepted" -> "ร้านรับแล้ว"
-            "rejected" -> "ร้านไม่รับ"
-            "paid_review" -> "แนบสลิปแล้ว รอร้านเช็ก"
-            "paid" -> "จ่ายแล้ว"
-            else -> "ยกเลิกแล้ว"
-        }
 }
 
 @Serializable
@@ -430,6 +503,8 @@ data class ChatResponse(
     val events: List<ChatEvent>? = null,
     /** ออเดอร์จบแล้ว: แชทลบเองเวลานี้ */
     val deletesAt: Long? = null,
+    /** ข้อความด่วนตามสถานะตอนนี้ */
+    val quickNow: List<String>? = null,
 ) {
     @Serializable
     data class OrderInfo(
@@ -439,7 +514,19 @@ data class ChatResponse(
         val total: Int,
         val newTotal: Int = 0,
         val pickupCode: String? = null,
+        /** การ์ดออเดอร์ที่ขึ้นเองตอนจ่าย: เวลาที่จ่าย (null = API เก่า ไม่มีการ์ด) · รายการ · คิวที่เหลือ · เหตุผลที่ยกเลิก · เรื่องคืนเงิน */
+        val placedAt: Long? = null,
+        val items: List<Line>? = null,
+        val ahead: Int? = null,
+        val reason: String? = null,
+        val refund: Refund? = null,
+        /** ออเดอร์จบแล้วและมีใบเสร็จ */
+        val receipt: Boolean? = null,
+        /** หมายเหตุทั้งออเดอร์ */
+        val shopNotes: List<ShopNote>? = null,
     )
+    @Serializable data class Line(val name: String, val qty: Int, override val note: String? = null, override val shopNotes: List<ShopNote>? = null) : Noted
+    @Serializable data class Refund(val amount: Int, val status: String)
 }
 
 /** ออเดอร์ของฉันที่ร้านนี้ (เลือกส่งเข้าแชท) */
@@ -478,7 +565,7 @@ data class ChatRow(
 }
 
 /** บรรทัดสถานะออเดอร์ในแชท เช่น "ร้านรับออเดอร์แล้ว เริ่มทำอาหาร" */
-@Serializable data class ChatEvent(val at: Long, val text: String)
+@Serializable data class ChatEvent(val at: Long, val text: String, /** accepted ready out served arrived delivered completed cancelled rejected */ val key: String? = null)
 
 /** GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท) */
 @Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ทีมงานตอบแล้วยังไม่อ่าน */ val team: Int = 0, /** ห้องถามก่อนสั่งที่ยังไม่อ่าน */ val asks: Int = 0, val latestAsk: Latest? = null, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
@@ -491,14 +578,18 @@ data class ChatRow(
 @Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList(), val team: TeamChatRow? = null, val asks: List<AskRow> = emptyList())
 /** ถามร้านก่อนสั่ง (ไม่มีออเดอร์) · เงียบ 3 วันลบเอง */
 @Serializable data class AskRow(val shopId: String, val shopName: String, val lastAt: Long, val last: TeamChatRow.Last? = null, val unread: Int = 0, val deletesAt: Long = 0)
-@Serializable data class AskMessage(val id: String, val body: String = "", val mine: Boolean = false, val auto: Boolean = false, val createdAt: Long)
+@Serializable data class AskMessage(val id: String, val body: String = "", val mine: Boolean = false, val auto: Boolean = false, val createdAt: Long, val kind: String? = null, val reply: ChatQuote? = null, val unsendUntil: Long? = null, val sticker: String? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, sticker = sticker)
+}
 /** ห้องถามก่อนสั่ง (GET /shops/:id/ask) */
 @Serializable data class AskResponse(val shop: Shop, val blocked: Boolean = false, val messages: List<AskMessage> = emptyList(), val peerSeenAt: Long = 0) {
     @Serializable data class Shop(val id: String, val name: String, val open: Boolean = false)
 }
 
 /** แชทกับทีมงาน (GET /team-chat) */
-@Serializable data class TeamMessage(val id: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Boolean = false, val kind: String? = null)
+@Serializable data class TeamMessage(val id: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Boolean = false, val kind: String? = null, val reply: ChatQuote? = null, val sticker: String? = null) {
+    val quote: ChatQuote get() = ChatQuote(id, body, kind ?: "text", mine, authorName = authorName, sticker = sticker)
+}
 @Serializable data class TeamChatResponse(val messages: List<TeamMessage> = emptyList(), @SerialName("case") val kase: TeamCase? = null, val help: List<HelpTopic>? = null, val peerSeenAt: Long? = null)
 /** เคสล่าสุดกับทีมงาน · ให้ดาวได้ภายใน 7 วันหลังปิด */
 @Serializable data class TeamCase(val no: Int, val title: String = "", val open: Boolean = false, val canRate: Boolean = false, val stars: Int? = null, val deletesAt: Long? = null)
@@ -586,7 +677,26 @@ data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
 }
 @Serializable data class AgainResponse(val orders: List<AgainOrder> = emptyList())
 
-/** ประวัติการจ่ายรายเดือน (/orders/history?month=YYYY-MM) */
+/** ใบเสร็จ 1 ใบ (shared/receipt.ts) · ยอดเป็นสตางค์ */
+@Serializable data class OrderReceipt(
+    /** paid · free (0 บาท) · refunding · refunded */
+    val state: String,
+    /** จ่ายจริงทั้งหมด รวมส่วนเพิ่มในแชท · orderPaid = เฉพาะออเดอร์ */
+    val paid: Int,
+    val orderPaid: Int = 0,
+    val extras: List<Line> = emptyList(),
+    val paidAt: Long,
+    /** น้อยกว่า paid = คืนบางส่วน */
+    val refundAmount: Int? = null,
+    val refundedAt: Long? = null,
+    /** shop · customer · null = ไม่ได้ยกเลิก */
+    val cancelledBy: String? = null,
+    val reason: String? = null,
+) {
+    @Serializable data class Line(val name: String, val qty: Int = 1, val price: Int = 0)
+}
+
+/** ใบเสร็จรายเดือน (/orders/history?month=YYYY-MM) */
 @Serializable data class PaymentsHistory(
     val month: String,
     val months: List<String> = emptyList(),
@@ -594,10 +704,14 @@ data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
     val paid: Int = 0,
     val refunded: Int = 0,
     val spent: Int = 0,
+    /** คลังออเดอร์เก่าเปิดไม่ได้ชั่วคราว: ใบเก่าและยอดยังไม่ครบ */
+    val partial: Boolean? = null,
 ) {
     @Serializable data class Row(
         val id: String, val code: String, val status: String, val total: Int, val createdAt: Long,
         val paidAt: Long? = null, val shopName: String = "", val refundStatus: String? = null, val refundAmount: Int? = null,
+        /** เวลาที่จ่าย ยอดที่จ่ายจริง และสถานะใบเสร็จ (null = ยังไม่มีใบเสร็จ) */
+        val payAt: Long? = null, val paidTotal: Int? = null, val receiptState: String? = null,
     )
 }
 

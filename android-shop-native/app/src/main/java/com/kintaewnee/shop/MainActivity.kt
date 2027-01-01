@@ -1,11 +1,14 @@
 package com.kintaewnee.shop
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.kintaewnee.shop.store.ShopWidgets
+import com.kintaewnee.shop.store.WidgetGallery
 import com.kintaewnee.shop.ui.screens.RootView
 import com.kintaewnee.shop.ui.theme.KinTheme
 
@@ -27,6 +30,23 @@ class MainActivity : ComponentActivity() {
             App.store.testOffline = intent.hasExtra("ktn.offline")
         }
         App.session.start(email, password)
+        if (savedInstanceState == null) follow(intent)
+        if (BuildConfig.TEST_HOOKS && intent.hasExtra("ktn.widgets")) return setContentView(WidgetGallery.view(this))
         setContent { KinTheme { RootView(this) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    /** กดมาจากวิดเจ็ต: หน้าออเดอร์ หรืองานส่งนั้น */
+    private fun follow(intent: Intent) {
+        if (BuildConfig.TEST_HOOKS && intent.hasExtra("ktn.pin")) WidgetGallery.pin(this)
+        val url = intent.getStringExtra("url") ?: return
+        // หมุนจอหรือเปิดแอปใหม่ ไม่พาไปซ้ำ
+        intent.removeExtra("url")
+        if (url == ShopWidgets.BOARD) App.router.reset()
+        if (url.startsWith(ShopWidgets.JOB)) App.router.job = url.removePrefix(ShopWidgets.JOB)
     }
 }
