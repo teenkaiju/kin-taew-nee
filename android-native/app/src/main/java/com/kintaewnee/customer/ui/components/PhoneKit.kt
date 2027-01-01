@@ -264,17 +264,17 @@ fun QtyPill(qty: Int, onMinus: () -> Unit, onPlus: () -> Unit, name: String = ""
 
 /** สวิตช์: ปุ่มกลมเด้งเข้าที่ 350ms พื้นเปลี่ยนสี 200ms · แตะได้ทั้งแถว */
 @Composable
-fun SpringToggle(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, label: @Composable RowScope.() -> Unit) {
+fun SpringToggle(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, label: @Composable RowScope.() -> Unit) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
     val x by animateDpAsState(if (on) 23.dp else 3.dp, springy(), label = "thumb")
     val bg by animateColorAsState(if (on) c.brand else if (c.dark) Color(0xFF48484A) else Color(0xFF8E8E93), tween(200), label = "track")
     Row(
-        modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(it) },
+        modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(it) },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), content = label)
-        Box(Modifier.size(52.dp, 32.dp).clip(CircleShape).drawBehind { drawRect(bg) }) {
+        Box(Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.4f }.size(52.dp, 32.dp).clip(CircleShape).drawBehind { drawRect(bg) }) {
             Box(Modifier.offset { IntOffset(x.roundToPx(), 3.dp.roundToPx()) }.size(26.dp).shadow(2.dp, CircleShape).background(Color.White, CircleShape))
         }
     }

@@ -365,7 +365,6 @@ fun SaveQrButton(bmp: Bitmap, name: String) {
     note?.let { Text(it, style = KType.footnote, color = K.colors.muted, textAlign = TextAlign.Center) }
 }
 
-/** การ์ดชวนเปิดแจ้งเตือน (ซ่อนเมื่อเปิดแล้ว) */
 /** ชวนเปิดแจ้งเตือน: null = เปิดอยู่แล้ว · กดครั้งแรกขอสิทธิ์ เคยขอแล้วหรือเครื่องรุ่นเก่าพาไปหน้าตั้งค่า */
 @Composable
 fun rememberPushAsk(): (() -> Unit)? {
@@ -386,6 +385,7 @@ fun rememberPushAsk(): (() -> Unit)? {
     }
 }
 
+/** การ์ดชวนเปิดแจ้งเตือน (ซ่อนเมื่อเปิดแล้ว) */
 @Composable
 fun PushPromptCard(text: String) {
     val c = K.colors

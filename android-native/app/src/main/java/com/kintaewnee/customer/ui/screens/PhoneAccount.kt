@@ -304,3 +304,71 @@ fun PhoneSettings() {
     }
     if (deleted) InfoDialog("ลบบัญชีแล้ว", "ข้อมูลบัญชีของคุณถูกลบแล้ว ขอบคุณที่ใช้กินแถวนี้") { deleted = false; nav.popBackStack() }
 }
+
+// ---------------- การแจ้งเตือน ----------------
+
+/** ตั้งค่าแจ้งเตือน (M-Notify): เครื่องนี้เปิดหรือปิดอยู่ขึ้นก่อน · เครื่องปิดไว้ = สวิตช์ทุกเรื่องจาง กดไม่ได้ · ข้อมูลอยู่ที่ AcctNotifyScreen */
+@Composable
+internal fun PhoneNotify(prefs: NotifyPrefs?, ready: Boolean, error: String?, save: (NotifyPrefs) -> Unit) {
+    val c = K.colors
+    val nav = LocalNav.current
+    val ask = rememberPushAsk()
+    @Composable fun row(title: String, sub: String, on: Boolean, next: NotifyPrefs) =
+        SpringToggle(on, { save(next) }, Modifier.heightIn(min = 66.dp).padding(horizontal = 16.dp, vertical = 8.dp), enabled = ask == null) { NotifyLabel(title, sub) }
+
+    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
+        PhoneBar("การแจ้งเตือน", { nav.popBackStack() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
+            Sheet18(spacing = 14.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(if (ask == null) c.okBg else c.brandTint), Alignment.Center) {
+                        Icon(if (ask == null) Icons.Outlined.Check else Icons.Outlined.NotificationsNone, null, Modifier.size(24.dp), tint = if (ask == null) c.ok else c.brandDark)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(if (ask != null) "ปิดอยู่ในเครื่องนี้" else if (Push.available) "เปิดอยู่ในเครื่องนี้" else "เครื่องนี้อนุญาตแล้ว", style = KType.headline.copy(fontSize = 17.sp), color = c.ink)
+                        Text(
+                            if (ask != null) "อาหารพร้อมหรือร้านตอบแชท จะไม่เด้งเตือน" else if (Push.available) "แจ้งเตือนเด้งขึ้นหน้าจอ" else "แอปรุ่นนี้ยังเด้งขึ้นหน้าจอไม่ได้",
+                            style = KType.subheadline, color = c.muted,
+                        )
+                    }
+                }
+                if (ask != null) PillButton("เปิดแจ้งเตือน", ask, height = 50.dp, size = 16)
+            }
+            ErrorBanner(error)
+            if (prefs == null) { if (error == null) Loading() } else {
+                GroupLabel("ออเดอร์ที่สั่ง")
+                if (!ready) RowGroup {
+                    InfoRow("สถานะออเดอร์", sub = ORDER_SUB) { Text("เปิด", style = KType.callout, color = c.muted) }
+                    RowLine()
+                    InfoRow("ข้อความแชท", sub = CHAT_SUB) { Text("เปิด", style = KType.callout, color = c.muted) }
+                } else {
+                    RowGroup {
+                        row("สถานะออเดอร์", ORDER_SUB, prefs.order, prefs.copy(order = !prefs.order))
+                        RowLine()
+                        row("ข้อความแชท", CHAT_SUB, prefs.chat, prefs.copy(chat = !prefs.chat))
+                    }
+                    GroupLabel("ชวนกิน")
+                    RowGroup {
+                        row("ร้านโปรดเปิดร้าน", "ร้านที่กดหัวใจไว้เปิดแล้ว", prefs.favOpen, prefs.copy(favOpen = !prefs.favOpen))
+                        RowLine()
+                        row("จับฉลากรายวัน", "ชวนเขย่าปิ่นโตตอนเที่ยง", prefs.dailySpin, prefs.copy(dailySpin = !prefs.dailySpin))
+                        RowLine()
+                        row("ให้คะแนนหลังกิน", "ชวนรีวิวหลังรับอาหาร", prefs.review, prefs.copy(review = !prefs.review))
+                        RowLine()
+                        row("โค้ดส่วนลดและโปรโมชัน", "โค้ดใหม่ ประกาศจากแอป", prefs.promo, prefs.copy(promo = !prefs.promo))
+                    }
+                }
+                Text("เรื่องเงินคืนและเรื่องที่แจ้งปัญหาไว้แจ้งเสมอ ปิดไม่ได้\nทุกเรื่องดูย้อนหลังได้ที่กระดิ่งหน้าแรก", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+            }
+        }
+    }
+}
+
+private const val ORDER_SUB = "ร้านรับออเดอร์ อาหารพร้อม ร้านยกเลิก"
+private const val CHAT_SUB = "ร้านตอบในแชทออเดอร์"
+
+@Composable
+private fun NotifyLabel(title: String, sub: String) = Column {
+    Text(title, style = KType.body.medium(), color = K.colors.ink)
+    Text(sub, style = KType.footnote, color = K.colors.muted)
+}

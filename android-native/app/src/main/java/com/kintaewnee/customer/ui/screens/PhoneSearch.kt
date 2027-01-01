@@ -155,6 +155,8 @@ fun SearchScreen() {
     // หมวดที่มีร้านขาย โชว์ตอนช่องยังว่าง · จำของรอบก่อนไว้ เปิดมาเห็นทันที
     var groups by remember { mutableStateOf(Api.last<SearchResponse>(FoodFound.GROUPS)?.suggest.orEmpty()) }
     var found by remember { mutableStateOf<FoodFound?>(null) }
+    // ร้านที่ตรงกับคำที่กำลังพิมพ์ ขึ้นใต้คำแนะนำ
+    var hint by remember { mutableStateOf<FoodFound?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var openOnly by rememberSaveable { mutableStateOf(false) }
     var near by rememberSaveable { mutableStateOf(false) }
@@ -197,9 +199,9 @@ fun SearchScreen() {
     }
     // หน่วงระหว่างพิมพ์ · โหลดไม่ได้ก็แค่ไม่ขึ้น ยังกดค้นหาได้
     LaunchedEffect(word) {
-        if (word.isEmpty()) { suggest = emptyList(); return@LaunchedEffect }
+        if (word.isEmpty()) { suggest = emptyList(); hint = null; return@LaunchedEffect }
         delay(150)
-        try { suggest = FoodFound.reply(word).suggest } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+        try { FoodFound.reply(word).let { suggest = it.suggest; hint = FoodFound(word, it, all, isDemo) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
     }
     LaunchedEffect(sent, all) { search() }
     val askLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.here() } else loc.onDenied() }
@@ -208,7 +210,7 @@ fun SearchScreen() {
         Row(Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             BackRound({ nav.popBackStack() }, bg = Color.Transparent)
             Row(
-                Modifier.weight(1f).height(46.dp).clip(CircleShape).background(c.surface).border(if (typing) 2.dp else 1.dp, if (typing) c.ink else c.line, CircleShape).padding(horizontal = 14.dp),
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).background(c.surface).border(if (typing) 2.dp else 1.dp, if (typing) c.ink else c.line, CircleShape).padding(horizontal = 14.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) {
                 Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = c.ink)
@@ -233,15 +235,27 @@ fun SearchScreen() {
                     }
                 }
                 // ระหว่างพิมพ์: คำแนะนำ
-                asking -> RowGroup {
+                asking -> { RowGroup {
                     suggest.filter { it.text != word }.forEach { s ->
                         val shop = s.shopId.takeIf { s.kind == "shop" }
-                        SuggestRow(if (shop != null) Icons.Outlined.Storefront else Icons.Outlined.Search, completed(s.text, word), if (shop != null) "ร้าน" else "${s.shops} ร้าน") {
+                        SuggestRow(if (shop != null) Icons.Outlined.Storefront else Icons.Outlined.Search, completed(s.text, word, c.muted), if (shop != null) "ร้าน" else "${s.shops} ร้าน") {
                             if (shop != null) nav.navigate(Routes.shop(shop)) else go(s.text)
                         }
                         RowLine()
                     }
                     SuggestRow(Icons.Outlined.Search, androidx.compose.ui.text.AnnotatedString("ค้นหา “$word”"), "") { go(word) }
+                }
+                    val h = hint?.takeIf { !it.isEmpty && it.term == word }
+                    val match = remember(h, all) { if (h == null) emptyList() else all.filter { h.has(it.id) }.sortedWith(compareByDescending<ShopSummary> { it.isOpen }.thenBy { h.order(it.id) }).take(5) }
+                    if (h != null && match.isNotEmpty()) {
+                        Text("ร้านที่ตรงกัน", style = KType.callout.semibold(), color = c.ink, modifier = Modifier.semantics { heading() })
+                        RowGroup {
+                            match.forEachIndexed { i, s ->
+                                if (i > 0) RowLine()
+                                MatchRow(s, h.hit(s.id), loc.distanceText(s.lat, s.lng)) { nav.navigate(Routes.shop(s.id)) }
+                            }
+                        }
+                    }
                 }
                 // กดค้นหาแล้ว: รายการร้าน
                 else -> {
@@ -300,13 +314,33 @@ private fun SuggestRow(icon: ImageVector, text: androidx.compose.ui.text.Annotat
     }
 }
 
-/** ส่วนที่พิมพ์แล้วตัวปกติ ส่วนที่เติมให้ตัวหนา */
-private fun completed(s: String, word: String) = androidx.compose.ui.text.buildAnnotatedString {
-    val bold = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)
+/** ร้านที่ตรงกับคำที่กำลังพิมพ์: เมนูที่ตรงพร้อมราคา ดาว คิว ระยะ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MatchRow(s: ShopSummary, hit: FoundShop?, distance: String?, onClick: () -> Unit) {
+    val c = K.colors
+    val sub = hit?.items.orEmpty().filter { it.available }.take(3).joinToString(", ") { "${it.name} ${baht(it.price)}" }.ifEmpty { s.kinds.joinToString(", ") }
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Thumb(s.imageUrl, 72.dp, radius = 14.dp)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(s.name, style = KType.callout.semibold(), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotEmpty()) Text(sub, style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RatingLabel(s.rating, s.ratingCount)
+                QueueText(s, KType.footnote)
+                if (distance != null) Text(distance, style = KType.footnote, color = c.muted, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** ส่วนที่พิมพ์แล้วสีจาง ส่วนที่เติมให้ตัวหนา */
+private fun completed(s: String, word: String, dim: Color) = androidx.compose.ui.text.buildAnnotatedString {
+    val bold = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)
     val i = s.indexOf(word, ignoreCase = true)
     if (i < 0) { pushStyle(bold); append(s); pop() } else {
         pushStyle(bold); append(s.substring(0, i)); pop()
-        append(s.substring(i, i + word.length))
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = dim)); append(s.substring(i, i + word.length)); pop()
         pushStyle(bold); append(s.substring(i + word.length)); pop()
     }
 }
