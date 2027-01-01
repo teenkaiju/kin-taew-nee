@@ -46,7 +46,11 @@ struct NotificationsView: View {
         }
         .navigationTitle("แจ้งเตือน")
         .toolbar {
-            if items?.contains(where: { !$0.read }) == true {
+            if !screen.wide, session.isLoggedIn {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { AcctNotifyView() } label: { Label("ตั้งค่าการแจ้งเตือน", systemImage: "slider.horizontal.3").labelStyle(.iconOnly).foregroundStyle(Theme.ink) }
+                }
+            } else if items?.contains(where: { !$0.read }) == true {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("อ่านแล้วทั้งหมด") { Task { await markRead(nil) } }
                         .font(.kSubheadline.weight(.semibold))

@@ -364,8 +364,87 @@ struct AcctNotifyView: View {
     @State private var settings: NotifySettings?
     @State private var loaded = false
     @State private var error: String?
+    @ObservedObject private var push = PushManager.shared
+    @Environment(\.screen) private var screen
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
+        Group { if screen.wide { wide } else { phone } }
+            .task {
+                await push.refresh()
+                settings = (try? await APIClient.shared.getIfAvailable("/account/notify-prefs", as: NotifyResponse.self))?.prefs
+                loaded = true
+            }
+    }
+
+    /// มือถือ (M-Notify): การ์ดบอกว่าเครื่องนี้เปิดอยู่ไหม แล้วค่อยเลือกเรื่อง · เหมือนเว็บ AccountNotifyPage
+    private var phone: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                device
+                if let s = settings {
+                    group("ออเดอร์ที่สั่ง", s, 0 ..< 2)
+                    group("ชวนกิน", s, 2 ..< NotifySettings.rows.count)
+                }
+                ErrorBanner(message: error)
+                Text("เรื่องเงินคืนแจ้งเสมอ ปิดไม่ได้\nทุกเรื่องดูย้อนหลังได้ที่กระดิ่งหน้าแรก")
+                    .font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
+        }
+        .background(Theme.bgSoft)
+        .phoneBar("การแจ้งเตือน")
+    }
+
+    private var device: some View {
+        RowGroup {
+            HStack(spacing: 12) {
+                Image(systemName: "bell").font(.system(size: 19, weight: .medium)).foregroundStyle(push.isOn ? Theme.ok : Theme.brandText)
+                    .frame(width: 46, height: 46).background(push.isOn ? Theme.okBg : Theme.brandTint, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(push.isOn ? "เปิดอยู่ในเครื่องนี้" : "ปิดอยู่ในเครื่องนี้").font(.noto(17, .headline, .semibold)).foregroundStyle(Theme.ink)
+                    Text(push.isOn ? "แจ้งเตือนเด้งขึ้นหน้าจอ" : "อาหารพร้อมหรือร้านตอบแชท จะไม่เด้งเตือน").font(.noto(14, .subheadline)).foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 12)
+            .accessibilityElement(children: .combine)
+            if !push.isOn {
+                Button("เปิดแจ้งเตือน") {
+                    // เคยไม่อนุญาตไว้ = ระบบไม่ถามซ้ำ ต้องไปเปิดในการตั้งค่าของเครื่อง
+                    if push.isDenied { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } } else { Task { await push.request() } }
+                }
+                .buttonStyle(PillButton())
+                .padding(.bottom, 14)
+            }
+        }
+    }
+
+    @ViewBuilder private func group(_ title: String, _ s: NotifySettings, _ range: Range<Int>) -> some View {
+        GroupLabel(text: title)
+        RowGroup {
+            ForEach(range, id: \.self) { i in
+                let row = NotifySettings.rows[i]
+                if i > range.lowerBound { RowLine() }
+                Toggle(isOn: Binding(get: { s[keyPath: row.0] }, set: { v in
+                    var n = s
+                    n[keyPath: row.0] = v
+                    settings = n
+                    Task { await save(n) }
+                })) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.1).font(.noto(16, .body, .medium)).foregroundStyle(Theme.ink)
+                        Text(row.2).font(.kFootnote).foregroundStyle(Theme.muted)
+                    }
+                }
+                .toggleStyle(SpringSwitch())
+                .padding(.vertical, 10)
+                .opacity(push.isOn ? 1 : 0.6)
+            }
+        }
+    }
+
+    private var wide: some View {
         List {
             Section { PushSettingRow() }
             if let s = settings {
@@ -392,10 +471,6 @@ struct AcctNotifyView: View {
         }
         .navigationTitle("การแจ้งเตือน")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            settings = (try? await APIClient.shared.getIfAvailable("/account/notify-prefs", as: NotifyResponse.self))?.prefs
-            loaded = true
-        }
     }
 
     private func save(_ s: NotifySettings) async {

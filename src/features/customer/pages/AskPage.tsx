@@ -11,6 +11,7 @@ import { useWide } from "@/lib/use-wide.ts";
 import { useNeedLogin } from "@/lib/need-login.ts";
 import { initialOf } from "@/lib/initial.ts";
 import { t } from "@/lib/i18n.ts";
+import { PhThumb, shopPhoto } from "@/features/customer/phone/kit.tsx";
 import { REASONS } from "@/features/customer/pages/ChatRoomPage.tsx";
 
 const ASKS = ["วันนี้เปิดถึงกี่โมง", "มีที่นั่งไหม", "รอนานไหม"];
@@ -75,9 +76,9 @@ export default function AskPage({ shopId }: { shopId: string }) {
         onData={setData}
         onNew={() => customerSound("chat")}
         intro={
-          <div className="kc-empty">
-            {t("ถามอะไรร้านก็ได้ก่อนสั่ง")}
-            <br />
+          <div className="kc-empty kc-hello">
+            <PhThumb src={shopPhoto(shopId)} size={88} round />
+            <strong>{t("ถามอะไรร้านก็ได้ก่อนสั่ง")}</strong>
             {t("ร้านเห็นแค่ชื่อเล่น · แชทลบเองเมื่อเงียบ 3 วัน")}
           </div>
         }

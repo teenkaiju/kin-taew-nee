@@ -329,7 +329,7 @@ final class PhoneTests: XCTestCase {
         back()
         // ถามก่อนสั่ง: ข้อความสั้นและยาวต้องได้กรอบไม่เท่ากัน
         sees("ร้าน: ได้เลย เลือกความหวาน", "หน้ารวมแชทต้องบอกว่าร้านเป็นคนพิมพ์")
-        tap("ยังไม่สั่ง", "แถวถามก่อนสั่ง")
+        tap("ยังไม่ได้สั่ง", "แถวถามก่อนสั่ง")
         sees("หวานน้อยได้ไหม", "ห้องถามก่อนสั่ง")
         app.textFields["พิมพ์ข้อความ"].firstMatch.tap()
         app.typeText("ok")
@@ -359,7 +359,7 @@ final class PhoneTests: XCTestCase {
         back()
         shot("17e-chats-after")
         // แตะค้างแล้วลบแชทถามก่อนสั่ง
-        let ask = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่สั่ง")).firstMatch
+        let ask = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่ได้สั่ง")).firstMatch
         ask.press(forDuration: 1.2)
         shot("17f-delete-menu")
         button("ลบแชท")
@@ -367,7 +367,7 @@ final class PhoneTests: XCTestCase {
         shot("17g-delete-ask")
         button("ลบแชท")
         sleep(3)
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่สั่ง")).firstMatch.exists, "ลบแล้วยังเห็นแชทในรายการ")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่ได้สั่ง")).firstMatch.exists, "ลบแล้วยังเห็นแชทในรายการ")
         tab("บัญชี")
         sees("จ่ายไป", "บัญชี")
         shot("18-account")
@@ -489,7 +489,7 @@ final class PhoneTests: XCTestCase {
         home()
         tab("ออเดอร์")
         button("ที่ผ่านมา")
-        tap("ก๋วยเตี๋ยวเรือลุงชัย", "ในที่ผ่านมา")
+        button("ก๋วยเตี๋ยวเรือลุงชัย")
         sees("ให้คะแนนร้านนี้", "ออเดอร์เก่า")
         sees("ร้านแจ้งว่าไม่ได้รับเงิน", "ออเดอร์เก่า")
         shot("37-history")
@@ -568,6 +568,17 @@ final class PhoneTests: XCTestCase {
         app.swipeUp(velocity: 400)
         sleep(1)
         shot("49a-info-map")
+    }
+
+    /// แจ้งเตือนในเครื่องนี้ปิดอยู่: บอกชัดและมีปุ่มเปิด
+    func testNotifySettings() {
+        launch()
+        home()
+        tab("บัญชี")
+        button("ตั้งค่า")
+        button("การแจ้งเตือน")
+        sees("เรื่องเงินคืนแจ้งเสมอ", "หน้าการแจ้งเตือน")
+        shot("55-notify")
     }
 
     /// "สั่งจาก": ไม่ให้ตำแหน่ง = เลือกบนแผนที่เองได้ แล้วหน้าแรกใช้จุดนั้น

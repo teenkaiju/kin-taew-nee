@@ -84,8 +84,9 @@ struct AskView: View {
                     if let d = data {
                         if d.messages.isEmpty, pending.isEmpty {
                             VStack(spacing: 14) {
-                                Pinto(ink: Theme.brand, height: 64).accessibilityHidden(true)
-                                Text("ถามอะไรร้านก็ได้ก่อนสั่ง\nร้านเห็นแค่ชื่อเล่น · แชทลบเองเมื่อเงียบ 3 วัน")
+                                Thumb(path: ShopImages.path(shopId), size: 88, radius: 44).accessibilityHidden(true)
+                                Text("ถามอะไรร้านก็ได้ก่อนสั่ง").font(.noto(18, .title3, .semibold)).foregroundStyle(Theme.ink)
+                                Text("ร้านเห็นแค่ชื่อเล่น · แชทลบเองเมื่อเงียบ 3 วัน")
                                     .font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                             }
                             .padding(.top, 48)

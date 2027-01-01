@@ -401,6 +401,7 @@ struct HomeView: View {
                 list = demo.shops + list
             }
             // ข้อมูลเหมือนเดิม = ไม่ต้องวาดใหม่ (กลับมาหน้านี้แล้วเลื่อนได้เลยไม่สะดุด)
+            ShopImages.remember(list)
             if shops != list { shops = list }
         } catch {
             self.error = error.localizedDescription

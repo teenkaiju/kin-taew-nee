@@ -206,10 +206,10 @@ export function PhRow({
 }
 
 /** ว่าง: ปิ่นโตใหญ่ หัวข้อ คำแนะนำ และปุ่ม */
-export function PhEmpty({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+export function PhEmpty({ title, sub, art, children }: { title: string; sub?: string; art?: ReactNode; children?: ReactNode }) {
   return (
     <div className="ph-empty">
-      <Pinto height={150} tiers={["empty", "empty", "empty"]} />
+      {art ?? <Pinto height={150} tiers={["empty", "empty", "empty"]} />}
       <h2>{title}</h2>
       {sub && <p>{sub}</p>}
       {children}

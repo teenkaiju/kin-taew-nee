@@ -434,6 +434,8 @@ struct OrderRow: Decodable, Identifiable, Hashable {
     var queueNo: Int? = nil
     /// awaiting_info · awaiting_transfer · sent · done · disputed
     var refundStatus: String? = nil
+    /// ดาวที่เราให้ไว้
+    var myRating: Int? = nil
 }
 struct OrdersResponse: Decodable { let orders: [OrderRow] }
 
@@ -676,6 +678,8 @@ struct AppNotification: Decodable, Identifiable, Hashable {
     let url: String
     let createdAt: Int
     let read: Bool
+    /// ไว้ขึ้นรูปร้าน · ไม่เกี่ยวกับร้าน = nil
+    var shopId: String? = nil
 }
 struct NotificationsResponse: Decodable {
     let notifications: [AppNotification]
