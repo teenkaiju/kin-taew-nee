@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">กินแถวนี้ ร้านค้า</string>
+    <string name="widget_shop">หน้าร้านตอนนี้</string>
+    <string name="widget_shop_about">ออเดอร์รอรับ กำลังทำ และพร้อมแล้ว คนส่งเห็นงานส่งของตัวเอง</string>
 </resources>

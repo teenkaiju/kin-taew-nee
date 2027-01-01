@@ -53,6 +53,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.api.ChatUnreadResponse
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
@@ -67,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
@@ -83,7 +85,10 @@ import com.kintaewnee.customer.MainActivity
 import com.kintaewnee.customer.auth.needsProfile
 import com.kintaewnee.customer.auth.needsTerms
 import com.kintaewnee.customer.store.AppUpdate
+import com.kintaewnee.customer.store.HomeWidgets
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.SlipAsk
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -122,6 +127,7 @@ fun AppRoot(activity: MainActivity) {
         if (me?.user != null) {
             AppState.favorites.load()
             Push.upload()
+            HomeWidgets.refresh()
         } else {
             AppState.favorites.reset()
         }
@@ -131,6 +137,7 @@ fun AppRoot(activity: MainActivity) {
     DisposableEffect(lifecycle) {
         var first = true
         val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_STOP) HomeWidgets.refresh()
             if (e == Lifecycle.Event.ON_START) {
                 if (!first) {
                     AppState.scope.launch { session.reload() }
@@ -143,15 +150,33 @@ fun AppRoot(activity: MainActivity) {
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    // เปิดจากแจ้งเตือน
+    var tab by rememberSaveable { mutableIntStateOf(if (BuildConfig.TEST_HOOKS) activity.intent?.getIntExtra("ktn.tab", 0) ?: 0 else 0) }
+    // เปิดจากแจ้งเตือนหรือวิดเจ็ต · ลิงก์ล้างหลังเปิดเสร็จ ไม่งั้นถูกยกเลิกกลางทางตอนรอโหลดออเดอร์
+    suspend fun openUrl(url: String) {
+        if (SlipAsk.take(url)) return
+        if (url.startsWith("/widget/")) {
+            val part = url.removePrefix("/widget/")
+            if (part.startsWith("again/")) {
+                // สั่งเหมือนเดิม: ใส่ตะกร้าจากออเดอร์นี้แล้วไปหน้ายืนยัน
+                if (session.isLoggedIn) runCatching { Api.get<OrderDetail>("/orders/${part.removePrefix("again/")}") }.getOrNull()?.let { d -> reorder(d) { nav.navigate(it) } }
+            } else {
+                nav.popBackStack(Routes.MAIN, false)
+                tab = if (part == "spin") 1 else 0
+            }
+            return
+        }
+        routeForUrl(url)?.let { nav.navigate(it) }
+    }
     LaunchedEffect(pendingUrl, loaded) {
         val url = pendingUrl ?: return@LaunchedEffect
         if (!loaded) return@LaunchedEffect
+        openUrl(url)
         activity.pendingUrl.value = null
-        routeForUrl(url)?.let { nav.navigate(it) }
     }
-
-    var tab by rememberSaveable { mutableIntStateOf(if (BuildConfig.TEST_HOOKS) activity.intent?.getIntExtra("ktn.tab", 0) ?: 0 else 0) }
+    // หน้าส้มตอนเปิดแอป: ข้อมูลหน้าแรกครบหรือต่อเน็ตไม่ได้แล้วค่อยออก
+    LaunchedEffect(Unit) { if (!Opening.done) Opening.wait(tab == 0 && activity.pendingUrl.value == null, !welcomeSeen, activity.pendingUrl) }
+    // เปิดแอปตอนไม่มีเน็ต ยังไม่รู้ว่าใครใช้อยู่: เน็ตกลับมาแล้วถามใหม่
+    LaunchedEffect(Outbox.network) { if (loaded && me == null) session.reload() }
     var chatUnread by remember { mutableIntStateOf(0) }
     // เวลาข้อความล่าสุดที่รู้แล้ว · null = เพิ่งเปิดแอป (ไม่ดังย้อนหลัง)
     var chatSeenAt by remember { mutableStateOf<Long?>(null) }
@@ -191,7 +216,8 @@ fun AppRoot(activity: MainActivity) {
             NavHost(
                 nav,
                 startDestination = Routes.MAIN,
-                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                // หน้าส้มยังคลุมอยู่: โปรแกรมอ่านหน้าจอไม่อ่านหน้าข้างใต้
+                modifier = Modifier.fillMaxSize().then(if (Opening.done) Modifier else Modifier.clearAndSetSemantics {}).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
                 enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, Motion.open()) },
                 exitTransition = { fadeOut(tween(Motion.OPEN)) },
                 popEnterTransition = { fadeIn(tween(Motion.CLOSE)) },
@@ -210,13 +236,16 @@ fun AppRoot(activity: MainActivity) {
                 me.needsTerms -> TermsScreen()
                 me.needsProfile -> ProfileEditScreen(required = true)
             }
+            SplashCover()
         }
     }
 }
 
 /** ทุกหน้าที่เปิดซ้อนได้ (ใช้ทั้งเต็มจอ และในช่องขวาของหน้าสองช่อง) */
 private fun NavGraphBuilder.pages() {
-    composable("shop/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ShopScreen(it.arguments?.getString("id").orEmpty()) }
+    composable("shop/{id}?item={item}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("item") { type = NavType.StringType; nullable = true; defaultValue = null })) {
+        ShopScreen(it.arguments?.getString("id").orEmpty(), it.arguments?.getString("item"))
+    }
     composable("checkout/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
         val id = it.arguments?.getString("id").orEmpty()
         // จอกว้าง: ตะกร้าและการสั่งอยู่ข้างเมนูในหน้าร้าน
@@ -234,9 +263,14 @@ private fun NavGraphBuilder.pages() {
     composable(Routes.LOGIN) { Readable(640.dp) { LoginScreen() } }
     composable(Routes.SUPPORT) { Readable { SupportScreen() } }
     composable(Routes.BLOCKED) { Readable { BlockedShopsScreen() } }
-    composable(Routes.PAYMENTS) { Readable { PaymentsScreen() } }
+    composable(Routes.PAYMENTS) { ReceiptsScreen() }
     composable(Routes.PROFILE) { Readable { ProfileEditScreen(required = false) } }
     composable(Routes.SEARCH) { SearchScreen() }
+    composable(
+        Routes.PLACE,
+        enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, Motion.open()) },
+        popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(Motion.OPEN, easing = Motion.Out)) },
+    ) { PlaceScreen() }
     composable(Routes.SPIN) { Readable(640.dp) { SpinScreen(pushed = true) } }
     composable(Routes.ACCT_MORE) { Readable { AcctMoreScreen() } }
     composable(Routes.ACCT_SUMMARY) { Readable { AcctSummaryScreen() } }

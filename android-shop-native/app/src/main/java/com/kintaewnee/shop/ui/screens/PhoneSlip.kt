@@ -112,7 +112,7 @@ fun PhoneSlip(id: String) {
                     Column(Modifier.weight(1f)) {
                         T(i.name, b(16, W5))
                         if (!i.optionsText.isNullOrEmpty()) T(i.optionsText, b(13), K.colors.muted)
-                        if (!i.note.isNullOrEmpty()) NoteTag(i.note)
+                        i.noted?.let { NoteTag(it) }
                     }
                     if (i.price != null) T(baht(i.price * i.qty), b(16, W5), maxLines = 1)
                 }

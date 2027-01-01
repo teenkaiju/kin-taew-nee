@@ -155,7 +155,7 @@ internal fun PhoneAccount(u: Me.User?, x: AcctExtras, favorites: Int, reload: su
                     InfoRow("โค้ดส่วนลด", icon = Icons.Outlined.ConfirmationNumber, onClick = { nav.navigate(Routes.ACCT_CODES) }) { if (n > 0) StatePill("ใช้ได้ $n", PillTone.Brand) else RowNext() }
                     RowLine()
                 }
-                Go(Icons.Outlined.CreditCard, "ประวัติการจ่าย", Routes.PAYMENTS)
+                Go(Icons.Outlined.ReceiptLong, "ใบเสร็จ", Routes.PAYMENTS)
                 RowLine()
                 Go(Icons.Outlined.History, "ประวัติการสั่ง", Routes.ACCT_HISTORY)
             }
@@ -181,7 +181,7 @@ private fun ProfileCard(u: Me.User, s: EatSummary?, favorites: Int) {
     Sheet18(radius = 20.dp, spacing = 14.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!u.avatarUrl.isNullOrEmpty()) Avatar(u.avatarUrl, u.name, 58.dp)
-            else Box(Modifier.size(58.dp).clip(CircleShape).background(c.brand), Alignment.Center) { Text(name.take(1), style = KType.title2, color = Color.White, modifier = Modifier.clearAndSetSemantics {}) }
+            else Box(Modifier.size(58.dp).clip(CircleShape).background(c.brand), Alignment.Center) { Text(name.initial, style = KType.title2, color = Color.White, modifier = Modifier.clearAndSetSemantics {}) }
             Column(Modifier.weight(1f)) {
                 Text(name, style = KType.title3, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(VIA[u.via]?.takeIf { u.via != "email" }?.let { "เข้าด้วย $it" } ?: u.email, style = KType.subheadline, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -229,7 +229,6 @@ fun PhoneSettings() {
     val sound by AppPrefs.sound.collectAsState()
     val allowed by Push.allowed.collectAsState()
     val u = me?.user
-    var notify by remember { mutableStateOf<NotifyPrefs?>(null) }
     var blocked by remember { mutableStateOf<Int?>(null) }
     var refund by remember { mutableStateOf<SavedRefundAccount?>(null) }
     var ask by remember { mutableStateOf<String?>(null) }
@@ -239,14 +238,8 @@ fun PhoneSettings() {
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(u?.id) {
         if (u == null) return@LaunchedEffect
-        launch { notify = runCatching { Api.get<NotifyPrefsResponse>("/account/notify-prefs").prefs }.getOrNull() }
         launch { blocked = runCatching { Api.get<BlocksResponse>("/blocks").shopIds.size }.getOrNull() }
         launch { refund = runCatching { Api.get<SavedRefundResponse>("/account/refund-account").saved }.getOrNull() }
-    }
-    fun save(next: NotifyPrefs) {
-        val old = notify
-        notify = next
-        scope.launch { try { Api.putJson("/account/notify-prefs", next.toMap()); error = null } catch (e: Exception) { notify = old; error = e.message } }
     }
     @Composable fun toggle(icon: ImageVector, title: String, on: Boolean, set: (Boolean) -> Unit) =
         SpringToggle(on, set, Modifier.heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 7.dp)) { InfoLabel(title, icon) }
@@ -257,17 +250,8 @@ fun PhoneSettings() {
             ErrorBanner(error)
             GroupLabel(if (u != null) "แจ้งเตือน" else "เสียง")
             RowGroup {
-                if (u != null && !allowed) { PushSettingRow(); RowLine() }
-                notify?.takeIf { u != null }?.let { p ->
-                    toggle(Icons.Outlined.NotificationsNone, "สถานะออเดอร์", p.order) { save(p.copy(order = it)) }
-                    RowLine()
-                    toggle(Icons.AutoMirrored.Outlined.Chat, "แชทจากร้าน", p.chat) { save(p.copy(chat = it)) }
-                    RowLine()
-                    toggle(Icons.Outlined.LocalOffer, "โปรโมชัน", p.promo) { save(p.copy(promo = it)) }
-                    RowLine()
-                }
+                if (u != null) { Go(Icons.Outlined.NotificationsNone, "การแจ้งเตือน", Routes.ACCT_NOTIFY, if (allowed) "เปิด" else "ปิดในเครื่องนี้"); RowLine() }
                 toggle(Icons.AutoMirrored.Outlined.VolumeUp, "เสียงในแอป", sound) { AppPrefs.setSound(it); if (it) Sounds.play(Sounds.Name.Chat) }
-                if (u != null) { RowLine(); Go(Icons.Outlined.MoreHoriz, "แจ้งเตือนเรื่องอื่น", Routes.ACCT_NOTIFY) }
             }
             GroupLabel("หน้าจอ")
             Segments(listOf("system" to "ตามเครื่อง", "light" to "สว่าง", "dark" to "มืด"), theme, { AppPrefs.setTheme(it) })
@@ -319,4 +303,72 @@ fun PhoneSettings() {
         }, onDismiss = { ask = null })
     }
     if (deleted) InfoDialog("ลบบัญชีแล้ว", "ข้อมูลบัญชีของคุณถูกลบแล้ว ขอบคุณที่ใช้กินแถวนี้") { deleted = false; nav.popBackStack() }
+}
+
+// ---------------- การแจ้งเตือน ----------------
+
+/** ตั้งค่าแจ้งเตือน (M-Notify): เครื่องนี้เปิดหรือปิดอยู่ขึ้นก่อน · เครื่องปิดไว้ = สวิตช์ทุกเรื่องจาง กดไม่ได้ · ข้อมูลอยู่ที่ AcctNotifyScreen */
+@Composable
+internal fun PhoneNotify(prefs: NotifyPrefs?, ready: Boolean, error: String?, save: (NotifyPrefs) -> Unit) {
+    val c = K.colors
+    val nav = LocalNav.current
+    val ask = rememberPushAsk()
+    @Composable fun row(title: String, sub: String, on: Boolean, next: NotifyPrefs) =
+        SpringToggle(on, { save(next) }, Modifier.heightIn(min = 66.dp).padding(horizontal = 16.dp, vertical = 8.dp), enabled = ask == null) { NotifyLabel(title, sub) }
+
+    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
+        PhoneBar("การแจ้งเตือน", { nav.popBackStack() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
+            Sheet18(spacing = 14.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(if (ask == null) c.okBg else c.brandTint), Alignment.Center) {
+                        Icon(if (ask == null) Icons.Outlined.Check else Icons.Outlined.NotificationsNone, null, Modifier.size(24.dp), tint = if (ask == null) c.ok else c.brandDark)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(if (ask != null) "ปิดอยู่ในเครื่องนี้" else if (Push.available) "เปิดอยู่ในเครื่องนี้" else "เครื่องนี้อนุญาตแล้ว", style = KType.headline.copy(fontSize = 17.sp), color = c.ink)
+                        Text(
+                            if (ask != null) "อาหารพร้อมหรือร้านตอบแชท จะไม่เด้งเตือน" else if (Push.available) "แจ้งเตือนเด้งขึ้นหน้าจอ" else "แอปรุ่นนี้ยังเด้งขึ้นหน้าจอไม่ได้",
+                            style = KType.subheadline, color = c.muted,
+                        )
+                    }
+                }
+                if (ask != null) PillButton("เปิดแจ้งเตือน", ask, height = 50.dp, size = 16)
+            }
+            ErrorBanner(error)
+            if (prefs == null) { if (error == null) Loading() } else {
+                GroupLabel("ออเดอร์ที่สั่ง")
+                if (!ready) RowGroup {
+                    InfoRow("สถานะออเดอร์", sub = ORDER_SUB) { Text("เปิด", style = KType.callout, color = c.muted) }
+                    RowLine()
+                    InfoRow("ข้อความแชท", sub = CHAT_SUB) { Text("เปิด", style = KType.callout, color = c.muted) }
+                } else {
+                    RowGroup {
+                        row("สถานะออเดอร์", ORDER_SUB, prefs.order, prefs.copy(order = !prefs.order))
+                        RowLine()
+                        row("ข้อความแชท", CHAT_SUB, prefs.chat, prefs.copy(chat = !prefs.chat))
+                    }
+                    GroupLabel("ชวนกิน")
+                    RowGroup {
+                        row("ร้านโปรดเปิดร้าน", "ร้านที่กดหัวใจไว้เปิดแล้ว", prefs.favOpen, prefs.copy(favOpen = !prefs.favOpen))
+                        RowLine()
+                        row("จับฉลากรายวัน", "ชวนเขย่าปิ่นโตตอนเที่ยง", prefs.dailySpin, prefs.copy(dailySpin = !prefs.dailySpin))
+                        RowLine()
+                        row("ให้คะแนนหลังกิน", "ชวนรีวิวหลังรับอาหาร", prefs.review, prefs.copy(review = !prefs.review))
+                        RowLine()
+                        row("โค้ดส่วนลดและโปรโมชัน", "โค้ดใหม่ ประกาศจากแอป", prefs.promo, prefs.copy(promo = !prefs.promo))
+                    }
+                }
+                Text("เรื่องเงินคืนและเรื่องที่แจ้งปัญหาไว้แจ้งเสมอ ปิดไม่ได้\nทุกเรื่องดูย้อนหลังได้ที่กระดิ่งหน้าแรก", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+            }
+        }
+    }
+}
+
+private const val ORDER_SUB = "ร้านรับออเดอร์ อาหารพร้อม ร้านยกเลิก"
+private const val CHAT_SUB = "ร้านตอบในแชทออเดอร์"
+
+@Composable
+private fun NotifyLabel(title: String, sub: String) = Column {
+    Text(title, style = KType.body.medium(), color = K.colors.ink)
+    Text(sub, style = KType.footnote, color = K.colors.muted)
 }

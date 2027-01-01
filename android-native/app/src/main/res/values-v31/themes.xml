@@ -1,0 +1,7 @@
+<resources>
+    <!-- Android 12 ขึ้นไปมีหน้าเปิดแอปของระบบเอง: พื้นส้มกับปิ่นโตขาวจากไอคอนแอป ต่อกับหน้าส้มของเราพอดี -->
+    <style name="Theme.KinTaewNee.Start" parent="Theme.KinTaewNee">
+        <item name="android:windowBackground">@color/brand</item>
+        <item name="android:windowSplashScreenBackground">@color/brand</item>
+    </style>
+</resources>

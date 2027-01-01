@@ -87,7 +87,7 @@ fun richText(text: String): AnnotatedString {
 
 /** ใต้ข้อความที่ยังไม่อยู่ในห้อง: กำลังส่ง · รอเน็ต · ส่งไม่สำเร็จ (ส่งใหม่/แก้ และลบ) · next = ข้อความรอส่งถัดไป (สถานะเดียวกันบอกครั้งเดียวที่ตัวท้าย) */
 @Composable
-fun PendingNote(item: Outbox.Item, next: Outbox.Item?, onEdit: (String) -> Unit) {
+fun PendingNote(item: Outbox.Item, next: Outbox.Item?, onEdit: (Outbox.Item) -> Unit) {
     val c = K.colors
     if (item.state != Outbox.State.Failed) {
         if (next != null && next.state != Outbox.State.Failed) return
@@ -104,7 +104,7 @@ fun PendingNote(item: Outbox.Item, next: Outbox.Item?, onEdit: (String) -> Unit)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(item.error ?: if (photo) "ส่งรูปไม่สำเร็จ" else "ส่งไม่สำเร็จ", Modifier.weight(1f, fill = false), style = KType.caption, color = c.bad, textAlign = TextAlign.End)
         // เซิร์ฟเวอร์ไม่รับข้อความนี้: ส่งซ้ำก็ไม่ผ่าน ให้แก้ก่อน
-        if (item.error != null && !photo) NoteLink("แก้ข้อความ") { Outbox.drop(item.id); onEdit(item.body) }
+        if (item.error != null && !photo && item.sticker == null) NoteLink("แก้ข้อความ") { Outbox.drop(item.id); onEdit(item) }
         else NoteLink("ส่งใหม่") { Outbox.retry(item.id) }
         NoteLink("ลบ") { Outbox.drop(item.id) }
     }
@@ -129,6 +129,13 @@ class FollowChat(private val list: LazyListState, private val reversed: Boolean)
         fresh = 0
         val total = list.layoutInfo.totalItemsCount
         if (total > 0) list.scrollToItem(if (reversed) 0 else total - 1)
+    }
+
+    /** ไปที่แถวหนึ่ง (แตะข้อความเดิม): หยุดตามท้ายแชทก่อน ไม่งั้นโดนดึงกลับ */
+    suspend fun goTo(index: Int, offset: Int, calm: Boolean, px: Int) {
+        stick = false
+        if (calm) list.scrollToItem(index, offset) else list.animateScrollToItem(index, offset)
+        stick = near(px)
     }
 
     fun near(px: Int): Boolean {

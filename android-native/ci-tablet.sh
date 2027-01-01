@@ -9,6 +9,8 @@ mkdir -p "$OUT"
 FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
 adb logcat -c
+# กล่อง "ไม่ตอบสนอง" ของระบบ (เช่น หน้าหลักของเครื่องจำลอง) บังแอปทั้งรอบ · แอปเราค้างเช็กจาก logcat ตอนท้าย
+adb shell settings put global hide_error_dialogs 1
 adb shell cmd uimode night no > /dev/null
 bad() { echo "::error::$1"; FAIL=1; }
 size() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 3; }
@@ -23,6 +25,8 @@ check() {
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; check "$1"; adb shell pidof $PKG > /dev/null || bad "แอปปิดเองที่ $1"; }
 both() { shot "$1-p"; turn l; shot "$1-l"; turn p; }
 launch() { # ตัวเลือกเพิ่ม เช่น --ei ktn.tab 2 หรือ --es url /orders/ci-o2
+  # เครื่องจำลองดับกลางทาง: จบเลย ไม่งั้นรอเครื่องจนครบ 40 นาที
+  [ "$(adb get-state 2> /dev/null)" = device ] || { echo "::error::เครื่องจำลองดับ รันงานนี้ใหม่"; exit 1; }
   adb shell am force-stop $PKG
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 --ez ktn.skip_welcome true "$@" > /dev/null || bad "เปิดแอปไม่ได้"
   sleep 8
@@ -74,7 +78,7 @@ tap "ข้าวมันไก่ป้าแดง"; both 05-chatroom
 tap "ทีมงานกินแถวนี้"; see "เปลี่ยนเบอร์โทรในบัญชีตรงไหน" "ห้องทีมงาน"; both 05b-team
 login --ei ktn.tab 4; both 06-account
 i=1
-for row in "ร้านและเมนูโปรด" "ที่อยู่ที่บันทึกไว้" "ข้อมูลการกิน" "ประวัติการจ่าย" "ตั้งค่า"; do
+for row in "ร้านและเมนูโปรด" "ที่อยู่ที่บันทึกไว้" "ข้อมูลการกิน" "ใบเสร็จ" "ตั้งค่า"; do
   tap "$row"; both "07-account-$i"; i=$((i + 1))
 done
 # ร้าน: ใส่ตะกร้าแล้วสั่งจากช่องขวาได้เลย ไปหน้าจ่ายเงินที่มี QR
@@ -93,5 +97,6 @@ size 1080x1920 420
 login; shot 50-phone-home; login --ei ktn.tab 2; shot 51-phone-orders; login --ei ktn.tab 4; shot 52-phone-account
 login --es url /shops/demo-shop-4; shot 53-phone-shop; adb shell input swipe 540 1500 540 500; sleep 3; tap "เพิ่ม ไข่เจียวหมูสับ"; tap "ดูตะกร้า"; shot 54-phone-checkout
 size reset reset
+if adb logcat -d | grep -E "ANR in com.kintaewnee.customer" -A 12; then echo "::error::แอปค้าง (ANR)"; FAIL=1; fi
 if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi
 exit $FAIL

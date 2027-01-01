@@ -45,6 +45,10 @@ data class KColors(
     val warn: Color,
     val badBg: Color,
     val bad: Color,
+    /** ใบเสร็จ: หัวกระดาษ เส้นประ และสถานะจ่ายแล้ว (คู่กับ src/styles/receipt.css) */
+    val receiptHead: Color,
+    val receiptDash: Color,
+    val receiptOk: Color,
     val dark: Boolean,
 )
 
@@ -55,7 +59,8 @@ private val Light = KColors(
     amber = c(0xFBBF24), brandDeep = c(0x9A3412), heroBg = c(0x1C1917), heroText = c(0xFAFAF9),
     ink = c(0x111111), muted = c(0x6E6E73), line = c(0xE5E5EA), onInk = c(0xFFFFFF),
     bgSoft = c(0xF6F6F6), surface = c(0xFFFFFF), okBg = c(0xE7F8EE), ok = c(0x166534),
-    warnBg = c(0xFFF7E0), warn = c(0x92400E), badBg = c(0xFEF0F0), bad = c(0x991B1B), dark = false,
+    warnBg = c(0xFFF7E0), warn = c(0x92400E), badBg = c(0xFEF0F0), bad = c(0x991B1B),
+    receiptHead = c(0xFFF4ED), receiptDash = c(0xF2C4AB), receiptOk = c(0x15803D), dark = false,
 )
 
 private val Dark = KColors(
@@ -63,7 +68,8 @@ private val Dark = KColors(
     amber = c(0xFBBF24), brandDeep = c(0x9A3412), heroBg = c(0x1C1917), heroText = c(0xFAFAF9),
     ink = c(0xF5F5F5), muted = c(0xA1A1A6), line = c(0x38383A), onInk = c(0x111111),
     bgSoft = c(0x000000), surface = c(0x1C1C1E), okBg = c(0x12301F), ok = c(0x86EFAC),
-    warnBg = c(0x332611), warn = c(0xFCD34D), badBg = c(0x3A1515), bad = c(0xFCA5A5), dark = true,
+    warnBg = c(0x332611), warn = c(0xFCD34D), badBg = c(0x3A1515), bad = c(0xFCA5A5),
+    receiptHead = c(0x3A2218), receiptDash = c(0x6B4430), receiptOk = c(0x86EFAC), dark = true,
 )
 
 val LocalK = staticCompositionLocalOf { Light }
@@ -71,6 +77,8 @@ val LocalK = staticCompositionLocalOf { Light }
 /** ใช้สี: K.colors.brand */
 object K {
     val colors: KColors @Composable get() = LocalK.current
+    /** ชุดสว่างเสมอ: ของที่วาดเป็นรูปให้บันทึกหรือแชร์ */
+    val light: KColors get() = Light
     val radius = 18.dp
 }
 

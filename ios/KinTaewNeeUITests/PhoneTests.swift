@@ -359,7 +359,7 @@ final class PhoneTests: XCTestCase {
         back()
         shot("17e-chats-after")
         // แตะค้างแล้วลบแชทถามก่อนสั่ง
-        let ask = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่สั่ง")).firstMatch
+        let ask = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่ได้สั่ง")).firstMatch
         ask.press(forDuration: 1.2)
         shot("17f-delete-menu")
         button("ลบแชท")
@@ -367,7 +367,7 @@ final class PhoneTests: XCTestCase {
         shot("17g-delete-ask")
         button("ลบแชท")
         sleep(3)
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่สั่ง")).firstMatch.exists, "ลบแล้วยังเห็นแชทในรายการ")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่ได้สั่ง")).firstMatch.exists, "ลบแล้วยังเห็นแชทในรายการ")
         tab("บัญชี")
         sees("จ่ายไป", "บัญชี")
         shot("18-account")

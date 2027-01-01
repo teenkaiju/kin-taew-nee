@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.kintaewnee.shop.Config
+import com.kintaewnee.shop.store.ChatPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -178,11 +179,18 @@ object Api {
     }
 
     /** ส่งรูป: multipart field file (+ thumb รูปเล็ก) · คืนข้อความคำตอบ */
-    suspend fun upload(path: String, file: Encoded, thumb: Encoded? = null): String {
-        val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+    suspend fun upload(path: String, file: Encoded, thumb: Encoded? = null): String = upload(
+        path,
+        MultipartBody.Builder().setType(MultipartBody.FORM).apply {
             addFormDataPart("file", "file.${file.ext}", file.data.toRequestBody(file.mime.toMediaType()))
             if (thumb != null) addFormDataPart("thumb", "thumb.${thumb.ext}", thumb.data.toRequestBody(thumb.mime.toMediaType()))
-        }.build()
+        }.build(),
+    )
+
+    /** รูปแบบเดียวกับรูปในแชท (รูปตอนส่งถึง) */
+    suspend fun uploadPhoto(path: String, photo: ChatPhoto): String = upload(path, photoForm(photo))
+
+    private suspend fun upload(path: String, body: RequestBody): String {
         return perform({ token ->
             Request.Builder().url(url(path)).post(body).apply { if (token != null) header("Authorization", "Bearer $token") }.build()
         }) { res ->
@@ -205,8 +213,13 @@ object Api {
     suspend fun say(path: String, body: Map<String, Any?>, key: String, attempt: Int): Said =
         chat(chatHttp, path, toJson(body).toString().toRequestBody("application/json".toMediaType()), key, attempt)
 
-    suspend fun sayPhoto(path: String, file: Encoded, key: String, attempt: Int): Said =
-        chat(photoHttp, path, MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", "photo.${file.ext}", file.data.toRequestBody(file.mime.toMediaType())).build(), key, attempt)
+    suspend fun sayPhoto(path: String, photo: ChatPhoto, key: String, attempt: Int): Said = chat(photoHttp, path, photoForm(photo), key, attempt)
+
+    /** รูปเต็ม รูปเล็ก และขนาดของรูปในแชท */
+    private fun photoForm(p: ChatPhoto): RequestBody = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+        p.fields.forEach { (k, v) -> addFormDataPart(k, v) }
+        listOf("file" to p.file, "thumb" to p.thumb).forEach { (name, f) -> addFormDataPart(name, "$name.${f.ext}", f.data.toRequestBody(f.mime.toMediaType())) }
+    }.build()
 
     private suspend fun chat(client: OkHttpClient, path: String, body: RequestBody, key: String, attempt: Int): Said {
         val build = { token: String? ->

@@ -278,7 +278,7 @@ fun CopyButton(text: String, title: String = "คัดลอก") {
 
 /** ให้ดาว: ไล่เติมทีละดวงจนถึงดวงที่กด */
 @Composable
-fun StarPicker(rating: Int, size: Dp, onPick: (Int) -> Unit, modifier: Modifier = Modifier, gap: Dp = 4.dp) {
+fun StarPicker(rating: Int, size: Dp, onPick: (Int) -> Unit, modifier: Modifier = Modifier, gap: Dp = 4.dp, glyph: Dp = size) {
     var shown by remember { mutableIntStateOf(rating) }
     LaunchedEffect(rating) {
         while (shown < rating) { shown++; delay(45) }
@@ -293,10 +293,10 @@ fun StarPicker(rating: Int, size: Dp, onPick: (Int) -> Unit, modifier: Modifier 
                     .clearAndSetSemantics { contentDescription = "$n ดาว" },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.StarBorder, null, Modifier.size(size), tint = K.colors.muted)
+                Icon(Icons.Outlined.StarBorder, null, Modifier.size(glyph), tint = K.colors.muted)
                 Icon(
                     Icons.Filled.Star, null, tint = K.colors.amber,
-                    modifier = Modifier.size(size).graphicsLayer { alpha = pop.coerceIn(0f, 1f); scaleX = 0.5f + 0.5f * pop; scaleY = scaleX },
+                    modifier = Modifier.size(glyph).graphicsLayer { alpha = pop.coerceIn(0f, 1f); scaleX = 0.5f + 0.5f * pop; scaleY = scaleX },
                 )
             }
         }
