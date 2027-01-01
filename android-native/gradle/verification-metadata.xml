@@ -11,7 +11,7 @@
    <components>
       <component group="cz.adaptech.tesseract4android" name="tesseract4android" version="4.9.0">
          <artifact name="tesseract4android-4.9.0.aar">
-            <sha256 value="0000000000000000000000000000000000000000000000000000000000000000" origin="รอค่าจริงจากรอบแรก"/>
+            <sha256 value="bce5d6413a1a5ae3d7240033fbbc851ba3217d0a08d9769400e17a077f42cb2a" origin="สองเครื่องของ GitHub Actions โหลดแยกกันแล้วได้ตรงกัน 1 ม.ค. 2570"/>
          </artifact>
       </component>
    </components>
