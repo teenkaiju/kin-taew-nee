@@ -1,6 +1,7 @@
 package com.kintaewnee.customer.auth
 
 import android.app.Activity
+import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.Config
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.ApiError
@@ -161,6 +162,7 @@ class Session {
         LiveOrders.forget()
         HomeWidgets.forget()
         Api.forgetRecent()
+        AppState.location.forget()
         _me.value = Me(user = null, needs = null, unread = 0)
         Outbox.bind(null)
     }
@@ -172,6 +174,7 @@ class Session {
         LiveOrders.forget()
         HomeWidgets.forget()
         Api.forgetRecent()
+        AppState.location.forget()
         _me.value = Me(user = null, needs = null, unread = 0)
         Outbox.bind(null)
     }

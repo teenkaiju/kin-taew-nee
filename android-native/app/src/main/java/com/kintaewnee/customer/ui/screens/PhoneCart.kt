@@ -374,7 +374,7 @@ private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUs
     val locError by loc.error.collectAsState()
     val telOK = tel.count { it.isDigit() } >= 9
 
-    fun move() = scope.launch { loc.fetch(exact = true); loc.location.value?.let { savedId = null; point = MapPoint.of(it.latitude, it.longitude) } }
+    fun move() = scope.launch { loc.fetch(exact = true); loc.gps.value?.let { savedId = null; point = MapPoint.of(it.latitude, it.longitude) } }
     val ask = rememberLocationRequest { ok -> if (ok) move() else loc.onDenied() }
     LaunchedEffect(Unit) { if (point == null && loc.hasPermission) move() }
     LaunchedEffect(point) {
