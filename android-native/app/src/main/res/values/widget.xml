@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- สีของวิดเจ็ต (ตัวเดียวกับ WidgetColor ของ iOS) · การ์ดปกติตามโหมดสว่าง/มืดของเครื่อง · hot = ส้มทั้งใบ -->
+<resources>
+    <string name="widget_order">ออเดอร์ตอนนี้</string>
+    <string name="widget_order_about">คิวและรหัสรับ ไม่มีออเดอร์ก็สั่งเหมือนเดิมได้เลย</string>
+    <string name="widget_spin">เขย่าปิ่นโต</string>
+    <string name="widget_spin_about">คิดไม่ออกว่ากินอะไร แตะแล้วสุ่มร้าน</string>
+    <color name="widget_card">#FFFFFF</color>
+    <color name="widget_ink">#111111</color>
+    <color name="widget_muted">#6E6E73</color>
+    <color name="widget_off">#D1D1D6</color>
+    <color name="widget_now">#C2410C</color>
+    <color name="widget_busy">#C2410C</color>
+    <color name="widget_free">#166534</color>
+    <attr name="wCard" format="color" />
+    <attr name="wInk" format="color" />
+    <attr name="wSoft" format="color" />
+    <attr name="wOff" format="color" />
+    <attr name="wNow" format="color" />
+    <style name="Widget.Ktn" parent="android:Theme.DeviceDefault">
+        <item name="wCard">@color/widget_card</item>
+        <item name="wInk">@color/widget_ink</item>
+        <item name="wSoft">@color/widget_muted</item>
+        <item name="wOff">@color/widget_off</item>
+        <item name="wNow">@color/widget_now</item>
+    </style>
+    <style name="Widget.Ktn.Hot">
+        <item name="wCard">#C2410C</item>
+        <item name="wInk">#FFFFFF</item>
+        <item name="wSoft">#FFE9DC</item>
+        <item name="wOff">#E08A62</item>
+        <item name="wNow">#FFFFFF</item>
+    </style>
+    <style name="Widget.Ktn.Night">
+        <item name="wCard">#1C1917</item>
+        <item name="wInk">#FFFFFF</item>
+        <item name="wSoft">#D6D3D1</item>
+        <item name="wOff">#FFFFFF</item>
+        <item name="wNow">#FFFFFF</item>
+    </style>
+</resources>

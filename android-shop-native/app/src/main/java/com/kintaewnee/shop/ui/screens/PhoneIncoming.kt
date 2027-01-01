@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.ShopOrder
+import com.kintaewnee.shop.api.oneLine
 import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
@@ -88,6 +89,7 @@ import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
+import com.kintaewnee.shop.ui.waitText
 import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.delay
@@ -227,11 +229,12 @@ private fun ColumnScope.Single(o: ShopOrder, now: Long, rush: Rush, ask: (PhoneA
             Ic(o.methodIcon, 22.dp, Color.White)
             T(listOfNotNull(if (o.method == "delivery") "ส่ง ${o.kmText.orEmpty()}" else o.placeText, if (o.method == "dinein") null else o.customer, o.queueNo?.let { "คิว ${queueLabel(it)}" }).joinToString(" "), b(18, W6), Color.White, maxLines = 2)
         }
-        if (o.minutes(now) > 0) T("รอมา ${o.minutes(now)} นาที", b(15), Color.White.copy(alpha = 0.8f))
+        if (o.minutes(now) > 0) T("รอมา ${waitText(o.minutes(now))}", b(15), Color.White.copy(alpha = 0.8f))
     }
     Column(Modifier.fillMaxWidth().heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.66f).background(Color.White, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).navigationBarsPadding().padding(start = phoneSide() + 4.dp, end = phoneSide() + 4.dp, top = 22.dp, bottom = 12.dp)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), Arrangement.spacedBy(14.dp)) {
-            o.items.forEach { ItemLine(it.qty, it.line, it.note, 22, 42.dp) }
+            o.items.forEach { ItemLine(it.qty, it.line, it.noted, 22, 42.dp) }
+            o.shopNotes.oneLine?.let { NoteTag(it, 17) }
             if (!o.dietNote.isNullOrEmpty()) NoteTag(o.dietNote, 17, bad = true)
             if (!o.deliveryNote.isNullOrEmpty()) {
                 if (o.method == "delivery") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -305,10 +308,11 @@ private fun Ticket(o: ShopOrder, now: Long, rush: Rush, modifier: Modifier, ask:
                 T("${i.qty}", b(16, W7), K.colors.brandDark, Modifier.widthIn(min = 19.dp), TextAlign.End)
                 Column {
                     T(i.line, b(16, W6))
-                    if (!i.note.isNullOrEmpty()) T(i.note, b(13, W7), K.colors.brandDark)
+                    i.noted?.let { T(it, b(13, W7), K.colors.brandDark) }
                 }
             }
         }
+        o.shopNotes.oneLine?.let { NoteTag(it) }
         if (!o.dietNote.isNullOrEmpty()) NoteTag(o.dietNote, bad = true)
         o.pickupAt?.let { NoteTag("นัดรับ ${slotText(it)}") }
     }

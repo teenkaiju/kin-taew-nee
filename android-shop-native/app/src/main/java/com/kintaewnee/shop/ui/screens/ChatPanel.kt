@@ -1,8 +1,10 @@
 package com.kintaewnee.shop.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,7 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.runtime.Composable
@@ -51,10 +54,10 @@ private enum class PanelPage(val title: String) { Quick("ข้อความ�
 internal val swapOk = setOf("slip_review", "preparing")
 private val minutes = listOf(5, 10, 15, 20)
 
-/** แผงเมนู ＋ ในห้องแชทลูกค้า: รูปภาพ ถ่ายรูป ข้อความด่วน แจ้งเวลา เสนอเมนูแทน จุดรับของ (ไม่มีปุ่มคืนเงินหรือยกเลิกออเดอร์) · คู่กับ ShopChatMenu.tsx และ ChatPanel.swift */
+/** แผงเมนู ＋ ในห้องแชทลูกค้า: เก็บเงินเพิ่ม เสนอเมนูแทน จุดรับของ แจ้งเวลา รูปภาพ ถ่ายรูป ข้อความด่วน · คนส่งไม่มีสองอันแรก (ไม่มีปุ่มคืนเงินหรือยกเลิกออเดอร์) · คู่กับ ShopChatMenu.tsx และ ChatPanel.swift */
 @Composable
 internal fun ShopChatPanel(
-    orderId: String, d: ChatResponse, quick: List<String>, busy: Boolean, onPhoto: () -> Unit, onCamera: () -> Unit, onText: (String) -> Unit,
+    orderId: String, d: ChatResponse, quick: List<String>, busy: Boolean, rider: Boolean, onCharge: (() -> Unit)?, onPhoto: () -> Unit, onCamera: () -> Unit, onText: (String) -> Unit,
     /** (ปลายทางใต้ /orders/:id, ข้อมูล) */
     onCard: (String, Map<String, Any?>) -> Unit,
 ) = Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp)) {
@@ -62,17 +65,22 @@ internal fun ShopChatPanel(
     val canSwap = d.order?.status in swapOk
     val p = page
     if (p == null) {
-        Row(Modifier.fillMaxWidth()) {
-            PanelTile(Icons.Filled.Image, "รูปภาพ", busy, Modifier.weight(1f), onPhoto)
-            PanelTile(Icons.Filled.PhotoCamera, "ถ่ายรูป", busy, Modifier.weight(1f), onCamera)
-            PanelTile(Icons.Filled.ChatBubbleOutline, "ข้อความด่วน", busy, Modifier.weight(1f)) { page = PanelPage.Quick }
+        val full = Modifier.fillMaxWidth()
+        buildList<@Composable () -> Unit> {
+            if (onCharge != null) add { PanelTile(Icons.Filled.QrCode2, "เก็บเงินเพิ่ม", busy, full, onCharge) }
+            if (!rider) add { PanelTile(Icons.Filled.SwapHoriz, "เสนอเมนูแทน", busy || !canSwap, full.alpha(if (canSwap) 1f else 0.4f)) { page = PanelPage.Swap } }
+            add { PanelTile(Icons.Filled.Place, "จุดรับของ", busy, full) { page = PanelPage.Spot } }
+            add { PanelTile(Icons.Filled.Schedule, "แจ้งเวลา", busy, full) { page = PanelPage.Eta } }
+            add { PanelTile(Icons.Filled.Image, "รูปภาพ", busy, full, onPhoto) }
+            add { PanelTile(Icons.Filled.PhotoCamera, "ถ่ายรูป", busy, full, onCamera) }
+            add { PanelTile(Icons.Filled.ChatBubbleOutline, "ข้อความด่วน", busy, full) { page = PanelPage.Quick } }
+        }.chunked(3).forEach { row ->
+            Row(full) {
+                row.forEach { tile -> Box(Modifier.weight(1f)) { tile() } }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
-        Row(Modifier.fillMaxWidth()) {
-            PanelTile(Icons.Filled.Schedule, "แจ้งเวลา", busy, Modifier.weight(1f)) { page = PanelPage.Eta }
-            PanelTile(Icons.Filled.SwapHoriz, "เสนอเมนูแทน", busy || !canSwap, Modifier.weight(1f).alpha(if (canSwap) 1f else 0.4f)) { page = PanelPage.Swap }
-            PanelTile(Icons.Filled.Place, "จุดรับของ", busy, Modifier.weight(1f)) { page = PanelPage.Spot }
-        }
-        if (!canSwap) Hint("เสนอเมนูแทนได้หลังลูกค้าจ่าย และก่อนอาหารพร้อม", Modifier.fillMaxWidth(), TextAlign.Center)
+        if (!rider && !canSwap) Hint("เสนอเมนูแทนได้หลังลูกค้าจ่าย และก่อนอาหารพร้อม", Modifier.fillMaxWidth(), TextAlign.Center)
         return@Column
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

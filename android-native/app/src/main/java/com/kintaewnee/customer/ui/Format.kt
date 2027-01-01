@@ -21,6 +21,15 @@ fun timeText(sec: Long): String = SimpleDateFormat("HH:mm", Locale("th", "TH")).
 
 fun timeText(sec: Int): String = timeText(sec.toLong())
 
+/** ใส่ปี พ.ศ. ท้ายวันที่ (ปฏิทินไทยของ SimpleDateFormat บน Android ให้ปี ค.ศ.) เช่น "ธันวาคม 2569" · short = "ธ.ค. 69" */
+fun withThaiYear(date: Date, pattern: String, zone: java.util.TimeZone, short: Boolean = false): String {
+    val year = java.util.Calendar.getInstance(zone, Locale.US).apply { time = date }.get(java.util.Calendar.YEAR) + 543
+    return SimpleDateFormat(pattern, Locale("th", "TH")).apply { timeZone = zone }.format(date) + " " + if (short) "%02d".format(Locale.US, year % 100) else "$year"
+}
+
+/** ตัวอักษรแรกสำหรับวงกลมแทนรูป: ข้ามสระหน้า (เ แ โ ใ ไ) และเครื่องหมาย เช่น "เจ" → "จ" (src/lib/initial.ts) */
+val String.initial: String get() = firstOrNull { it in '\u0E01'..'\u0E2E' || it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }?.uppercase() ?: "?"
+
 /** Unix วินาที → "15 ธ.ค. 12:30" */
 fun dateTimeText(sec: Long): String = SimpleDateFormat("d MMM HH:mm", Locale("th", "TH")).format(Date(sec * 1000))
 
@@ -42,12 +51,12 @@ fun nowSec(): Long = System.currentTimeMillis() / 1000
 
 object Labels {
     private val status = mapOf(
-        "pending_payment" to "รอชำระเงิน",
-        "awaiting_slip" to "QR หมดอายุ · รอแนบสลิป",
-        "slip_review" to "รอร้านตรวจสลิป",
-        "preparing" to "ร้านกำลังทำอาหาร",
-        "ready" to "อาหารพร้อมแล้ว",
-        "delivering" to "ร้านกำลังไปส่ง",
+        "pending_payment" to "รอจ่ายเงิน",
+        "awaiting_slip" to "รอแนบสลิป",
+        "slip_review" to "รอร้านรับ",
+        "preparing" to "กำลังทำ",
+        "ready" to "พร้อมรับ",
+        "delivering" to "กำลังไปส่ง",
         "delivered" to "ส่งถึงแล้ว",
         "served" to "เสิร์ฟแล้ว",
         "completed" to "เสร็จสิ้น",

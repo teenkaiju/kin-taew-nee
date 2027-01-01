@@ -82,6 +82,32 @@ def orders():
     shot("08-walkin")
 
 
+def undo():
+    """ย้อนกลับสถานะใน 10 วินาที: กดเรียกลูกค้า มีแถบนับ กดย้อนกลับแล้วใบกลับช่องเดิม · ห้องแชทบอกว่ายังไม่ได้แจ้งลูกค้า"""
+    global ok
+    open_page("orders")
+    press("กำลังทำ ")
+    # ใบนี้อยู่ท้ายช่อง ต้องเลื่อนลงไปหาก่อน
+    down("เรียกลูกค้า #A117")
+    press("เรียกลูกค้า #A117", exact=True, scroll=True, wait=0.5)
+    shot("09a-undo")
+    press("ย้อนกลับ", exact=True, scroll=False, wait=3)
+    down("เรียกลูกค้า #A117")
+    see("เรียกลูกค้า #A117", why="ย้อนแล้วใบต้องกลับมาช่องกำลังทำ")
+    see("แจ้งลูกค้าในอีก", there=False, why="ย้อนแล้วแถบนับต้องหาย")
+    shot("09b-undone")
+    seen = nodes()
+    y = next((n[2] for n in seen if n[0] == "เรียกลูกค้า #A117"), 0)
+    chat = next((n for n in seen if n[0].startswith("แชทกับ") and abs(n[2] - y) < 60), None)
+    if not chat:
+        ok = False
+        print("::error::ไม่เจอปุ่มแชทของ #A117")
+        return
+    adb("shell", "input", "tap", str(chat[1]), str(chat[2]))
+    see("ย้อนกลับแล้ว ยังไม่ได้แจ้งลูกค้า · เห็นแค่ร้าน")
+    shot("09c-undone-chat")
+
+
 def owner():
     for name, page, text in [
         ("10-chats", "chat", "ตั้งค่าข้อความด่วน"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
@@ -132,12 +158,12 @@ def owner():
     open_page("support")
     W, H = screen()
     for _ in range(5):
-        if any("อนุญาต 1 ชั่วโมง" in n[0] for n in nodes()):
+        if any(n[0] == "อนุญาต" for n in nodes()):
             break
         adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.4)), str(W // 2), str(int(H * 0.7)), "400")
         time.sleep(1)
     shot("38-grant-card")
-    press("อนุญาต 1 ชั่วโมง", wait=4)
+    press("อนุญาต", exact=True, wait=4)
     see("อนุญาตแล้ว ใช้ได้ถึง")
     shot("38b-grant-allowed")
     # สถานะร้าน: ปิดรับชั่วคราวแล้วขึ้นแถบเตือน เปิดกลับได้ · แท็บแจ้งเตือน
@@ -151,8 +177,15 @@ def owner():
     press("เปิดรับออเดอร์", exact=True)
     see("ปิดชั่วคราว", there=False, why="กดเปิดแล้วยังขึ้นปิดชั่วคราว")
     press("แจ้งเตือน", exact=True)
-    see("เก็บย้อนหลัง")
+    see("ต้องทำ")
+    see("รีวิวใหม่ 5 ดาว")
+    see("เก็บไว้ 30 วัน")
     shot("32-alerts")
+    # ปิดเด้งรายหมวดได้ ยกเว้นออเดอร์
+    press("ตั้งค่าการเด้งเตือน")
+    see("เปิดไว้เสมอ กันพลาดออเดอร์")
+    press("โปรโมท")
+    shot("32b-alerts-setup")
     open_page("menu")
     press("ข้าวมันไก่ต้ม", scroll=True, exact=True)
     see("เปลี่ยนรูป" if any("เปลี่ยนรูป" in n[0] for n in nodes()) else "ใส่รูป")
@@ -182,6 +215,27 @@ def owner():
     see("จัดการวัตถุดิบและหมวด")
     down("Mooping")
     shot("18f-added")
+    # แก้หลายเมนู: ขึ้นราคาแล้วกดเลิกทำ ราคาต้องกลับเท่าเดิม
+    press("จัดการวัตถุดิบและหมวด")
+    press("แก้หลายเมนู", exact=True)
+    see("แตะเมนูที่จะแก้")
+    press("Mooping", scroll=True)
+    see("เลือกแล้ว 1 เมนู")
+    shot("18g-bulk")
+    press("แก้ราคา", exact=True)
+    see("เมนูละกี่บาท")
+    shot("18h-bulk-price")
+    press("ใช้ราคาใหม่", exact=True, wait=0.5)
+    press("เลิกทำ", exact=True, wait=3)
+    press("เสร็จ", exact=True)
+    down("Mooping")
+    see("55฿")
+    see("60฿", there=False, why="กดเลิกทำแล้วราคายังไม่กลับ")
+    # จัดหมวด: เรียง เปลี่ยนชื่อ ลบ และหมวดสำเร็จรูป
+    press("จัดการวัตถุดิบและหมวด")
+    press("จัดหมวด", exact=True)
+    see("ลูกค้าเห็นตามลำดับนี้")
+    shot("18i-categories")
     # ตัวเลือกของห้องแชท: ปิดเสียง แจ้งทีมงาน ลบแชท บล็อก (เจ้าของเท่านั้น)
     open_page("?chat=ci-o2")
     press("ตัวเลือกแชท")
@@ -208,6 +262,20 @@ def owner():
     press("ข้าวมันไก่สับ", exact=True, wait=4)
     see("รอลูกค้าตอบ")
     shot("37d-chat-swap-sent")
+    # การ์ดออเดอร์ขึ้นเองบนสุดของห้อง แตะแล้วเปิดออเดอร์ · ออเดอร์ที่ร้านทำให้ไม่ได้มีการ์ดพาไปโอนคืน
+    W, H = screen()
+    for _ in range(3):
+        adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.35)), str(W // 2), str(int(H * 0.7)), "300")
+    time.sleep(1)
+    see("ออเดอร์ #A102")
+    see("กำลังทำ")
+    shot("37e-chat-card")
+    open_page("?chat=ci-o6")
+    see("ออเดอร์ #A106")
+    see("โอนคืนและแนบสลิป")
+    shot("37f-chat-refund")
+    press("โอนคืนและแนบสลิป")
+    see("แอดมินกำลังตรวจเรื่องนี้")
     open_page("more")
     press("โอนคืน ")
     see("แนบสลิปโอนคืน")
@@ -218,6 +286,17 @@ def owner():
     open_page("tokens")
     see("ค่าบริการเดือนนี้")
     shot("22b-tokens")
+    press("คิดเงินยังไง", exact=True)
+    see("ออกบิลวันที่ 1")
+    shot("22c-tokens-fee")
+    # หน้าโปรโมทร้าน: เห็นตัวอย่าง แตะเลือกงบแล้วบอกว่าได้อะไร
+    open_page("ads")
+    see("ขึ้นอันดับต้นในหน้าแรกและการค้นหา")
+    press("100", exact=True)
+    see("ออเดอร์ต่อวัน")
+    shot("22d-ads")
+    down("ครั้งต่อวัน")
+    shot("22e-ads-banner")
     open_page("settings")
     press("ข้อมูลร้าน", scroll=True)
     see("ชื่อร้าน")
@@ -229,6 +308,58 @@ def owner():
     see("เพื่อย้ายหมุด")
     time.sleep(3)
     shot("21-shop-map")
+    # ตั้งค่าร้านแยกส่วน: แต่ละแถวเปิดเฉพาะส่วนของตัวเอง
+    for name, row, text, other in [("21b-hours", "เวลาและคิว", "คิวและนัดเวลารับ", "ค่าส่งตามระยะ"), ("21c-methods", "วิธีรับและค่าส่ง", "ค่าส่งตามระยะ", "รับเงินพร้อมเพย์"), ("21d-pay", "รับเงิน", "เปลี่ยนพร้อมเพย์", "ค่าส่งตามระยะ")]:
+        open_page("settings")
+        press(row, scroll=True, exact=True)
+        shot(name)
+        down(text)
+        see(other, there=False, why=f"หน้า{row}ต้องมีเฉพาะเรื่องของตัวเอง")
+
+
+def holidays():
+    """วันหยุดแบบปฏิทิน: ตั้งบางช่วงเวลาของพรุ่งนี้ ขึ้นในรายการ แล้วลบ"""
+    open_page("holidays")
+    see("แตะวันแรก แล้วแตะวันสุดท้าย")
+    press("พรุ่งนี้", exact=True)
+    shot("23-holidays")
+    press("บางช่วงเวลา", scroll=True, exact=True)
+    down("หยุดซ้ำทุกสัปดาห์")
+    down("ลูกค้าเห็นล่วงหน้า 7 วัน")
+    shot("23b-holiday-part")
+    press("บันทึกวันหยุด", scroll=True, exact=True, wait=4)
+    down("ลบวันหยุด")
+    see("· 13:00–15:00")
+    shot("23c-holiday-saved")
+    press("ลบวันหยุด", scroll=True, wait=4)
+    # ข้อมูลทดสอบมีวันหยุดทั้งวันอยู่แล้ว 1 ช่วง: ต้องเหลือช่วงนั้น และช่วงที่เพิ่งตั้งต้องหายไป
+    down("· ทั้งวัน")
+    see("· 13:00–15:00", there=False, why="วันหยุดที่ลบแล้วต้องหายไป")
+
+
+def deals():
+    """โปรและโค้ดในหน้าเดียว: เลือกแบบโปร สร้างโค้ดแล้วเห็นสรุปก่อนบันทึก และดูผลของโค้ด"""
+    open_page("promos")
+    see("โปรโมชัน")
+    if any("สร้างโปรโมชัน" in n[0] for n in nodes()):
+        press("สร้างโปรโมชัน")
+    see("ซื้อ 1 แถม 1")
+    shot("24-promo-kinds")
+    press("ซื้อครบลด", exact=True)
+    see("ชื่อโปร")
+    shot("24b-promo-form")
+    open_page("discounts")
+    press("+ สร้างโค้ดใหม่")
+    fill("ชื่อโค้ด", "CITEST5")
+    fill("ลด (บาท)", "5")
+    fill("ซื้อขั้นต่ำ (บาท)", "50")
+    down("ลด 5฿ เมื่อซื้อครบ 50฿")
+    shot("25-code-form")
+    press("บันทึกโค้ด", exact=True, wait=4)
+    down("CITEST5")
+    press("ดูผลโค้ด CITEST5", scroll=True, wait=4)
+    see("ยังไม่มีคนใช้โค้ดนี้")
+    shot("25b-code-result")
 
 
 def staff():
@@ -250,6 +381,14 @@ def staff():
     see("ออเดอร์", there=False, why="คนส่งต้องเห็นแค่งานส่ง แชท กับบัญชี")
     see("เปิดรับงานอยู่")
     shot("33-jobs")
+    # แจ้งเตือนสดของงานที่กำลังไปส่ง: มีจุดส่ง เลขออเดอร์ ปุ่มนำทาง ไม่มีชื่อหรือเบอร์ลูกค้า
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    time.sleep(2)
+    see("ตึกคณะวิศวะ ชั้น 1")
+    see("#A118")
+    shot("33a-job-live")
+    adb("shell", "cmd", "statusbar", "collapse")
+    time.sleep(1)
     # แชทของคนส่ง: แท็บของตัวเอง เห็นเฉพาะลูกค้าของงานที่ร้านมอบให้ บอกว่าใครพิมพ์ล่าสุด
     press("แชท", exact=True, last=True)
     see("คุยได้เฉพาะลูกค้าของงานที่ร้านมอบให้คุณ")
@@ -278,6 +417,31 @@ def staff():
     open_page("blocked")
     see("ลูกค้าที่บล็อก")
     shot("36c-blocked")
+
+
+def widget():
+    """วิดเจ็ตหน้าร้านตอนนี้: ทุกแบบในหน้าเดียว แล้ววางบนหน้าจอโฮมจริง แตะแล้วเปิดแอป"""
+    open_page("orders", extra="--ez ktn.widgets true")
+    see("ออเดอร์รอรับ")
+    see("ปิดรับชั่วคราว")
+    see("กำลังส่ง 2 จุด")
+    shot("60-widgets")
+    W, H = screen()
+    adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.8)), str(W // 2), str(int(H * 0.2)), "400")
+    time.sleep(1)
+    see("เปิดแอปเพื่อเริ่มใช้")
+    shot("60b-widgets-end")
+    open_page("orders")
+    adb("shell", f"am start -n {PKG}/.MainActivity --activity-single-top --ez ktn.pin true")
+    time.sleep(4)
+    shot("60c-widget-pin")
+    press("Add to home screen", exact=True, wait=3)
+    adb("shell", "input", "keyevent", "HOME")
+    time.sleep(8)
+    see("ออเดอร์รอรับ")
+    shot("60d-widget-home")
+    press("ออเดอร์รอรับ", wait=6)
+    see("สถานะร้าน")
 
 
 def many():
@@ -327,10 +491,35 @@ def fill(label, text):
     time.sleep(1.5)
 
 
+def setup():
+    """ช่องใหม่ว่าง: การ์ดตั้งร้านให้ครบบอกข้อที่เหลือ แตะแล้วไปหน้านั้น กดซ่อนแล้วไม่กลับมา · หมวดหน้าแรกของลูกค้าเลือกได้ในข้อมูลร้าน"""
+    sql("UPDATE menu_items SET image_key = NULL WHERE shop_id = 'demo-shop-1'")
+    open_page("orders")
+    see("ตั้งร้านให้ครบ")
+    see("ใส่รูปเมนูอย่างน้อยครึ่งหนึ่ง")
+    shot("46-setup-card")
+    press("ใส่รูปเมนูอย่างน้อยครึ่งหนึ่ง")
+    see("เพิ่มเมนู")
+    open_page("orders")
+    press("ซ่อน", exact=True)
+    see("ตั้งร้านให้ครบ", there=False, why="กดซ่อนแล้วการ์ดยังอยู่")
+    open_page("orders")
+    see("สถานะร้าน")
+    see("ตั้งร้านให้ครบ", there=False, why="ซ่อนแล้วเปิดแอปใหม่ต้องไม่กลับมา")
+    open_page("settings")
+    press("ข้อมูลร้าน", scroll=True)
+    see("หมวดในหน้าแรกของลูกค้า")
+    press("อีสาน", exact=True)
+    see("ร้านเลือกเอง ไม่เกิน 3 หมวด")
+    shot("47-food-groups")
+    press("ให้ระบบจัดให้", exact=True)
+    see("ร้านเลือกเอง", there=False, why="กดให้ระบบจัดให้แล้วยังเป็นร้านเลือกเอง")
+
+
 def entry():
     """บัญชีที่ยังไม่มีร้าน: กดเลือกในหน้าเข้าสู่ระบบ แล้วเข้าไปเจอหน้านั้นเลย ไม่ต้องเลือกซ้ำ"""
     sql("UPDATE shop_staff SET removed_at = unixepoch() WHERE id = 'ci-st2'")
-    for choice, page in (("เป็นพนักงานร้าน", "เข้าร่วมร้าน"), ("ยังไม่มีร้าน", "ชื่อร้าน")):
+    for choice, page in (("เป็นพนักงานร้าน", "เข้าร่วมร้าน"), ("ยังไม่มีร้าน", "มีโค้ดเปิดร้านไหม")):
         adb("shell", "pm", "clear", PKG)
         adb("shell", f"am start -W -n {PKG}/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api")
         time.sleep(6)
@@ -348,9 +537,193 @@ def entry():
         see(page)
         see("เริ่มใช้แบบไหน", there=False, why="เลือกไว้แล้วต้องไม่ถามซ้ำ")
         shot(f"51-entry-{'join' if page == 'เข้าร่วมร้าน' else 'register'}-done")
+    # โค้ดเปิดร้าน: การ์ดเปลี่ยนตามโค้ด แล้วบอกของที่ได้ต่อในใบสมัคร · ข้ามได้
+    see("ไม่มีโค้ด เริ่มกรอกเลย")
+    fill("โค้ดจากทีมงานหรือร้านเพื่อน", "NOPE99")
+    see("ไม่พบโค้ดนี้")
+    see("ข้ามโค้ดนี้ แล้วไปต่อ")
+    shot("52-code-bad")
+    code_card("52b-code-good")
+    press("ใช้โค้ดแล้วไปต่อ", wait=3)
+    see("1. ข้อมูลร้าน")
+    shot("52c-register")
     sql("UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'")
 
 
-for part in (orders, owner, staff, many, entry):
+def code_card(name):
+    sql("INSERT OR REPLACE INTO shop_codes (code, months, tokens, title, max_shops, created_by, created_at) VALUES ('CITEST9', 6, 200, 'เปิดร้านช่วงทดสอบ', 9, 'demo-owner-1', unixepoch())")
+    hit = [n for n in nodes() if n[0] == "โค้ดจากทีมงานหรือร้านเพื่อน"]
+    adb("shell", "input", "tap", str(hit[-1][1]), str(hit[-1][2]))
+    adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+    for _ in range(8):
+        adb("shell", "input", "keyevent", "KEYCODE_DEL")
+    fill("โค้ดจากทีมงานหรือร้านเพื่อน", "CITEST9")
+    see("ใช้โค้ดนี้ได้")
+    see("เปิดร้านช่วงทดสอบ")
+    shot(name)
+
+
+def pending():
+    """ร้านรออนุมัติ: ใส่โค้ดที่ลืมใส่ตอนสมัครได้"""
+    sql("UPDATE shops SET status = 'pending' WHERE id = 'demo-shop-1'")
+    open_page("orders")
+    down("โค้ดจากทีมงานหรือร้านเพื่อน")
+    shot("53-pending")
+    code_card("53b-pending-code")
+    sql("UPDATE shops SET status = 'approved' WHERE id = 'demo-shop-1'")
+
+
+def unpaid():
+    """แจ้งว่าไม่ได้รับเงินได้ออเดอร์ละครั้ง: แจ้งแล้วขึ้นสถานะแทนปุ่ม"""
+    open_page("orders")
+    press("เสร็จ", exact=True)
+    press("#A085")
+    press("แจ้งว่าไม่ได้รับเงิน", exact=True)
+    see("ทีมงานจะติดต่อกลับ")
+    press("แจ้งแอดมิน", exact=True, wait=5)
+    press("#A085")
+    see("แจ้งแอดมินว่าไม่ได้รับเงินแล้ว รอตรวจ")
+    see("แจ้งว่าไม่ได้รับเงิน", there=False, why="แจ้งไปแล้วปุ่มต้องหาย")
+    shot("06b-reported")
+
+
+def notes():
+    """หมายเหตุที่ร้านใส่จากแชท: ครัวเห็นบนการ์ดออเดอร์ และแตะบรรทัดในแชทเพื่อแก้หรือลบ"""
+    sql("INSERT OR REPLACE INTO order_shop_notes (id, order_id, item_id, body, author_id, created_at) VALUES ('ci-kn1', 'ci-o2', 'ci-l3', 'น้ำจิ้มแยกถุง', 'demo-owner-1', unixepoch() - 60), ('ci-kn2', 'ci-o2', NULL, 'ขอช้อนส้อม 2 ชุด', 'demo-owner-1', unixepoch() - 50)")
+    open_page("orders")
+    press("กำลังทำ ")
+    down("ขอช้อนส้อม 2 ชุด")
+    see("น้ำจิ้มแยกถุง")
+    see("ขอช้อนส้อม 2 ชุด")
+    shot("06c-shop-notes")
+    open_page("?chat=ci-o2")
+    press("ใส่ในออเดอร์แล้ว: ขอช้อนส้อม 2 ชุด")
+    see("ทั้งออเดอร์")
+    shot("37k-note-edit")
+    press("แก้", exact=True)
+    see("หมายเหตุไม่เปลี่ยนราคา")
+    shot("37l-note-form")
+    press("บันทึก", exact=True, wait=4)
+    press("ใส่ในออเดอร์แล้ว: ขอช้อนส้อม 2 ชุด")
+    press("ลบออก", exact=True, wait=4)
+    see("ใส่ในออเดอร์แล้ว: ขอช้อนส้อม 2 ชุด", there=False, why="ลบแล้วบรรทัดในแชทต้องหาย")
+
+
+def replies():
+    """กดค้างที่ข้อความ: ใส่ในออเดอร์ ตอบกลับ และยกเลิกข้อความของเรา"""
+    sql("INSERT OR REPLACE INTO order_messages (id, order_id, sender, body, created_at, kind) VALUES ('ci-rm1', 'ci-o2', 'customer', 'ขอข้าวน้อยหน่อยนะ', unixepoch() - 5, 'text')")
+    open_page("?chat=ci-o2")
+    press("ขอข้าวน้อยหน่อยนะ", exact=True, last=True, hold=True)
+    see("คัดลอก")
+    see("ยกเลิกข้อความ", there=False, why="ข้อความของลูกค้าร้านยกเลิกไม่ได้")
+    shot("37m-menu")
+    press("ใส่ในออเดอร์", exact=True)
+    see("หมายเหตุไม่เปลี่ยนราคา")
+    shot("37n-note-new")
+    press("ใส่ในออเดอร์", exact=True, last=True, wait=4)
+    see("ใส่ในออเดอร์แล้ว: ขอข้าวน้อยหน่อยนะ")
+    press("ขอข้าวน้อยหน่อยนะ", exact=True, last=True, hold=True)
+    press("ตอบกลับ", exact=True)
+    see("เลิกตอบกลับ")
+    shot("37o-reply")
+    adb("shell", "input", "text", "sure")
+    time.sleep(1)
+    press("ส่งข้อความ", exact=True, last=True, wait=4)
+    see(": ขอข้าวน้อยหน่อยนะ", why="ข้อความที่ส่งต้องมีข้อความเดิมอยู่ในกรอบ")
+    see("เลิกตอบกลับ", there=False, why="ส่งแล้วแถบตอบกลับต้องปิด")
+    shot("37p-replied")
+    press("sure", exact=True, last=True, hold=True)
+    press("ยกเลิกข้อความ", exact=True)
+    see("ลูกค้าอาจอ่านไปแล้ว")
+    shot("37q-unsend-ask")
+    press("ยกเลิกข้อความ", exact=True, last=True, wait=4)
+    see("คุณยกเลิกข้อความแล้ว")
+    shot("37r-unsent")
+
+
+def stickers():
+    """ข้อความด่วนตามสถานะ และสติกเกอร์: แตะแล้วส่งทันที แผงยังเปิดอยู่ · ตอบกลับได้ ไม่มีคัดลอก"""
+    open_page("?chat=ci-o2")
+    see("คิวเยอะ ขอเวลาอีกนิดนะ")
+    shot("37s-quick")
+    press("สติกเกอร์", exact=True)
+    see("ใช้ล่าสุด")
+    see("คิวเยอะ ขอเวลาอีกนิดนะ", there=False, why="เปิดแผงสติกเกอร์แล้วข้อความด่วนต้องซ่อน")
+    shot("37t-stickers")
+    press("สติกเกอร์ กำลังทำ", exact=True, last=True, wait=4)
+    see("ใช้ล่าสุด", why="แผงต้องยังเปิดอยู่หลังส่งสติกเกอร์")
+    press("ปิดสติกเกอร์", exact=True)
+    see("สติกเกอร์ กำลังทำ")
+    shot("37u-sent")
+    press("สติกเกอร์ กำลังทำ", exact=True, last=True, hold=True)
+    see("ยกเลิกข้อความ")
+    see("คัดลอก", there=False, why="เมนูของสติกเกอร์ต้องไม่มีคัดลอก")
+    press("ตอบกลับ", exact=True)
+    see("เลิกตอบกลับ")
+    adb("shell", "input", "text", "soon")
+    time.sleep(1)
+    press("ส่งข้อความ", exact=True, last=True, wait=4)
+    see("ตอบกลับ คุณ: สติกเกอร์ กำลังทำ")
+    shot("37v-replied")
+
+
+def charges():
+    """เก็บเงินเพิ่มด้วย QR ในแชท: เช็กสลิปที่ลูกค้าแนบ ส่งคำขอใหม่จากแผง ＋ แล้วยกเลิก · ข้อความขอเพิ่มเลือกใส่ฟรีหรือเก็บเงินได้"""
+    open_page("?chat=ci-o4")
+    see("รอเช็กเงิน")
+    see("สลิปของลูกค้า")
+    shot("38a-charge-check")
+    press("ไม่พบเงินเข้า", exact=True)
+    see("ไม่พบเงิน 35฿ ใช่ไหม")
+    shot("38b-charge-missing")
+    press("กลับไปเช็ก", exact=True)
+    press("ได้รับเงินแล้ว", exact=True, wait=4)
+    see("จ่ายเพิ่มแล้ว 35฿")
+    open_page("?chat=ci-o2")
+    press("เปิดเมนู")
+    press("เก็บเงินเพิ่ม", exact=True)
+    see("จำนวนเงิน 0 บาท")
+    press("4", exact=True, wait=0.5)
+    press("5", exact=True, wait=0.5)
+    see("จำนวนเงิน 45 บาท")
+    shot("38c-charge-pad")
+    press("ส่ง QR 45฿ ในแชท", exact=True, wait=4)
+    see("รอลูกค้าจ่าย")
+    shot("38d-charge-sent")
+    press("ยกเลิก", exact=True, last=True, wait=4)
+    see("ร้านยกเลิกการเก็บเงินเพิ่ม")
+    sql("INSERT OR REPLACE INTO order_messages (id, order_id, sender, body, created_at, kind) VALUES ('ci-rm2', 'ci-o2', 'customer', 'ขอไข่ต้มเพิ่ม 1 ฟอง', unixepoch() + 5, 'text')")
+    open_page("?chat=ci-o2")
+    press("ขอไข่ต้มเพิ่ม 1 ฟอง", exact=True, last=True, hold=True)
+    press("ใส่ในออเดอร์", exact=True)
+    see("ใส่ฟรี")
+    shot("38e-free-or-charge")
+    press("เก็บเงินเพิ่ม", exact=True, last=True)
+    see("จำนวนเงิน 0 บาท")
+    see("ขอไข่ต้มเพิ่ม 1 ฟอง", why="ข้อความของลูกค้าต้องมาเป็นหมายเหตุ")
+
+
+def photos():
+    """รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง"""
+    subprocess.run(["node", "scripts/ci-chat-photos.mjs", "shop1", "ci-o4", "5"], check=True)
+    open_page("?chat=ci-o4")
+    see("และอีก 2 รูป")
+    shot("37g-photos-row")
+    press("รูปที่คุณส่ง", exact=True)
+    see("จาก 5")
+    shot("37h-photo-open")
+    W, H = screen()
+    adb("shell", "input", "swipe", str(int(W * 0.8)), str(H // 2), str(int(W * 0.2)), str(H // 2), "200")
+    time.sleep(2)
+    see("จาก 5")
+    shot("37i-photo-next")
+    press("ปิด", exact=True)
+    press("ตัวเลือกแชท")
+    press("รูปในแชท", exact=True)
+    see("วันนี้")
+    shot("37j-photos-all")
+
+
+for part in (orders, undo, owner, holidays, deals, staff, widget, many, unpaid, notes, replies, stickers, charges, photos, setup, pending, entry):
     part()
 sys.exit(0 if ok else 1)
