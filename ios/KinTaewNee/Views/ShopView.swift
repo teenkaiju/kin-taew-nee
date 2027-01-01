@@ -35,7 +35,8 @@ struct ShopView: View {
         _data = State(initialValue: APIClient.shared.last("/shops/\(shopId)"))
     }
 
-    var body: some View {
+    // แบ่งเป็นสามช่วง: ต่อกันยาวเกินแล้ว Xcode ตรวจชนิดไม่ทัน
+    private var page: some View {
         Group {
             if let data {
                 if !screen.wide { phone(data) } else if wide { wideBody(data) } else { content(data) }
@@ -54,10 +55,16 @@ struct ShopView: View {
             }
         }
         .background(Theme.bgSoft)
+    }
+
+    private var barHidden: Bool { !screen.wide || (wide && data != nil) }
+
+    private var framed: some View {
+        page
         .navigationTitle(data?.shop.name ?? "ร้าน")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .toolbar(!screen.wide || (wide && data != nil) ? .hidden : .automatic, for: .navigationBar)
+        .toolbar(barHidden ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
             if data != nil {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -94,12 +101,20 @@ struct ShopView: View {
         } message: {
             Text("ร้านจะไม่แสดงในหน้าแรกกับการสุ่ม ส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านจะถูกซ่อน เลิกบล็อกได้ที่ บัญชี")
         }
+    }
+
+    private func picks(wide on: Bool) -> Binding<MenuItem?> {
+        Binding(get: { screen.wide == on ? picking : nil }, set: { picking = $0 })
+    }
+
+    var body: some View {
+        framed
         .task { Funnel.track("view_shop"); await load() }
         .sensoryFeedback(.success, trigger: cart.count(shopId)) { old, new in new > old }
         .sensoryFeedback(.impact(weight: .light), trigger: cart.count(shopId)) { old, new in new < old }
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids.contains(shopId))
         .sensoryFeedback(.selection, trigger: category)
-        .sheet(item: Binding(get: { screen.wide ? picking : nil }, set: { picking = $0 })) { item in
+        .sheet(item: picks(wide: true)) { item in
             ItemSheet(item: item, deal: data?.deals?[item.id], favorite: wide && favorites.menusAvailable ? favorites.menuIds.contains(item.id) : nil,
                       onFavorite: { if session.isLoggedIn { favorites.toggleMenu(item.id) } }) { choices, note, qty in
                 cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
@@ -108,7 +123,7 @@ struct ShopView: View {
             .solidSheet()
         }
         // มือถือ: เลื่อนขึ้นเต็มจอ
-        .fullScreenCover(item: Binding(get: { screen.wide ? nil : picking }, set: { picking = $0 })) { item in
+        .fullScreenCover(item: picks(wide: false)) { item in
             PhoneItemSheet(item: item, deal: data?.deals?[item.id], cuisine: data?.shop.cuisine, open: data?.shop.isOpen == true) { choices, note, qty in
                 cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
             }
