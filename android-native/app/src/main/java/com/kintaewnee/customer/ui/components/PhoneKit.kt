@@ -247,14 +247,14 @@ fun IconRound(icon: ImageVector, label: String, onClick: () -> Unit, modifier: M
     }
 }
 
-/** ปุ่ม − จำนวน + */
+/** ปุ่ม − จำนวน + · soft = พื้นเทาไม่มีขอบ · ถึง min แล้วปุ่มลบจาง */
 @Composable
-fun QtyPill(qty: Int, onMinus: () -> Unit, onPlus: () -> Unit, name: String = "", modifier: Modifier = Modifier, width: Dp = 42.dp, height: Dp = 42.dp) {
+fun QtyPill(qty: Int, onMinus: () -> Unit, onPlus: () -> Unit, name: String = "", modifier: Modifier = Modifier, width: Dp = 42.dp, height: Dp = 42.dp, soft: Boolean = false, min: Int = 0) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
     fun tap(f: () -> Unit) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); f() }
-    Row(modifier.clip(CircleShape).background(c.surface).border(1.dp, c.line, CircleShape), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width, height).pressable { tap(onMinus) }, Alignment.Center) { Icon(Icons.Filled.Remove, "ลด $name".trim(), Modifier.size(19.dp), tint = c.ink) }
+    Row(modifier.clip(CircleShape).then(if (soft) Modifier.background(c.fill) else Modifier.background(c.surface).border(1.dp, c.line, CircleShape)), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width, height).pressable(qty > min) { tap(onMinus) }.graphicsLayer { alpha = if (qty > min) 1f else 0.35f }, Alignment.Center) { Icon(Icons.Filled.Remove, "ลด $name".trim(), Modifier.size(19.dp), tint = c.ink) }
         Text("$qty", style = KType.headline.bold(), color = c.ink, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 24.dp).semantics { contentDescription = "จำนวน $qty" })
         Box(Modifier.size(width, height).pressable { tap(onPlus) }, Alignment.Center) { Icon(Icons.Filled.Add, "เพิ่มจำนวน $name".trim(), Modifier.size(19.dp), tint = c.ink) }
     }
