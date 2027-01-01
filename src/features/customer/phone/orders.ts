@@ -17,6 +17,8 @@ export type OrderRow = {
   pickup_code: string | null;
   item_summary?: string | null;
   refund_status?: string | null;
+  /** ดาวที่เราให้ไว้ */
+  my_rating?: number | null;
 };
 export type OrderBrief = {
   order: { id: string; pay_method: "promptpay" | "payshop" };
@@ -31,12 +33,12 @@ const COOKING = ["slip_review", "preparing", "delivering", "ready"];
 const DETAIL_MAX = 3;
 const NONE: OrderRow[] = [];
 
-/** "ข้าว x2 · น้ำ x1" → "ข้าว 2, น้ำ 1" */
+/** "ข้าว x2 · น้ำ x1" → "ข้าว ×2, น้ำ ×1" */
 export const itemsLine = (o: OrderRow) =>
   (o.item_summary ?? "")
     .split(" · ")
     .filter(Boolean)
-    .map((s) => s.replace(/ x(\d+)$/, " $1"))
+    .map((s) => s.replace(/ x(\d+)$/, " ×$1"))
     .join(", ");
 
 /** ใบที่ขึ้นแถบหน้าแรก: พร้อมรับก่อน แล้วกำลังส่ง กำลังทำ รอร้านรับ รอจ่าย · ขั้นเดียวกันเอาใบใหม่สุด */

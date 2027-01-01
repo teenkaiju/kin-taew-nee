@@ -280,22 +280,24 @@ customer.get("/orders", requireUser, async (c) => {
     `SELECT o.*, s.name AS shop_name,
        COALESCE(o.items_count, (SELECT COALESCE(SUM(i.qty), 0) FROM order_items i WHERE i.order_id = o.id)) AS item_count,
        COALESCE(o.items_text, (SELECT GROUP_CONCAT(i.name || ' x' || i.qty, ' · ') FROM order_items i WHERE i.order_id = o.id)) AS item_summary,
-       (SELECT r.status FROM refunds r WHERE r.order_id = o.id) AS refund_status
+       (SELECT r.status FROM refunds r WHERE r.order_id = o.id) AS refund_status,
+       (SELECT v.rating FROM reviews v WHERE v.order_id = o.id) AS my_rating
      FROM orders o JOIN shops s ON s.id = o.shop_id
      WHERE ${where.join(" AND ")} ORDER BY o.created_at DESC LIMIT ${limit}`
   )
     .bind(...args)
-    .all<Order & { shop_name: string; item_count: number; item_summary: string | null; refund_status: string | null }>();
+    .all<Order & { shop_name: string; item_count: number; item_summary: string | null; refund_status: string | null; my_rating: number | null }>();
   // จำนวนชิ้น สรุปเมนูสั้น ๆ และสถานะเงินคืน สำหรับการ์ดในหน้าออเดอร์ของฉัน
   return c.json({
     orders: results.map((o) => {
-      const { item_count, item_summary, refund_status, shop_name, ...rest } = o;
+      const { item_count, item_summary, refund_status, shop_name, my_rating, ...rest } = o;
       return {
         ...customerOrderView(rest as Order),
         shop_name,
         item_count,
         item_summary: item_summary && item_summary.length > 80 ? item_summary.slice(0, 79) + "…" : item_summary,
         refund_status,
+        my_rating,
       };
     }),
   });

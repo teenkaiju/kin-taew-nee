@@ -498,7 +498,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 ## ออเดอร์ของฉัน
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |
 |---|---|---|---|
-| `GET /orders` | `?filter=` `pickup` `delivery` `dinein` `cancelled` · `?q=` · `?before=<created_at>` · `?limit=` (สูงสุด 50) | `orders[]` ช่องเดียวกับ `order` ข้างล่าง เพิ่ม `shop_name` `item_count` `item_summary` `refund_status` | |
+| `GET /orders` | `?filter=` `pickup` `delivery` `dinein` `cancelled` · `?q=` · `?before=<created_at>` · `?limit=` (สูงสุด 50) | `orders[]` ช่องเดียวกับ `order` ข้างล่าง เพิ่ม `shop_name` `item_count` `item_summary` `refund_status` `my_rating` (ดาวที่ลูกค้าให้ไว้ 1–5 หรือ null) | |
 | `GET /orders/:id` | | `order` · `items[]{id, menu_item_id, name, qty, price, choices[], options_text, note}` · `shop{id, name, phone, lat, lng, promptpay_name}` · `queue{no, ahead, calling, wait_min, slip_wait_min}` หรือ `null` · `refund` หรือ `null` · `rounds[]` ออเดอร์อื่นของโต๊ะเดียวกัน · `extras_total` · `chat_unread` · `live` ดู [LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md) · `promptpay_hint` | 404 |
 | `GET /orders/history` | `?month=YYYY-MM` | `month` `months[]` · `orders[]{id, code, shop_name, status, method, total, refund_status, refund_amount, paid_at, created_at}` · `paid` `refunded` `spent` ของเดือน | |
 | `GET /orders/again` | | `orders[]{id, total, items[], shop}` สั่งซ้ำได้ทันที | |
@@ -598,7 +598,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 ## แจ้งเตือนและวิดเจ็ต
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |
 |---|---|---|---|
-| `GET /notifications` | `?lang=en` | `notifications[]{id, kind, title, body, url, read, created_at}` · `days` เก็บกี่วัน · `url` คือหน้าที่จะเปิดเมื่อแตะ | |
+| `GET /notifications` | `?lang=en` | `notifications[]{id, kind, title, body, url, shop_id, read, created_at}` · `shop_id` ไว้ขึ้นรูปร้าน ไม่เกี่ยวกับร้าน = null · `days` เก็บกี่วัน · `url` คือหน้าที่จะเปิดเมื่อแตะ | |
 | `POST /notifications/read` | `ids[]` หรือ `category` · ไม่ส่งอะไร = อ่านทั้งหมด | `ok` | 400 |
 | `POST /push/apns` | `token` `environment` `sandbox` หรือ `production` | `ok` | 400 |
 | `DELETE /push/apns/:token` | | `ok` เรียกตอนออกจากระบบ | |

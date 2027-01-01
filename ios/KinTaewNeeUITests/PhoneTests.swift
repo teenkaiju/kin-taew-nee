@@ -488,7 +488,7 @@ final class PhoneTests: XCTestCase {
         home()
         tab("ออเดอร์")
         button("ที่ผ่านมา")
-        tap("ก๋วยเตี๋ยวเรือลุงชัย", "ในที่ผ่านมา")
+        button("ก๋วยเตี๋ยวเรือลุงชัย")
         sees("ให้คะแนนร้านนี้", "ออเดอร์เก่า")
         sees("ร้านแจ้งว่าไม่ได้รับเงิน", "ออเดอร์เก่า")
         shot("37-history")
@@ -567,6 +567,17 @@ final class PhoneTests: XCTestCase {
         app.swipeUp(velocity: 400)
         sleep(1)
         shot("49a-info-map")
+    }
+
+    /// แจ้งเตือนในเครื่องนี้ปิดอยู่: บอกชัดและมีปุ่มเปิด
+    func testNotifySettings() {
+        launch()
+        home()
+        tab("บัญชี")
+        button("ตั้งค่า")
+        button("การแจ้งเตือน")
+        sees("เรื่องเงินคืนแจ้งเสมอ", "หน้าการแจ้งเตือน")
+        shot("55-notify")
     }
 
     /// "สั่งจาก": ไม่ให้ตำแหน่ง = เลือกบนแผนที่เองได้ แล้วหน้าแรกใช้จุดนั้น

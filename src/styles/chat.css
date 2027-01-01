@@ -42,6 +42,23 @@
   margin-top: auto;
 }
 /* ห้องว่าง: คำแนะนำอยู่กลางห้อง */
+.kc-hello {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.kc-hello strong {
+  margin-top: 10px;
+  font-size: 18px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.kc-hello .ph-thumb {
+  overflow: hidden;
+  border-radius: 50%;
+}
 .kc-list > .kc-empty:only-child {
   margin: auto;
 }

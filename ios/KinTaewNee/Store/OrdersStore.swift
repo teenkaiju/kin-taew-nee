@@ -62,9 +62,9 @@ final class OrdersStore: ObservableObject {
 
 extension OrderRow {
     var unpaid: Bool { OrdersStore.unpaid.contains(status) }
-    /// "ข้าวมันไก่ต้ม x2 · น้ำเก๊กฮวย x1" → "ข้าวมันไก่ต้ม 2, น้ำเก๊กฮวย 1"
+    /// "ข้าวมันไก่ต้ม x2 · น้ำเก๊กฮวย x1" → "ข้าวมันไก่ต้ม ×2, น้ำเก๊กฮวย ×1"
     var items: String {
-        (itemSummary ?? "").components(separatedBy: " · ").map { $0.replacingOccurrences(of: #" x(\d+)$"#, with: " $1", options: .regularExpression) }.joined(separator: ", ")
+        (itemSummary ?? "").components(separatedBy: " · ").map { $0.replacingOccurrences(of: #" x(\d+)$"#, with: " ×$1", options: .regularExpression) }.joined(separator: ", ")
     }
 }
 

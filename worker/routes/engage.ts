@@ -584,6 +584,15 @@ engage.get("/notifications", requireUser, async (c) => {
       read_at: number | null;
     }>();
   const results = await openChatRows(c.env, sealed, "body", "body_en");
+  // ร้านของแต่ละเรื่อง (ให้แอปขึ้นรูปร้าน): ลิงก์หน้าร้านบอกอยู่แล้ว ลิงก์ออเดอร์ถามฐานหลัก (คนละฐานกับแจ้งเตือน)
+  const orderIds = [...new Set(results.flatMap((r) => /^\/o\/([^/?]+)/.exec(r.url)?.[1] ?? []))];
+  const shopOf = new Map<string, string>();
+  if (orderIds.length) {
+    const { results: rows } = await c.env.DB.prepare("SELECT id, shop_id FROM orders WHERE id IN (SELECT value FROM json_each(?)) AND customer_id = ?")
+      .bind(JSON.stringify(orderIds), c.var.user!.id)
+      .all<{ id: string; shop_id: string }>();
+    for (const r of rows) shopOf.set(r.id, r.shop_id);
+  }
   return c.json({
     notifications: results.map((r) => ({
       id: r.id,
@@ -591,6 +600,7 @@ engage.get("/notifications", requireUser, async (c) => {
       title: en && r.title_en ? r.title_en : r.title,
       body: en && r.body_en ? r.body_en : r.body,
       url: r.url,
+      shop_id: /^\/s\/([^/?]+)/.exec(r.url)?.[1] ?? shopOf.get(/^\/o\/([^/?]+)/.exec(r.url)?.[1] ?? "") ?? null,
       created_at: r.created_at,
       read: r.read_at != null,
     })),
