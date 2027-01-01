@@ -68,6 +68,7 @@ import com.kintaewnee.customer.store.LiveOrders
 import com.kintaewnee.customer.store.OrdersStore
 import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.store.SlipAsked
+import com.kintaewnee.customer.store.SlipReader
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
@@ -283,10 +284,12 @@ fun PayShopBlock(d: OrderDetail, paid: Press, onClaim: () -> Unit) {
 /** อ่าน QR บนสลิปแล้วส่งให้ร้าน (มือถือและจอกว้างใช้ร่วมกัน) */
 suspend fun sendSlip(ctx: Context, uri: Uri, orderId: String, path: String = "slip", onRead: () -> Unit) {
     val bmp = ImageEncoder.load(ctx, uri, 2400)
-    val text = ImageEncoder.readQr(bmp)
-    if (text.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
+    val qr = ImageEncoder.readQr(bmp)
+    if (qr.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
+    // อ่านจากรูปต้นฉบับก่อนย่อ · อ่านไม่ได้ = ส่งแค่รูป
+    val words = SlipReader.read(ctx, bmp)
     onRead()
-    Api.uploadSlip("/orders/$orderId/$path", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
+    Api.uploadSlip("/orders/$orderId/$path", ImageEncoder.encode(bmp, 1080, 65, gray = true), qr, words)
 }
 
 @Composable

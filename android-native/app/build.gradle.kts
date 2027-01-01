@@ -115,6 +115,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.caverock:androidsvg-aar:1.4")
+    // อ่านตัวหนังสือบนสลิปในเครื่อง (store/SlipReader.kt) · Tesseract 5 สัญญาอนุญาต Apache 2.0 มาจาก JitPack (settings.gradle.kts)
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
 
     // แผนที่ OpenStreetMap ผ่าน OpenFreeMap (ฟรี ไม่ต้องมี key)
     // ตัวจริงใช้ OpenGL (รองรับเครื่องเก่ากว่า) · ตัว debug ใช้ Vulkan เพราะ OpenGL ในเครื่องจำลองไม่วาดชื่อสถานที่ (maplibre-native #3648)

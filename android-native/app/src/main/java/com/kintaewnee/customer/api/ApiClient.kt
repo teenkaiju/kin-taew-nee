@@ -252,7 +252,9 @@ object Api {
     }
 
     /** ส่งสลิป: multipart field file (WebP หรือ JPEG) + qr (ข้อความ QR บนสลิป) · path เช่น /orders/:id/slip หรือ /orders/:id/extras/:eid/slip */
-    suspend fun uploadSlip(path: String, image: Encoded, qr: String) = upload(path, image, "slip", mapOf("qr" to qr))
+    /** text = ตัวหนังสือบนสลิปที่อ่านในเครื่อง (store/SlipReader.kt) · null = ส่งแค่รูป */
+    suspend fun uploadSlip(path: String, image: Encoded, qr: String, text: String?) =
+        upload(path, image, "slip", if (text == null) mapOf("qr" to qr) else mapOf("qr" to qr, "text" to text))
 
     /** ส่งรูป (เช่น รูปในแชท /orders/:id/messages/photo) */
     suspend fun uploadPhoto(path: String, photo: ChatPhoto) = upload(path, photoForm(photo))
