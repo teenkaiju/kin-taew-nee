@@ -521,7 +521,7 @@ private struct ReadyCard: View {
     @Environment(\.openURL) private var openURL
 
     private var way: URL? {
-        guard row.method == "pickup", let s = APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops.first(where: { $0.id == row.shopId }), let lat = s.lat, let lng = s.lng else { return nil }
+        guard row.method == "pickup", let s = ShopImages.shop(row.shopId), let lat = s.lat, let lng = s.lng else { return nil }
         return URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(lat),\(lng)")
     }
 
