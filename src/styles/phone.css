@@ -2225,3 +2225,43 @@
     animation: an-fade 150ms linear backwards;
   }
 }
+
+/* หน้าแรกมือถือ (แบบที่ตกลง 1 ม.ค. 2570): เว้นช่องระหว่างส่วนเท่าแอป iOS */
+@media (max-width: 699.98px) {
+  .home-page .phone-body {
+    gap: 22px;
+  }
+  .home-page .home-filters {
+    margin: -8px -16px;
+  }
+  .home-page .home-h,
+  .home-page .section-head h2 {
+    font-size: 19px;
+  }
+  .home-page .banner-frame {
+    height: 170px;
+    aspect-ratio: auto;
+    border-radius: 22px;
+  }
+  .home-page .banner-name {
+    padding: 40px 16px 14px;
+    font-size: 19px;
+    line-height: 1.4;
+  }
+  .banner-name small {
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .home-page .banner-tag {
+    left: auto;
+    right: 10px;
+    top: 10px;
+  }
+}
+/* จอกว้างมีแค่ชื่อร้าน */
+@media (min-width: 700px) {
+  .banner-name small {
+    display: none;
+  }
+}

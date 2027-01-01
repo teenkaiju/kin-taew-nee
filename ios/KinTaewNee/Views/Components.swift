@@ -3,6 +3,8 @@ import SwiftUI
 /// หน้าที่ไปต่อได้ในแต่ละแท็บ
 enum Route: Hashable, Identifiable {
     case shop(String)
+    /// เข้าหน้าร้านแล้วเปิดเมนูนี้ให้เลือกเลย
+    case menu(shop: String, item: String)
     case checkout(String)
     case order(String)
     case receipt(String)
@@ -14,6 +16,7 @@ enum Route: Hashable, Identifiable {
     var id: String {
         switch self {
         case .shop(let id): "shop-" + id
+        case .menu(let id, let item): "shop-\(id)-\(item)"
         case .checkout(let id): "checkout-" + id
         case .order(let id): "order-" + id
         case .receipt(let id): "receipt-" + id
@@ -32,6 +35,7 @@ struct RoutePage: View {
     var body: some View {
         switch route {
         case .shop(let id): ShopView(shopId: id)
+        case .menu(let id, let item): ShopView(shopId: id, open: item)
         // จอกว้าง: ตะกร้าและการสั่งอยู่ข้างเมนูในหน้าร้าน
         case .checkout(let id): if screen.wide && !inPane { ShopView(shopId: id) } else { CheckoutView(shopId: id).readable() }
         case .order(let id): OrderView(orderId: id)

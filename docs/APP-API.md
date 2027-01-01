@@ -443,7 +443,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |
 |---|---|---|---|
-| `GET /shops` 🌐 | | `shops[]`: `id` `name` `description` `image_url` `cuisine` `groups[]` `lat` `lng` · เปิดไหม `is_open` `hours` `closure` `closure_part` · คิว `queue_count` `queue_minutes` `prep_minutes` `busy` · รับแบบไหน `methods{pickup, delivery, dinein}` `payshop` `pickup_slots` · ค่าส่ง `delivery` `delivery_summary` · `rating` `rating_count` · `sponsored` การ์ดโฆษณา | |
+| `GET /shops` 🌐 | | `shops[]`: `id` `name` `description` `image_url` `cuisine` `groups[]` `lat` `lng` · เปิดไหม `is_open` `hours` `closure` `closure_part` · คิว `queue_count` `queue_minutes` `prep_minutes` `busy` · รับแบบไหน `methods{pickup, delivery, dinein}` `payshop` `pickup_slots` · ค่าส่ง `delivery` `delivery_summary` · `rating` `rating_count` · `sponsored` การ์ดโฆษณา · เมนูขายดีที่ยังสั่งได้ไม่เกิน 3 อย่าง `top_items[]{id, name, price, image_url}` | |
 | `GET /demo/shops` | | เหมือน `/shops` แต่เป็นร้านตัวอย่าง (บัญชีทดลองเท่านั้น คนอื่นได้รายการว่าง) | |
 | `GET /shops/:id` 🌐 | | `shop` เหมือนบน · `categories[]{id, name}` · `items[]{id, category_id, name, description, price, available, image_url, options[]}` · `promos[]` โปรของร้าน · `deals` เมนูที่ลดราคา (คีย์ = รหัสเมนู) | 404 |
 | `GET /shops/:id/slots` 🌐 | | `slots[]{at, left}` ช่วงเวลานัดรับที่เลือกได้ | |

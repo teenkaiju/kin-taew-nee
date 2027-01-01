@@ -10,7 +10,9 @@ import { stagger } from "@/lib/motion.tsx";
 import { queueText } from "@/lib/queue-text.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { Photo } from "@/lib/transitions.tsx";
+import { useWide } from "@/lib/use-wide.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
+import { PhIcon } from "@/features/customer/phone/kit.tsx";
 
 export type ShopSummary = {
   id: string;
@@ -30,6 +32,8 @@ export type ShopSummary = {
   prep_minutes: number;
   rating: number | null;
   rating_count: number;
+  /** เมนูขายดีที่ยังสั่งได้ ไม่เกิน 3 อย่าง (มือถือโชว์ในการ์ด) */
+  top_items?: { id: string; name: string; price: number; image_url: string | null }[];
   queue_count: number;
   queue_minutes: number;
   closure?: { from: string; to: string; now: boolean; reopen: string } | null;
@@ -52,7 +56,17 @@ export function ShopCard(p: {
 }) {
   const s = p.shop;
   const menus = p.hit?.items ?? [];
+  const wide = useWide();
+  // ผลค้นหาโชว์เมนูที่ตรงคำค้นอยู่แล้ว · จอกว้างยังเป็นการ์ดเดิม
+  const top = wide || p.hit ? [] : (s.top_items ?? []);
   const more = (p.hit?.count ?? 0) - Math.min(SHOWN, menus.length);
+  const way = s.methods.delivery
+    ? (["bike", "ร้านส่ง"] as const)
+    : s.methods.pickup
+      ? (["bag", "รับที่ร้าน"] as const)
+      : s.methods.dinein
+        ? (["dine", "กินที่ร้าน"] as const)
+        : null;
   const card = (
     <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={p.onOpen}>
       <div className="thumb" aria-hidden="true">
@@ -63,16 +77,11 @@ export function ShopCard(p: {
           </span>
         )}
       </div>
-      <div className="stack" style={{ gap: 4, minWidth: 0 }}>
+      <div className="stack" style={{ gap: 4, minWidth: 0, flex: 1 }}>
         <div className="row" style={{ gap: 6 }}>
-          <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
+          <span className="shop-name">{s.name}</span>
           {p.ad && <span className="ad-tag">{t("โฆษณา")}</span>}
           {!s.is_open && <span className="sr-only">{t("ปิดอยู่")}</span>}
-          {s.rating != null && (
-            <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
-              <span style={{ color: "#b45309" }}>★</span> {s.rating.toFixed(1)}
-            </span>
-          )}
         </div>
         <span className="small muted">
           {[
@@ -89,14 +98,30 @@ export function ShopCard(p: {
             .filter(Boolean)
             .join(" · ")}
         </span>
-        {s.methods.delivery && deliveryText(s.delivery) ? (
-          <span className="small price">{deliveryText(s.delivery)}</span>
-        ) : (
-          <span className="small muted">
-            {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")].filter(Boolean).join(" · ")}
-          </span>
-        )}
-        {s.is_open && <span className={`queue-tag${s.queue_count ? "" : " free"}`}>{queueText(s)}</span>}
+        <div className="shop-tags">
+          {s.is_open && (
+            <span className={`shop-tag ${s.queue_count ? "busy" : "free"}`}>
+              <PhIcon name="clock" size={14} />
+              {queueText(s)}
+            </span>
+          )}
+          {way && (
+            <span className={`shop-tag${s.methods.delivery ? "" : " quiet"}`}>
+              <PhIcon name={way[0]} size={14} />
+              {t(way[1])}
+            </span>
+          )}
+          {s.rating != null ? (
+            <span className="shop-tag" role="img" aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
+              <i aria-hidden="true">★</i> {s.rating.toFixed(1)} <small>({s.rating_count})</small>
+            </span>
+          ) : (
+            <span className="shop-tag">
+              <i aria-hidden="true">★</i> {t("ใหม่")}
+            </span>
+          )}
+        </div>
+        {s.methods.delivery && deliveryText(s.delivery) && <span className="shop-fee">{deliveryText(s.delivery)}</span>}
       </div>
     </Link>
   );
@@ -107,6 +132,25 @@ export function ShopCard(p: {
       <FavButton on={p.fav} name={s.name} onToggle={p.onFav} onShowList={p.onShowFavs} />
     </>
   );
+  if (top.length)
+    return (
+      <div className={`shop-found${enter.className}`} style={enter.style}>
+        <div className="shop-card-wrap">{shopPart}</div>
+        <div className={`shop-top${s.is_open ? "" : " off"}`} role="group" aria-label={t("เมนูขายดีของ {0}", { 0: s.name })}>
+          {top.map((m) => (
+            <Link key={m.id} href={`/s/${s.id}#item-${m.id}`} onClick={p.onOpen}>
+              <span className="pic" aria-hidden="true">
+                {m.image_url ? <Photo src={thumbUrl(m.image_url)!} /> : <PhIcon name="dine" size={18} />}
+              </span>
+              <span className="txt">
+                <span>{m.name}</span>
+                <b>{baht(m.price)}</b>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    );
   if (!menus.length)
     return (
       <div className={`shop-card-wrap${enter.className}`} style={enter.style}>

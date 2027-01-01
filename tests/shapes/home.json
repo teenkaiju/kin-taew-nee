@@ -151,7 +151,13 @@
     "shops[].queue_minutes": "int",
     "shops[].rating": "number|null",
     "shops[].rating_count": "int",
-    "shops[].sponsored": "bool"
+    "shops[].sponsored": "bool",
+    "shops[].top_items": "array",
+    "shops[].top_items[]": "object",
+    "shops[].top_items[].id": "string",
+    "shops[].top_items[].image_url": "string|null",
+    "shops[].top_items[].name": "string",
+    "shops[].top_items[].price": "int"
   },
   "GET /shops/:id": {
     "categories": "array",

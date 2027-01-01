@@ -111,7 +111,12 @@ final class PhoneTests: XCTestCase {
         app.swipeUp(velocity: 500)
         XCTAssertTrue(any("สั่งอีกครั้ง") != nil, "สั่งอีกครั้งไม่อยู่ในจอ")
         shot("03-home-list")
-        app.swipeDown(velocity: 2000)
+        // แถวเมนูในการ์ดร้าน: แตะแล้วเปิดเมนูนั้นเลย
+        tap("ข้าวมันไก่ต้ม", "ในการ์ดร้านหน้าแรก")
+        shot("03a-home-menu-open")
+        XCTAssertTrue(wait(20) { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ตะกร้า")).allElementsBoundByIndex.first { $0.isHittable } } != nil, "แตะเมนูในการ์ดแล้วไม่เปิดเมนู")
+        launch()
+        home()
         sleep(1)
         button("ค้นหา")
         sees("อีสาน", "หมวดในหน้าค้นหา")

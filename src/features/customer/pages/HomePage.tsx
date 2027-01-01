@@ -24,6 +24,7 @@ import { PhIcon, Pinto, PullPinto } from "@/features/customer/phone/kit.tsx";
 import { OrderStatusBar } from "@/features/customer/phone/PhoneHome.tsx";
 import { useFinder } from "@/lib/finder.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
+import { queueText } from "@/lib/queue-text.ts";
 import { initialOf } from "@/lib/initial.ts";
 import { ShopCard, type ShopSummary } from "@/features/customer/components/ShopCard.tsx";
 import { SearchNote } from "@/features/customer/components/SearchNote.tsx";
@@ -284,8 +285,12 @@ export default function HomePage() {
                   {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : initialOf(s.name)}
                 </span>
                 <strong>{s.name}</strong>
-                <span className="small muted">
-                  {[s.rating != null && `★ ${s.rating.toFixed(1)}`, distanceTo(loc, s)?.text ?? (s.cuisine && t(s.cuisine))].filter(Boolean).join(" · ")}
+                <span className="popular-sub">
+                  {s.rating != null && <b>★ {s.rating.toFixed(1)}</b>}
+                  {queueText(s)}
+                </span>
+                <span className={s.methods.delivery ? "popular-way" : "popular-sub"}>
+                  {s.methods.delivery ? t("มีส่ง") : s.methods.dinein ? t("กินที่ร้านได้") : t("รับที่ร้าน")}
                 </span>
               </Link>
             ))}
@@ -306,6 +311,7 @@ export default function HomePage() {
           </button>
         )}
       </div>
+      {shops && !openCount && <span className="small muted">{t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>}
       {!shops && error ? <LoadError message={error} onRetry={() => loadShops()} /> : <ErrorBox message={error} />}
       {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
       {shops && shown.length === 0 && (
@@ -324,6 +330,7 @@ export default function HomePage() {
   const body = (
     <div className="phone-body">
       {naming && createPortal(<PlaceSheet loc={loc} spot={spot} askLoc={askLoc} onClose={() => setNaming(false)} />, document.body)}
+      <h1 className="sr-only">{t("หน้าแรก")}</h1>
       <div className="home-hero">
         <div className="home-head">
           <button
@@ -363,11 +370,6 @@ export default function HomePage() {
               {t("เข้าสู่ระบบ")}
             </Link>
           )}
-        </div>
-        <div className="home-greet">
-          <h1>{t("วันนี้กินอะไรดี?")}</h1>
-          {/* จองบรรทัดไว้ตั้งแต่ยังไม่รู้จำนวนร้าน */}
-          <span className="home-sub">{!shops ? "\u00a0" : openCount ? t("เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>
         </div>
         <div className="home-search-row">
           <Link href="/search" className="search">
@@ -730,7 +732,10 @@ function BannerStrip({ banners, fresh }: { banners: Banner[]; fresh: boolean }) 
                 onClick={() => sendBannerEvents({ tap: b.id })}
               >
                 <img src={b.image_url} alt="" loading={i <= 1 ? "eager" : "lazy"} decoding="async" draggable={false} />
-                <span className="banner-name">{b.shop_name.replace(/\s*\[ตัวอย่าง\]$/, "")}</span>
+                <span className="banner-name">
+                  {b.shop_name.replace(/\s*\[ตัวอย่าง\]$/, "")}
+                  <small>{t("แตะเพื่อดูร้าน")}</small>
+                </span>
               </Link>
             );
           })}

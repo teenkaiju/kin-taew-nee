@@ -60,6 +60,15 @@ struct ShopSummary: Decodable, Identifiable, Hashable {
     let queueMinutes: Double
     /// หมวดในหน้าแรก (ร้านเลือกเอง หรือระบบจัดจากเมนู)
     let groups: [String]?
+    /// เมนูขายดีที่ยังสั่งได้ ไม่เกิน 3 อย่าง (การ์ดร้านหน้าแรกบนมือถือ)
+    let topItems: [TopItem]?
+
+    struct TopItem: Decodable, Identifiable, Hashable {
+        let id: String
+        let name: String
+        let price: Int
+        let imageUrl: String?
+    }
 
     var kinds: [String] { groups ?? [cuisine].compactMap { $0 } }
     /// ไม่บอกเวลาคาดการณ์ บอกแค่จำนวนคิวจริง (เจ้าของตัดสิน 26 ธ.ค. 2569)
