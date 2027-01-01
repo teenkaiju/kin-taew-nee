@@ -7,6 +7,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
@@ -177,6 +178,26 @@ fun Pinto(height: Dp, modifier: Modifier = Modifier, tiers: List<Tier> = FULL, i
     }
 }
 
+// ---------------- โครงสีเทาระหว่างโหลด ----------------
+
+/** แผ่นเทามีแสงวิ่งผ่านทุก 1.6 วินาที · ปิดภาพเคลื่อนไหวไว้ = เทานิ่ง */
+@Composable
+fun Ghost(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp)) {
+    val dark = K.colors.dark
+    val base = if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EC)
+    val shine = Color.White.copy(alpha = if (dark) 0.08f else 0.75f)
+    val at = if (rememberStill()) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "ghost")
+        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "shine")
+    Box(modifier.clip(shape).drawBehind {
+        drawRect(base)
+        if (at != null) {
+            val w = size.width
+            val x = -w + at.value * 3 * w
+            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, shine, Color.Transparent), x - w / 2, x + w / 2))
+        }
+    })
+}
+
 // ---------------- รูป ----------------
 
 /** รูปร้านที่รู้แล้วจากรายการร้านหน้าแรก (/shops) · รายการออเดอร์และแชทไม่ส่งรูปมา */
@@ -205,23 +226,27 @@ fun Modifier.pressable(enabled: Boolean = true, label: String? = null, role: Rol
 fun PillButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Kind = Kind.Brand, height: Dp = 54.dp, size: Int = 17, full: Boolean = true, pad: Dp = 16.dp,
     enabled: Boolean = true, icon: ImageVector? = null, press: Press? = null, busyText: String = text, trailing: (@Composable () -> Unit)? = null,
+    /** ชิดสองข้าง: ข้อความซ้าย trailing (ราคา) ขวา */
+    spread: Boolean = false,
 ) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
-    val fg = when (kind) { Kind.Brand -> Color.White; Kind.Ink -> c.onInk; else -> c.ink }
-    val bg = when (kind) { Kind.Brand -> c.brand; Kind.Ink -> c.ink; Kind.Line -> c.surface; Kind.Soft -> c.fill }
+    // ปุ่มหลักที่ยังกดไม่ได้ = เทา ไม่ใช่ส้มจาง
+    val off = !enabled && (kind == Kind.Brand || kind == Kind.Ink)
+    val fg = if (off) c.ink.copy(alpha = 0.72f) else when (kind) { Kind.Brand -> Color.White; Kind.Ink -> c.onInk; else -> c.ink }
+    val bg = if (off) c.line else when (kind) { Kind.Brand -> c.brand; Kind.Ink -> c.ink; Kind.Line -> c.surface; Kind.Soft -> c.fill }
     Box(
         modifier.then(if (full) Modifier.fillMaxWidth() else Modifier).pressable(enabled) {
             if (press?.busy != true) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
-        }.graphicsLayer { alpha = if (enabled) 1f else 0.45f }.heightIn(min = height).clip(CircleShape).background(bg)
+        }.graphicsLayer { alpha = if (enabled || off) 1f else 0.45f }.heightIn(min = height).clip(CircleShape).background(bg)
             .then(if (kind == Kind.Line) Modifier.border(1.dp, c.line, CircleShape) else Modifier).padding(horizontal = pad),
         Alignment.Center,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
             val label = @Composable {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(if (spread) Modifier.fillMaxWidth() else Modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (icon != null) Icon(icon, null, Modifier.size((size + 4).dp), tint = fg)
-                    Text(text, style = KType.headline.copy(fontSize = size.sp), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(text, style = KType.headline.copy(fontSize = size.sp), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (spread) Modifier.weight(1f) else Modifier)
                     trailing?.invoke()
                 }
             }
@@ -247,14 +272,14 @@ fun IconRound(icon: ImageVector, label: String, onClick: () -> Unit, modifier: M
     }
 }
 
-/** ปุ่ม − จำนวน + */
+/** ปุ่ม − จำนวน + · soft = พื้นเทาไม่มีขอบ · ถึง min แล้วปุ่มลบจาง */
 @Composable
-fun QtyPill(qty: Int, onMinus: () -> Unit, onPlus: () -> Unit, name: String = "", modifier: Modifier = Modifier, width: Dp = 42.dp, height: Dp = 42.dp) {
+fun QtyPill(qty: Int, onMinus: () -> Unit, onPlus: () -> Unit, name: String = "", modifier: Modifier = Modifier, width: Dp = 42.dp, height: Dp = 42.dp, soft: Boolean = false, min: Int = 0) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
     fun tap(f: () -> Unit) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); f() }
-    Row(modifier.clip(CircleShape).background(c.surface).border(1.dp, c.line, CircleShape), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width, height).pressable { tap(onMinus) }, Alignment.Center) { Icon(Icons.Filled.Remove, "ลด $name".trim(), Modifier.size(19.dp), tint = c.ink) }
+    Row(modifier.clip(CircleShape).then(if (soft) Modifier.background(c.fill) else Modifier.background(c.surface).border(1.dp, c.line, CircleShape)), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width, height).pressable(qty > min) { tap(onMinus) }.graphicsLayer { alpha = if (qty > min) 1f else 0.35f }, Alignment.Center) { Icon(Icons.Filled.Remove, "ลด $name".trim(), Modifier.size(19.dp), tint = c.ink) }
         Text("$qty", style = KType.headline.bold(), color = c.ink, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 24.dp).semantics { contentDescription = "จำนวน $qty" })
         Box(Modifier.size(width, height).pressable { tap(onPlus) }, Alignment.Center) { Icon(Icons.Filled.Add, "เพิ่มจำนวน $name".trim(), Modifier.size(19.dp), tint = c.ink) }
     }
@@ -262,17 +287,17 @@ fun QtyPill(qty: Int, onMinus: () -> Unit, onPlus: () -> Unit, name: String = ""
 
 /** สวิตช์: ปุ่มกลมเด้งเข้าที่ 350ms พื้นเปลี่ยนสี 200ms · แตะได้ทั้งแถว */
 @Composable
-fun SpringToggle(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, label: @Composable RowScope.() -> Unit) {
+fun SpringToggle(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, label: @Composable RowScope.() -> Unit) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
     val x by animateDpAsState(if (on) 23.dp else 3.dp, springy(), label = "thumb")
     val bg by animateColorAsState(if (on) c.brand else if (c.dark) Color(0xFF48484A) else Color(0xFF8E8E93), tween(200), label = "track")
     Row(
-        modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(it) },
+        modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(it) },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), content = label)
-        Box(Modifier.size(52.dp, 32.dp).clip(CircleShape).drawBehind { drawRect(bg) }) {
+        Box(Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.4f }.size(52.dp, 32.dp).clip(CircleShape).drawBehind { drawRect(bg) }) {
             Box(Modifier.offset { IntOffset(x.roundToPx(), 3.dp.roundToPx()) }.size(26.dp).shadow(2.dp, CircleShape).background(Color.White, CircleShape))
         }
     }
@@ -282,14 +307,14 @@ fun SpringToggle(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = 
 
 /** แถบเลือกแบ่งช่อง: แผ่นขาวเลื่อนไปหาช่องที่แตะ 240ms */
 @Composable
-fun <T> Segments(items: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier, height: Dp = 40.dp) {
+fun <T> Segments(items: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier, height: Dp = 42.dp) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
     val at = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(P.track).padding(3.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(P.track).padding(3.dp)) {
         val cell = maxWidth / items.size.coerceAtLeast(1)
         val x by animateDpAsState(cell * at, slide(), label = "seg")
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(cell).height(height).shadow(1.5.dp, RoundedCornerShape(10.dp)).background(if (c.dark) Color(0xFF48484A) else Color.White, RoundedCornerShape(10.dp)))
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(cell).height(height).shadow(1.5.dp, CircleShape).background(if (c.dark) Color(0xFF48484A) else Color.White, CircleShape))
         Row(Modifier.selectableGroup()) {
             items.forEachIndexed { i, (id, title) ->
                 Box(
@@ -444,14 +469,14 @@ fun BoxScope.Toast(text: String?, onDone: () -> Unit, bottom: Dp = 20.dp) {
 
 /** ปุ่มคัดลอกทรงแคปซูล: ไอคอนเปลี่ยนเป็นเครื่องหมายถูก แล้วกลับเองใน 1.5 วิ */
 @Composable
-fun CopyPill(text: String, title: String = "คัดลอก", kind: Kind = Kind.Line) {
+fun CopyPill(text: String, title: String = "คัดลอก", kind: Kind = Kind.Line, modifier: Modifier = Modifier, height: Dp = 42.dp) {
     val clip = LocalClipboardManager.current
     var count by remember { mutableIntStateOf(0) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(count) { if (count > 0) { copied = true; delay(1500); copied = false } }
     val c = K.colors
     Box(
-        Modifier.pressable { clip.setText(AnnotatedString(text)); count++ }.height(42.dp).clip(CircleShape).background(if (kind == Kind.Soft) c.fill else c.surface).padding(horizontal = 16.dp),
+        modifier.pressable { clip.setText(AnnotatedString(text)); count++ }.heightIn(min = height).clip(CircleShape).background(if (kind == Kind.Soft) c.fill else c.surface).padding(horizontal = 16.dp),
         Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

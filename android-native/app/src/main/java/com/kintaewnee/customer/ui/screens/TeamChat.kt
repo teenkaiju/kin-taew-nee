@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,19 +41,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil.ImageLoader
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.ChatQuote
 import com.kintaewnee.customer.api.HelpTopic
 import com.kintaewnee.customer.api.TeamCase
 import com.kintaewnee.customer.api.TeamChatResponse
@@ -83,14 +87,13 @@ fun TeamChatScreen(about: String? = null) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
-    val ctx = LocalContext.current
-    val photos = remember { ImageLoader.Builder(ctx).okHttpClient(Api.authedHttp).build() }
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
     val path = "/team-chat/messages"
     var messages by remember { mutableStateOf<List<TeamMessage>?>(null) }
     // มาจากห้องแชทของออเดอร์ที่จบแล้ว: ใส่รหัสไว้ให้ ทีมงานหาเจอเลย
     var text by rememberDraft(path, about?.let { "เรื่องออเดอร์ #$it " }.orEmpty())
+    var stickers by remember { mutableStateOf(false) }
     val pending = Outbox.pending(path)
     var help by remember { mutableStateOf<List<HelpTopic>?>(null) }
     var kase by remember { mutableStateOf<TeamCase?>(null) }
@@ -102,7 +105,15 @@ fun TeamChatScreen(about: String? = null) {
     // ข้อความล่าสุดของทีมงานที่เห็นแล้ว (null = เพิ่งเปิดห้อง ยังไม่ดัง)
     var heard by remember { mutableStateOf<String?>(null) }
     var peerSeen by remember { mutableStateOf(0L) }
-    var viewing by remember { mutableStateOf<String?>(null) }
+    val pics = remember(messages) { messages.orEmpty().filter { it.kind == "image" }.map { ChatPic(it.id, "/team-chat/photos/${it.id}", if (it.mine) "คุณ" else "ทีมงาน", it.createdAt) } }
+    val actions = remember { ChatActions() }
+    val spots = remember { RowSpots() }
+    fun who(q: ChatQuote) = if (q.mine) "คุณ" else q.authorName ?: "ทีมงาน"
+    fun quoteFor(id: String) = messages?.firstOrNull { it.id == id }?.quote
+    // ห้องทีมงานตอบกลับและคัดลอกได้ แต่ยกเลิกข้อความไม่ได้
+    fun menu(m: TeamMessage) = if (m.kind == "system" || m.kind == "unsent") null else MessageMenu(actions, m.quote, open = !asking, copy = m.body.takeIf { (m.kind ?: "text") == "text" })
+    fun photoMenu(p: ChatPic) = messages?.firstOrNull { it.id == p.id }?.let(::menu)
+    val photos = rememberChatPhotos(pics, ::photoMenu)
 
     suspend fun load() {
         try {
@@ -123,7 +134,7 @@ fun TeamChatScreen(about: String? = null) {
 
     fun send() {
         error = null
-        Outbox.send(path, text, topic)
+        Outbox.send(path, text, topic, replyTo = actions.take())
         text = ""
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
@@ -152,12 +163,14 @@ fun TeamChatScreen(about: String? = null) {
     OnSent(path) { load() }
     // มีเมนูช่วยเหลือหรือช่องให้ดาวต่อท้าย: ท้ายห้องคืออันนั้น จึงเห็นก่อน
     val follow = rememberFollowChat(listState, messages?.let { it.lastOrNull { m -> !m.mine && m.kind != "system" }?.id.orEmpty() }, pending.size)
+    val focus = rememberReplyFocus(actions)
+    Jumps(actions, listState, follow, spots)
     // ออกจากห้องแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
-    viewing?.let { id -> PhotoViewer(Api.url("/team-chat/photos/$id"), photos, "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้") { viewing = null } }
     Column(Modifier.fillMaxSize().background(c.bgSoft).imePadding()) {
-        if (phone) PhoneBar(TEAM_NAME, backAction()) else TopBar(TEAM_NAME, onBack = backAction())
+        val album: @Composable RowScope.() -> Unit = { if (pics.isNotEmpty()) IconButton({ photos.all = true }) { Icon(Icons.Outlined.PhotoLibrary, "รูปในแชท", tint = c.ink) } }
+        if (phone) PhoneBar(TEAM_NAME, backAction(), actions = album) else TopBar(TEAM_NAME, onBack = backAction(), actions = album)
         if (userId == null) { LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อแชทกับทีมงาน"); return@Column }
         val list = messages
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
@@ -168,20 +181,26 @@ fun TeamChatScreen(about: String? = null) {
             }
             else LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val marks = receiptMarks(list.filter { it.kind != "system" }, { it.id }, { it.mine }) { peerSeen >= it.createdAt }
+                val runs = PhotoRuns(list) { m -> if (m.kind == "image") (if (m.mine) "me" else m.authorName.orEmpty()) to m.createdAt else null }
+                spots.start()
+                list.forEach { spots.add(it.id) }
+                runs.starts.forEach { (at, n) -> for (k in at + 1 until at + n) spots.same(list[k].id, list[at].id) }
                 itemsIndexed(list, key = { _, m -> m.id }) { i, m ->
+                    if (i in runs.inside) return@itemsIndexed
                     val next = list.getOrNull(i + 1)?.takeIf { it.kind != "system" }
                     val joined = m.kind != "system" && marks[m.id] == null && next != null && sameGroup(m.mine, m.createdAt, next.mine, next.createdAt)
                     Column(Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
                         if (i == 0 || !sameDay(list[i - 1].createdAt, m.createdAt)) DayDivider(m.createdAt)
                         if (m.kind == "system") Text("${m.body} · ${timeText(m.createdAt)}", style = KType.caption, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                        else if (m.kind == "image") Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.clickable(onClickLabel = "ดูรูปเต็ม", role = Role.Button) { viewing = m.id }) { ChatThumb(Api.url("/team-chat/photos/${m.id}"), photos, "รูปจากทีมงาน") }
-                            Text(timeText(m.createdAt), style = KType.caption, color = c.muted)
+                        else if (i in runs.starts) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val run = list.subList(i, i + runs.starts.getValue(i))
+                            PhotoRow(pics.filter { p -> run.any { it.id == p.id } }, ::photoMenu, actions.hit, photos::open)
+                            Text(timeText(run.last().createdAt), style = KType.caption, color = c.muted)
                         }
-                        else SayBubble(if (m.kind == "unsent") "ยกเลิกข้อความแล้ว" else m.body, m.mine, if (joined) null else (if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), marks[m.id], faint = m.kind == "unsent")
+                        else SayBubble(m.body, m.mine, if (joined) null else (if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), marks[m.id], actions, ::who, m.reply, menu(m), unsent = if (m.kind == "unsent") who(m.quote) else null, sticker = Sticker.of(m.sticker))
                     }
                 }
-                itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1)) { text = it } }
+                itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1), actions, ::who, ::quoteFor) { text = it } }
                 if (typing && !asking) item(key = "typing") { TypingBubble(TEAM_NAME) }
                 val k = kase
                 val gone = k?.takeIf { !it.open && list.isNotEmpty() }?.deletesAt
@@ -195,21 +214,26 @@ fun TeamChatScreen(about: String? = null) {
         if (list == null || asking) { Box(Modifier.navigationBarsPadding()) { ErrorBanner(error) }; return@Column }
         Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             ErrorBanner(error)
+            ReplyBar(actions, who = ::who)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BasicTextField(
-                    value = text, onValueChange = { text = it.take(1000) }, textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงทีมงาน" },
-                    decorationBox = { inner ->
-                        if (text.isEmpty()) Text("พิมพ์ข้อความถึงทีมงาน", style = KType.body, color = c.muted)
-                        inner()
-                    },
-                )
+                Box(Modifier.weight(1f)) {
+                    BasicTextField(
+                        value = text, onValueChange = { text = it.take(1000) }, textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (it.isFocused) { stickers = false } }.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(start = 16.dp, end = 46.dp, top = 12.dp, bottom = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงทีมงาน" },
+                        decorationBox = { inner ->
+                            if (text.isEmpty()) Text("พิมพ์ข้อความถึงทีมงาน", style = KType.body, color = c.muted)
+                            inner()
+                        },
+                    )
+                    StickerButton(stickers, Modifier.align(Alignment.BottomEnd)) { stickers = it }
+                }
                 val canSend = text.isNotBlank()
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f)).clickable(enabled = canSend, role = Role.Button) { send() },
                     Alignment.Center,
                 ) { Icon(Icons.Filled.ArrowUpward, "ส่งข้อความ", tint = Color.White) }
             }
+            if (stickers) StickerPanel { error = null; Outbox.send(path, it.text, topic, replyTo = actions.take(), sticker = it.code) }
         }
     }
 }
@@ -218,6 +242,9 @@ fun TeamChatScreen(about: String? = null) {
 
 /** ป้ายที่แตะตอนรีวิว (รหัสตรงกับ shared/review-tags.ts) */
 private val REVIEW_TAGS = linkedMapOf("tasty" to "อร่อย", "generous" to "ได้เยอะ", "fast" to "เร็ว", "kind" to "ใจดี")
+
+/** ป้ายที่แอปรู้จัก เรียงตามลำดับมาตรฐาน: รหัส → คำ */
+val reviewTagNames: Map<String, String> get() = REVIEW_TAGS
 
 /** ส่งเรียงตามลำดับมาตรฐาน */
 fun reviewTagCodes(tags: Set<String>): List<String> = REVIEW_TAGS.keys.filter { it in tags }

@@ -23,7 +23,7 @@ open_page() { # ชื่อไฟล์ หน้า วินาทีที�
 open_page 00-login orders 12
 LOGIN="--es ktn.demo_email shop1 --es ktn.demo_password 1234"
 i=1
-for page in orders chat "?chat=ci-o2" menu more notifications refunds problems reviews promos discounts report payback tokens staff settings holidays tables support; do
+for page in orders chat "?chat=ci-o2" menu more notifications refunds problems reviews promos discounts report payback tokens staff settings holidays tables support ads; do
   open_page "$(printf %02d $i)-$(echo "$page" | tr -dc a-z0-9)" "$page" 8 "$LOGIN"
   i=$((i + 1))
 done
@@ -34,6 +34,7 @@ adb exec-out screencap -p > shots/31-orders-scrolled.png
 # กดปุ่มจริง: ยืนยันเงิน ทำเสร็จ แชท เมนูหมด ออกคิว แล้วถามหลังบ้านว่าบันทึกจริง
 scripts/ci-shop-verify.sh before || FAIL=1
 python3 android-shop-native/ci-flow.py || FAIL=1
+[ "$(adb get-state 2> /dev/null)" = device ] || exit 1
 scripts/ci-shop-verify.sh after || FAIL=1
 # พนักงาน: หน้าร้าน/ครัว (shop4) และพนักงานส่ง (shop5) ดู seed-ci-shop.sql
 for page in orders chat menu more; do open_page "50-front-$page" "$page" 8 "--es ktn.demo_email shop4 --es ktn.demo_password 1234"; done

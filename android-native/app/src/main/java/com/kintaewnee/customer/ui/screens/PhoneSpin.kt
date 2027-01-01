@@ -148,35 +148,37 @@ fun PhoneSpin(f: SpinForm, onBack: (() -> Unit)?) {
     val still = rememberStill()
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         if (onBack != null) PhoneBar("จับฉลาก", onBack)
-        Column(Modifier.weight(1f).then(if (onBack == null) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+        Column(Modifier.weight(1f).then(if (onBack == null) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)) {
             BigTitle("คิดไม่ออก เขย่าเลย") { IconRound(Icons.Outlined.Tune, "ตัวกรอง", { filterOpen = true }, badge = filtered) }
             Text(
-                if (!f.loaded) "กำลังโหลดร้าน…" else if (f.pool == 0) "ไม่มีร้านที่ตรงเงื่อนไข" else if (f.openOnly) "ได้ร้านเดียวไปเลย จากร้านที่เปิดอยู่ ${f.pool} ร้าน" else "ได้ร้านเดียวไปเลย จาก ${f.pool} ร้าน",
-                style = KType.body, color = c.muted,
+                if (!f.loaded) "กำลังโหลดร้าน…" else if (f.pool == 0) "ไม่มีร้านที่ตรงเงื่อนไข" else if (f.openOnly) "สุ่มจากร้านที่เปิดอยู่ ${f.pool} ร้าน" else "สุ่มจาก ${f.pool} ร้าน",
+                style = KType.subheadline, color = c.muted,
             )
             ErrorBanner(f.error, Modifier.padding(top = 8.dp))
             // จอเตี้ยหรือตัวหนังสือใหญ่: ปิ่นโตเล็กลงให้ปุ่มไม่ตกจอ
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                val h = minOf(306.dp, maxHeight - 24.dp).coerceAtLeast(60.dp)
+                val h = minOf(250.dp, maxHeight - 24.dp).coerceAtLeast(60.dp)
                 Box(Modifier.clickable(remember { MutableInteractionSource() }, null, enabled = f.pool > 0, role = Role.Button) { f.shake() }.clearAndSetSemantics { contentDescription = "แตะปิ่นโตเพื่อสุ่มร้าน" }.padding(12.dp)) {
                     Pinto(h, Modifier.graphicsLayer { rotationZ = if (still) 0f else f.turn(); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f) })
                 }
             }
-            Box(Modifier.fillMaxWidth().heightIn(min = 100.dp), Alignment.Center) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 128.dp), Alignment.Center) {
                 val w = f.winner
                 if (w != null) key(w.id) {
                     val pop = remember { Animatable(0f) }
                     LaunchedEffect(Unit) { pop.animateTo(1f, slide()) }
-                    Column(Modifier.graphicsLayer { alpha = pop.value; scaleX = if (still) 1f else 0.92f + 0.08f * pop.value; scaleY = scaleX }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.graphicsLayer { alpha = pop.value; scaleX = if (still) 1f else 0.92f + 0.08f * pop.value; scaleY = scaleX }, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("ได้ร้านนี้", style = KType.subheadline.semibold(), color = c.muted)
                         Winner(w, f.from) { nav.navigate(Routes.shop(w.id)) }
-                        TextLink("ไม่เอาร้านนี้วันนี้", f.onSkip, color = c.muted)
                     }
                 } else if (f.loaded && f.pool == 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (f.skipped) "ร้านที่ตรงเงื่อนไขถูกข้ามไว้วันนี้ทั้งหมด" else "ลองปิด \"เปิดอยู่เท่านั้น\" หรือเพิ่มงบ", style = KType.callout, color = c.muted, textAlign = TextAlign.Center)
                     if (f.skipped) TextLink("ล้างร้านที่ข้ามไว้วันนี้", f.onClear)
                 } else Text("เขย่าเครื่อง หรือแตะที่ปิ่นโต", style = KType.callout, color = c.muted)
             }
-            PillButton(if (f.winner == null) "เขย่าเลย" else "เขย่าอีกที", f.shake, Modifier.padding(top = 8.dp), enabled = f.pool > 0 && !f.shaking)
+            PillButton(if (f.winner == null) "เขย่าเลย" else "เขย่าอีกที", f.shake, Modifier.padding(top = 12.dp), enabled = f.pool > 0 && !f.shaking)
+            // ที่ของลิงก์อยู่เสมอ ได้ร้านแล้วปุ่มไม่ขยับ
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), Alignment.Center) { if (f.winner != null) TextLink("ไม่เอาร้านนี้วันนี้", f.onSkip, color = c.muted) }
         }
     }
     if (filterOpen) PhoneSheet({ filterOpen = false }) { close -> Filters(f, close) }
@@ -185,18 +187,26 @@ fun PhoneSpin(f: SpinForm, onBack: (() -> Unit)?) {
 @Composable
 private fun Winner(s: ShopSummary, from: Int?, onClick: () -> Unit) {
     val c = K.colors
-    val sub = listOfNotNull(AppState.location.distanceText(s.lat, s.lng), if (s.isOpen) s.queueText else "ปิดอยู่", from?.let { "เริ่ม ${baht(it)}" }).joinToString(" ")
+    val sub = listOfNotNull(s.kinds.firstOrNull(), AppState.location.distanceText(s.lat, s.lng), from?.let { "เริ่ม ${baht(it)}" }).joinToString(" · ")
     Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().pressable(label = "ไปที่ร้านนี้", onClick = onClick).semantics(mergeDescendants = true) {}.clip(RoundedCornerShape(20.dp)).background(c.surface).padding(12.dp),
+        Modifier.fillMaxWidth().pressable(label = "ไปที่ร้านนี้", onClick = onClick).semantics(mergeDescendants = true) {}.clip(RoundedCornerShape(18.dp)).background(c.surface).padding(horizontal = 16.dp, vertical = 14.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Thumb(s.imageUrl, 76.dp, radius = 16.dp)
+        Thumb(s.imageUrl, 72.dp, radius = 14.dp)
         Column(Modifier.weight(1f)) {
             Text(s.name.replace(" [ตัวอย่าง]", ""), style = KType.headline.copy(fontSize = 17.sp), color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(sub, style = KType.subheadline, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotEmpty()) Text(sub, style = KType.subheadline, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            QueueText(s, KType.subheadline)
         }
         RowNext()
     }
+}
+
+/** คิวของร้าน: ไม่มีคิว = เขียว มีคิว = ส้ม ปิดอยู่ = เทา */
+@Composable
+internal fun QueueText(s: ShopSummary, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) {
+    val c = K.colors
+    Text(if (s.isOpen) s.queueText else "ปิดอยู่", style = style.semibold(), color = if (!s.isOpen) c.muted else if (s.queueCount > 0) c.brandDark else c.ok, maxLines = 1, modifier = modifier)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

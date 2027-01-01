@@ -1,6 +1,7 @@
 package com.kintaewnee.shop.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,10 +21,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Switch
@@ -44,15 +47,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.Ingredient
 import com.kintaewnee.shop.api.MenuItem
 import com.kintaewnee.shop.api.MenuResponse
-import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.baht
@@ -64,7 +66,6 @@ import com.kintaewnee.shop.ui.components.EmptyNote
 import com.kintaewnee.shop.ui.components.GAP
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Item
-import com.kintaewnee.shop.ui.components.Loader
 import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.OutlineButton
@@ -124,18 +125,6 @@ private fun MenuCell(i: MenuItem, all: List<Ingredient>, working: Boolean, modif
 private fun shopSwitch() = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = K.colors.brand, uncheckedThumbColor = Color.White, uncheckedTrackColor = Color(0xFF8E8E93), uncheckedBorderColor = Color(0xFF8E8E93))
 
 @Composable
-fun rememberPatch(menu: Loader<MenuResponse>): Pair<Set<String>, (String, String, Map<String, Any?>) -> Unit> {
-    var working by remember { mutableStateOf(emptySet<String>()) }
-    return working to { path, id, body ->
-        working = working + id
-        launchApp(onError = { working = working - id }) {
-            if (menu.run { Api.run("PATCH", path, body) }) Feedback.success() else Toast.show(menu.error ?: "บันทึกไม่สำเร็จ")
-            working = working - id
-        }
-    }
-}
-
-@Composable
 private fun Grid(list: List<MenuItem>, modifier: Modifier, cell: @Composable (MenuItem, Modifier) -> Unit) = LazyVerticalGrid(
     GridCells.Adaptive(260.dp), modifier, contentPadding = PaddingValues(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
 ) { items(list, key = { it.id }) { cell(it, Modifier.animateItem()) } }
@@ -144,8 +133,11 @@ private fun Grid(list: List<MenuItem>, modifier: Modifier, cell: @Composable (Me
 fun WideMenu() {
     val menu = rememberLoader<MenuResponse>("/shop/menu")
     val screen = LocalScreen.current
-    val (working, patch) = rememberPatch(menu)
-    var category by rememberSaveable { mutableStateOf("all") }
+    val desk = rememberDesk(menu)
+    val view = remember { MenuView() }
+    val working = desk.working
+    val patch = desk::patch
+    var allStock by remember { mutableStateOf(false) }
     // เมนูที่กำลังแก้ · "" = เพิ่มเมนูใหม่
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var dirty by remember { mutableStateOf(false) }
@@ -163,10 +155,11 @@ fun WideMenu() {
         BoxWithConstraints(Modifier.width(if (screen.roomy) 168.dp else 148.dp).fillMaxHeight()) {
             val h = maxHeight
             Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = h).padding(bottom = 16.dp), Arrangement.spacedBy(4.dp)) {
-                (listOf(Triple("all", "ทั้งหมด", d.items.size)) + d.categories.orEmpty().map { c -> Triple(c.id, c.name, d.items.count { it.categoryId == c.id }) }).forEach { (id, name, n) ->
-                    val on = id == category
+                val out = d.items.count { !it.sellable }
+                (listOf(Triple("all", "ทั้งหมด", d.items.size)) + (if (out > 0) listOf(Triple("out", "หมดอยู่", out)) else emptyList()) + d.categories.orEmpty().map { c -> Triple(c.id, c.name, d.items.count { it.categoryId == c.id }) }).forEach { (id, name, n) ->
+                    val on = id == view.category
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).tap { category = id }.semantics { selected = on }.box(if (on) K.colors.ink else Color.Transparent, 14.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).tap { view.category = id }.semantics { selected = on }.box(if (on) K.colors.ink else Color.Transparent, 14.dp).padding(horizontal = 14.dp, vertical = 6.dp),
                         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
                     ) {
                         T(name, b(15, W6), if (on) Color.White else K.colors.ink, Modifier.weight(1f), maxLines = 2)
@@ -174,8 +167,8 @@ fun WideMenu() {
                     }
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap { naming = "category" }.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    Ic(Icons.Filled.Add, 17.dp)
-                    T("เพิ่มหมวด", b(14, W6), K.colors.muted, maxLines = 1)
+                    Ic(Icons.Filled.FolderOpen, 17.dp)
+                    T("จัดหมวด", b(14, W6), K.colors.muted, maxLines = 1)
                 }
                 OutlineButton("เพิ่มเมนู", icon = Icons.Filled.Add) { edit("") }
                 Spacer(Modifier.weight(1f).heightIn(min = 24.dp))
@@ -190,16 +183,33 @@ fun WideMenu() {
                     }
                 }
                 if (all.isEmpty()) T("เพิ่มวัตถุดิบแล้วผูกกับเมนู กดหมดครั้งเดียวปิดทุกเมนูที่ใช้", b(13), K.colors.muted)
-                all.sortedBy { it.available }.forEach { x -> StockChip(x.name, x.available, full = true, enabled = x.id !in working) { patch("/shop/ingredients/${x.id}", x.id, mapOf("available" to !x.available)) } }
+                val sorted = all.sortedBy { it.available }
+                (if (allStock) sorted else sorted.filterIndexed { i, x -> i < MENU_STOCK || !x.available }).forEach { x -> StockChip(x.name, x.available, full = true, enabled = x.id !in working) { patch("/shop/ingredients/${x.id}", x.id, mapOf("available" to !x.available)) } }
+                if (all.size > MENU_STOCK) Box(Modifier.heightIn(min = 44.dp).tap { allStock = !allStock }.padding(horizontal = 2.dp), Alignment.Center) { T(if (allStock) "ย่อวัตถุดิบ" else "ดูทั้งหมด ${all.size}", b(14, W6), K.colors.brandDark, maxLines = 1) }
             }
         }
         if (d.items.isEmpty()) Box(Modifier.weight(1f)) { EmptyNote("ยังไม่มีเมนู ใส่ชื่อกับราคาทางขวาเพื่อเริ่ม") }
-        else Grid(d.items.filter { category == "all" || it.categoryId == category }, Modifier.weight(1f).fillMaxHeight()) { i, m ->
-            MenuCell(i, all, i.id in working, m, selected = i.id == now, open = { edit(i.id) }) { on -> patch("/shop/menu/items/${i.id}", i.id, mapOf("available" to on)) }
+        else Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+            val picks = view.picks
+            val shown = d.items.filter(view::shows)
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (d.items.size > MENU_SEARCH) MenuSearch(view.query, Modifier.weight(1f)) { view.query = it } else Spacer(Modifier.weight(1f))
+                if (picks == null) {
+                    if (view.category == "out") OutlineButton("เปิดขายทั้งหมด", Modifier.width(136.dp)) { ask = askReopen(desk, view) }
+                    OutlineButton("แก้หลายเมนู", Modifier.width(116.dp)) { if (dirty) Toast.show("บันทึกเมนูที่แก้อยู่ก่อน") else view.picks = emptySet() }
+                }
+            }
+            if (shown.isEmpty()) Box(Modifier.weight(1f)) { EmptyNote(if (view.searching) "ไม่พบเมนูนี้" else "ไม่มีเมนูในหมวดนี้") }
+            else Grid(shown, Modifier.weight(1f).fillMaxWidth()) { i, m ->
+                if (picks != null) PickCell(i, i.id in picks, m) { view.tap(i.id) }
+                else MenuCell(i, all, i.id in working, m, selected = i.id == now, open = { edit(i.id) }) { on -> desk.flip(i, on) }
+            }
+            if (picks != null) BulkBar(menu, desk, view, Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(18.dp)))
         }
-        Box(Modifier.width(if (screen.roomy) 372.dp else 330.dp).fillMaxHeight().panel()) {
+        // แก้หลายเมนูอยู่ = ใช้ที่ของฟอร์มให้รายการ
+        if (view.picks == null) Box(Modifier.width(if (screen.roomy) 372.dp else 330.dp).fillMaxHeight().panel()) {
             key(now) {
-                ItemForm(d.items.firstOrNull { it.id == now }, menu, wide = true, startCategory = category.takeIf { it != "all" }, onDirty = { dirty = it }) { r ->
+                ItemForm(d.items.firstOrNull { it.id == now }, menu, wide = true, startCategory = view.real, onDirty = { dirty = it }) { r ->
                     dirty = false
                     when (r) {
                         is ItemDone.Saved -> editing = r.id
@@ -212,8 +222,22 @@ fun WideMenu() {
     }
     AskDialog(ask) { ask = null }
     when (naming) {
-        "category" -> NameSheet("เพิ่มหมวด", "เช่น เครื่องดื่ม", "/shop/menu/categories", menu) { naming = null }
+        "category" -> CategorySheet(menu, desk) { naming = null }
         "ingredient" -> IngredientSheet(null, menu) { naming = null }
+    }
+}
+
+/** ช่องเมนูตอนแก้หลายเมนู: แตะเพื่อเลือก */
+@Composable
+private fun PickCell(i: MenuItem, on: Boolean, modifier: Modifier, onClick: () -> Unit) = Row(
+    modifier.fillMaxWidth().heightIn(min = 80.dp).toggleable(on, remember { MutableInteractionSource() }, null, role = Role.Checkbox) { Feedback.tap(); onClick() }
+        .box(if (on) K.colors.brandTint else K.colors.surface, 16.dp, if (on) K.colors.brand else K.colors.hair, if (on) 2.dp else 1.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    PickBox(on)
+    Column(Modifier.weight(1f)) {
+        T(i.name, b(15, W6), maxLines = 2)
+        T(baht(i.price) + if (i.sellable) "" else " หมดอยู่", b(13), if (i.sellable) K.colors.muted else K.colors.bad, maxLines = 1)
     }
 }
 
@@ -222,7 +246,9 @@ fun WideMenu() {
 @Composable
 fun WideSoldOut() {
     val menu = rememberLoader<MenuResponse>("/shop/menu")
-    val (working, patch) = rememberPatch(menu)
+    val desk = rememberDesk(menu)
+    val working = desk.working
+    val patch = desk::patch
     var category by rememberSaveable { mutableStateOf("all") }
     val d = menu.data ?: return LoadingOrError(menu.error) { menu.load() }
     val all = d.ingredients.orEmpty()

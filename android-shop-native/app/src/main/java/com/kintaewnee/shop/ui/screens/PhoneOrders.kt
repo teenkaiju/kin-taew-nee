@@ -52,6 +52,7 @@ import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.api.Walkin
+import com.kintaewnee.shop.api.oneLine
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
@@ -102,6 +103,7 @@ import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.thumb
+import com.kintaewnee.shop.ui.waitText
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonNull
 
@@ -163,6 +165,8 @@ fun PhoneOrders(now: Long) {
             LazyColumn(Modifier.fillMaxSize(), key(router.lane) { rememberLazyListState() }, PaddingValues(start = phoneSide(), end = phoneSide(), top = 2.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 store.offlineSince?.let { since -> item("offline") { PhoneOffline(since) } }
                 item("notices") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { WideNotices(now) } }
+                // เฉพาะตอนว่าง ไม่ดันการ์ดออเดอร์
+                if (router.lane == Lane.New && store.orders != null && new.isEmpty()) item("setup") { SetupCard() }
                 if (store.orders == null) item("load") { LoadingOrError(store.error) { store.loadOrders() } }
                 else if (router.lane == Lane.Done) item("done") { Done { ask = it } }
                 else {
@@ -306,7 +310,8 @@ fun PhoneOrderCard(o: ShopOrder, now: Long, prep: Int, fresh: Boolean, ask: (Pho
     PhoneZone(o.hot(now, prep), fresh, { ask(PhoneAsk.Detail(o.id)) }, head = { fg ->
         HeadText("#${o.code}", o.queueNo?.let { "คิว ${queueLabel(it)}" }, o.methodIcon, o.boardSub, o.boardClock(now), fg)
     }, lines = {
-        o.items.forEach { ItemLine(it.qty, it.line, it.note, boxSize = 32.dp) }
+        o.items.forEach { ItemLine(it.qty, it.line, it.noted, boxSize = 32.dp) }
+        o.shopNotes.oneLine?.let { NoteTag(it) }
         if (!o.dietNote.isNullOrEmpty()) NoteTag(o.dietNote, bad = true)
         if (o.method != "delivery" && !o.deliveryNote.isNullOrEmpty()) NoteTag(o.deliveryNote)
         if (o.pickupAt != null && (o.status == "slip_review" || o.status == "preparing")) NoteTag("นัดรับ ${slotText(o.pickupAt)}")
@@ -368,7 +373,7 @@ private fun PhoneWalkinCard(w: Walkin, now: Long) {
     val at = if (w.status == "ready") w.updatedAt else w.createdAt
     val on = store.offlineSince == null
     PhoneZone(head = { fg ->
-        HeadText("คิว ${queueLabel(w.queueNo)}", null, Icons.Filled.Storefront, if (w.dineIn) "หน้าร้าน กินที่ร้าน" else "หน้าร้าน กลับบ้าน", at?.let { if (now - it < 60) "เมื่อกี้" else "${(now - it) / 60} นาที" }.orEmpty(), fg)
+        HeadText("คิว ${queueLabel(w.queueNo)}", null, Icons.Filled.Storefront, if (w.dineIn) "หน้าร้าน กินที่ร้าน" else "หน้าร้าน กลับบ้าน", at?.let { if (now - it < 60) "เมื่อกี้" else waitText((now - it) / 60) }.orEmpty(), fg)
     }, lines = {
         w.items.forEach { ItemLine(it.qty, it.name, boxSize = 32.dp) }
         if (!w.note.isNullOrEmpty()) NoteTag(w.note)
@@ -413,7 +418,8 @@ private fun PhoneProblem(o: ShopOrder, onClose: () -> Unit) {
         AnimatedVisibility(why == Why.Other, enter = Motion.open, exit = Motion.close) { PlainInput(other, { other = it.take(200) }, "บอกลูกค้าสั้น ๆ", Modifier.padding(top = 10.dp), lines = 3) }
         why?.let { w ->
             T(
-                if (w != Why.Unpaid) "ลูกค้าจ่ายแล้ว ร้านต้องโอนคืน ${baht(o.total)} ภายใน 24 ชม. หลังลูกค้าส่งบัญชีมา"
+                if (o.refundDue == 0) "ออเดอร์ฟรี ไม่ต้องคืนเงิน"
+                else if (w != Why.Unpaid) "ลูกค้าจ่ายแล้ว ร้านต้องโอนคืน ${baht(o.refundDue)} ภายใน 24 ชม. หลังลูกค้าส่งบัญชีมา"
                 else if ((o.slipGap ?: 0) > 0) "ถ้ามีเงินเข้ามาบางส่วน ตกลงคืนกับลูกค้าในแชท ระบบไม่เปิดเรื่องคืนเงินให้"
                 else "ใช้เมื่อไม่พบเงินเข้า ${baht(o.total)} ร้านไม่ต้องโอนคืน",
                 b(14), K.colors.muted, Modifier.padding(top = 12.dp),
@@ -460,7 +466,8 @@ private fun PhoneAssign(o: ShopOrder, onClose: () -> Unit) {
 private fun PhoneClosed(o: ShopOrder, onClose: () -> Unit, unpaid: () -> Unit) =
     PhoneSheet("#${o.code}", "${o.customer} ${o.placeText} ${Labels.status(o.status)} ${BKK.time(o.updatedAt ?: o.createdAt)}", onClose) { close ->
         Column(Modifier.padding(vertical = 16.dp), Arrangement.spacedBy(12.dp)) {
-            o.items.forEach { ItemLine(it.qty, it.line, it.note, boxSize = 32.dp) }
+            o.items.forEach { ItemLine(it.qty, it.line, it.noted, boxSize = 32.dp) }
+            o.shopNotes.oneLine?.let { NoteTag(it) }
             PhoneLine()
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 T("รวม", b(16, W7))
@@ -470,7 +477,10 @@ private fun PhoneClosed(o: ShopOrder, onClose: () -> Unit, unpaid: () -> Unit) =
                 close()
                 App.router.openChat(o.id)
             }
-            if (App.store.isOwner && o.paidAt != null && o.status == "completed")
+            val note = o.unpaidNote
+            if (App.store.isOwner && note != null)
+                Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), Alignment.Center) { T(note, b(15), K.colors.muted) }
+            else if (App.store.isOwner && o.canReportUnpaid)
                 Box(Modifier.fillMaxWidth().height(44.dp).tap(onClick = unpaid), Alignment.Center) { T("แจ้งว่าไม่ได้รับเงิน", b(15, W6), K.colors.bad) }
         }
     }

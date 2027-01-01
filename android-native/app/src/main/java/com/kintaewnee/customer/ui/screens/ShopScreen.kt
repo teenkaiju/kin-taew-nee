@@ -1,6 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
-import com.kintaewnee.customer.ui.components.PhoneSheet
+import com.kintaewnee.customer.ui.components.rememberRise
 import com.kintaewnee.customer.ui.components.MapPoint
 import com.kintaewnee.customer.ui.components.PlaceMap
 import com.kintaewnee.customer.ui.components.HeartIcon
@@ -67,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,6 +78,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,7 +98,7 @@ import com.kintaewnee.customer.ui.components.Card
 import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.ChipTone
 import com.kintaewnee.customer.ui.components.ConfirmDialog
-import com.kintaewnee.customer.ui.components.ErrorBanner
+import com.kintaewnee.customer.ui.components.LoadError
 import com.kintaewnee.customer.ui.components.Field
 import com.kintaewnee.customer.ui.components.InfoChip
 import com.kintaewnee.customer.ui.components.Loading
@@ -119,7 +121,7 @@ import com.kintaewnee.customer.api.Queue
 /** หน้าร้าน: รูป ชื่อ คะแนน คิว วิธีรับ โปร · หมวดเมนู · เมนู (+ ตัวเลือก) · แถบตะกร้าด้านล่าง */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShopScreen(shopId: String) {
+fun ShopScreen(shopId: String, open: String? = null) {
     val nav = LocalNav.current
     val c = K.colors
     val cart = AppState.cart
@@ -135,14 +137,21 @@ fun ShopScreen(shopId: String) {
     var category by remember { mutableStateOf("all") }
     var picking by remember { mutableStateOf<MenuItem?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    // เมนูที่แตะมาจากการ์ดร้าน: เปิดให้เลือกครั้งเดียวเมื่อเมนูมาแล้ว ถ้ายังสั่งได้
+    var opens by rememberSaveable(shopId) { mutableStateOf(open) }
     var confirmBlock by remember { mutableStateOf(false) }
     val count = carts[shopId].orEmpty().sumOf { it.qty }
     val total = carts[shopId].orEmpty().sumOf { it.qty * it.unitPrice }
     val fav = shopId in favIds
 
+    suspend fun load() { error = null; try {
+        val d = Api.fetch<ShopDetail>("/shops/$shopId")
+        data = d
+        opens?.let { id -> opens = null; if (d.shop.isOpen) picking = d.items.firstOrNull { it.id == id && it.isAvailable } }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message } }
     LaunchedEffect(shopId) {
         Funnel.track("view_shop")
-        try { data = Api.fetch<ShopDetail>("/shops/$shopId") } catch (e: Exception) { error = e.message }
+        load()
     }
     LaunchedEffect(me?.user?.id) { if (me?.user != null) AppState.favorites.loadMenus() }
 
@@ -153,18 +162,20 @@ fun ShopScreen(shopId: String) {
     // จอกว้าง: หมวด | เมนู | ตะกร้าและการสั่ง (WideShop.kt)
     val wide = LocalScreen.current.wide && !LocalInPane.current
     val shown = data
-    if (phone && shown != null) PhoneShop(
+    // หน้าเลือกเมนูเปิดอยู่: โปรแกรมอ่านหน้าจออ่านแค่หน้านั้น
+    if (phone && shown != null) Box(Modifier.fillMaxSize().then(if (picking != null) Modifier.clearAndSetSemantics {} else Modifier)) { PhoneShop(
         shown, shopId, category, { category = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
         carts[shopId].orEmpty().let { lines -> { id: String -> lines.filter { it.itemId == id }.sumOf { it.qty } } }, count, total, fav, me?.user != null,
         onFav = { if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggle(shopId) } else nav.navigate(Routes.LOGIN) },
         onOpen = { picking = it }, onAdd = { cart.add(shopId, it); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, onBlock = { confirmBlock = true },
-    ) else if (wide && shown != null) WideShop(
+    ) } else if (wide && shown != null) WideShop(
         shown, error, category, { category = it }, fav, favMenus,
         onFav = { if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggle(shopId) } else nav.navigate(Routes.LOGIN) },
         onAdd = { item -> if (item.hasOptions) picking = item else { cart.add(shopId, item); haptic.performHapticFeedback(HapticFeedbackType.LongPress) } },
         onOpen = { picking = it },
         onBlock = if (me?.user != null) ({ confirmBlock = true }) else null,
-    ) else Column(Modifier.fillMaxSize().background(c.bgSoft)) {
+    ) else if (phone && error == null) PhoneShopLoading(shopId)
+    else Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar(data?.shop?.name ?: "ร้าน", onBack = { nav.popBackStack() }) {
             if (data != null) {
                 IconButton(onClick = {
@@ -194,8 +205,8 @@ fun ShopScreen(shopId: String) {
                     onFav = { item ->
                         if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
                     })
-                error != null -> ErrorBanner(error, Modifier.padding(16.dp))
-                else -> Opening(shopId)
+                error != null -> LoadError(error!!, Modifier.align(Alignment.Center)) { load() }
+                else -> ShopWaiting(shopId)
             }
             BottomSlide(count > 0, Modifier.align(Alignment.BottomCenter)) {
                 Row(
@@ -215,12 +226,15 @@ fun ShopScreen(shopId: String) {
         }
     }
 
+    val rise = rememberRise()
+    rise.onClosed = { picking = null }
+    LaunchedEffect(picking?.id, phone) { if (phone && picking != null) rise.show(0f) }
     if (phone) picking?.let { item ->
-        PhoneSheet({ picking = null }) { close ->
-            PhoneItemSheet(item, data?.shop?.cuisine, data?.shop?.isOpen == true, item.id in favMenus, { favItem(item) }, close) { choices, note, qty ->
+        Box(Modifier.fillMaxSize()) {
+            ItemPage(rise, item, data?.shop?.cuisine, data?.shop?.isOpen == true, item.id in favMenus, { favItem(item) }) { choices, note, qty ->
                 cart.add(shopId, item, choices, note, qty)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                close()
+                rise.hide()
             }
         }
     } else picking?.let { item ->
@@ -244,7 +258,7 @@ fun ShopScreen(shopId: String) {
 
 /** ระหว่างรอเมนู: รูปและชื่อร้านที่รู้แล้วจากหน้าแรก (ไม่ต้องเห็นหน้าว่าง) */
 @Composable
-private fun Opening(shopId: String) {
+private fun ShopWaiting(shopId: String) {
     val c = K.colors
     val s = remember(shopId) { Api.last<ShopsResponse>("/shops")?.shops?.firstOrNull { it.id == shopId } }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

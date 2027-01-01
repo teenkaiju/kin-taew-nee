@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
+import com.kintaewnee.customer.store.SlipAsked
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.baht
@@ -234,6 +235,8 @@ private fun SlipPanel(d: OrderDetail, reload: () -> Unit, modifier: Modifier) {
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? -> if (uri != null) send(uri) }
+    val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    SlipAsked(d.order.id, pick)
     val drop by rememberUpdatedState<(Uri, () -> Unit) -> Unit> { uri, done -> send(uri, done) }
     val target = remember {
         object : DragAndDropTarget {
@@ -260,7 +263,7 @@ private fun SlipPanel(d: OrderDetail, reload: () -> Unit, modifier: Modifier) {
             Modifier.fillMaxWidth().weight(1f).heightIn(min = 120.dp).clip(RoundedCornerShape(20.dp)).background(if (over) c.brandTint else if (c.dark) Color(0xFF2A1C15) else Color(0xFFFFF7F2))
                 .drawBehind { drawRoundRect(line, cornerRadius = CornerRadius(20.dp.toPx()), style = Stroke(2.dp.toPx() * 2, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx())))) }
                 .dragAndDropTarget({ e -> e.mimeTypes().any { it.startsWith("image/") } }, target)
-                .clickable(busy == null) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                .clickable(busy == null) { pick() }
                 .semantics { contentDescription = "แนบสลิป" },
             Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
         ) {

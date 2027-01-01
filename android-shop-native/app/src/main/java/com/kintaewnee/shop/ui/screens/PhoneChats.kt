@@ -63,6 +63,7 @@ import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
+import com.kintaewnee.shop.ui.waitText
 
 /** แชทบนมือถือ: รายการเดียว ออเดอร์กับคนที่ถามก่อนสั่งปนกัน ข้อความล่าสุดอยู่บน แตะค้างเพื่อลบ · แบบ: MS-Chats · คู่กับ ios-shop/.../PhoneChats.swift */
 @Composable
@@ -149,7 +150,7 @@ internal fun ChatLine(
             val style = b(14, if (unread > 0) W6 else FontWeight.Normal)
             val color = if (unread > 0) K.colors.ink else K.colors.muted
             if (last != null) LastLine(last.body, last.mine, last.read, peer, style, color, Modifier.weight(1f)) else T(empty, style, color, Modifier.weight(1f), maxLines = 1)
-            if (wait > 0) T("รอตอบ $wait นาที", b(12, W7), K.colors.bad, maxLines = 1)
+            if (wait > 0) T("รอตอบ ${waitText(wait)}", b(12, W7), K.colors.bad, maxLines = 1)
             PopBadge(unread)
         }
     }

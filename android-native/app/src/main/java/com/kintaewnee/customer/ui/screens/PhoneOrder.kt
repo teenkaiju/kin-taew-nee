@@ -117,9 +117,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.defaultMinSize
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.R
 import com.kintaewnee.customer.api.*
+import com.kintaewnee.customer.api.oneLine
 import com.kintaewnee.customer.store.*
 import com.kintaewnee.customer.ui.*
 import com.kintaewnee.customer.ui.components.*
@@ -177,99 +181,118 @@ private fun ColumnScope.Track(d: OrderDetail, id: String, now: Long, error: Stri
     val o = d.order
     val refunding = d.refund != null
     var busy by remember { mutableStateOf(false) }
-    var reviewing by remember { mutableStateOf(false) }
+    /** ดาวที่แตะในหน้า (เปิดแผ่นให้คะแนนต่อ) · null = ยังไม่เปิด */
+    var reviewing by remember { mutableStateOf<Int?>(null) }
+    val pics = rememberMenuPics(d.shop.id)
     var problem by remember { mutableStateOf<String?>(null) }
     PintoPull(reload, Modifier.weight(1f).fillMaxWidth()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             if (refunding) RefundBlock(d) { scope.launch { reload() } } else Hero(d, now)
             o.deliveredPhoto?.let { DeliveredPhoto(id, it) }
             SlipNotices(d, onCancel)
-            if (!refunding && o.status != "cancelled" && o.status != "rejected") OrderSteps(o)
-            if (o.status == "completed") ReviewRow(id, d.shop.name, reviewing) { reviewing = true }
-            if (!d.isTerminal) PushPromptCard("เปิดแจ้งเตือนเพื่อรู้ทันทีเมื่ออาหารพร้อม หรือร้านตอบแชท")
-            Items(d)
+            if (!refunding && !d.isTerminal) OrderSteps(o)
+            if (o.status == "completed") ReviewRow(id, d.shop.name, reviewing != null) { reviewing = it }
+            if (!d.isTerminal) WhereAndPush(o)
+            Items(d, pics)
             TableRoundsCard(d)
             DisputeCard(id, d.refund?.status)
-            if (d.isTerminal) PillButton("สั่งอีกครั้ง", { reorder(d) { nav.navigate(it) } }, kind = Kind.Line, height = 50.dp, size = 16)
-            // แถวอื่น ๆ ของออเดอร์: แชท ใบเสร็จ โทร นำทาง แจ้งปัญหา
+            // แถวอื่น ๆ ของออเดอร์: ใบเสร็จ แชท โทร นำทาง แจ้งปัญหา
             RowGroup {
+                if (d.receipt != null) { InfoRow("ดูใบเสร็จ", icon = Icons.Outlined.ReceiptLong, onClick = { nav.navigate(Routes.receipt(id)) }) { RowNext() }; RowLine() }
                 if (d.isTerminal) { InfoRow("แชทกับร้าน", icon = Icons.AutoMirrored.Outlined.Chat, onClick = { nav.navigate(Routes.chat(id)) }) { RowNext() }; RowLine() }
-                if (o.hasReceipt) { InfoRow("ดูใบเสร็จ", icon = Icons.Outlined.ReceiptLong, onClick = { nav.navigate(Routes.receipt(id)) }) { RowNext() }; RowLine() }
                 d.shop.phone?.takeIf { it.isNotBlank() }?.let { p ->
                     InfoRow("โทรหาร้าน", icon = Icons.Outlined.Phone, onClick = { dial(ctx, p) }) { RowNext(p) }
                     RowLine()
                 }
                 if (o.status != "ready" && o.method != "delivery" && d.shop.lat != null && d.shop.lng != null) {
-                    InfoRow("นำทางไปร้าน", icon = Icons.Outlined.Directions, onClick = { wayTo(ctx, d) }) { RowNext() }
+                    InfoRow("นำทางไปร้าน", icon = Icons.Outlined.Directions, onClick = { wayTo(ctx, d.shop.name, d.shop.lat, d.shop.lng) }) { RowNext() }
                     RowLine()
                 }
-                InfoRow("แจ้งปัญหาออเดอร์นี้", icon = Icons.Outlined.ReportProblem, tint = c.bad, onClick = { nav.navigate(Routes.problem(id)) }) { RowNext() }
+                InfoRow("มีปัญหากับออเดอร์นี้", icon = Icons.Outlined.ReportProblem, sub = "แจ้งร้านหรือทีมงานให้ช่วยดู", onClick = { nav.navigate(Routes.problem(id)) }) { RowNext() }
             }
             if (o.status == "slip_review" && o.payMethod != "payshop" && !refunding) TextLink(if (o.free) "ยกเลิกออเดอร์" else "ยกเลิกและขอเงินคืน", onCancel, color = c.bad)
             ErrorBanner(problem ?: error)
         }
     }
     if (o.status in HERE && !refunding) Footer {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (o.status == "ready" && o.method == "pickup" && d.shop.lat != null && d.shop.lng != null) {
-                PillButton("นำทางไปร้าน", { wayTo(ctx, d) }, Modifier.weight(1f), Kind.Line, 52.dp, 16, icon = Icons.Outlined.Directions, pad = 8.dp)
-            }
+        val way = o.status == "ready" && o.method == "pickup" && d.shop.lat != null && d.shop.lng != null
+        val go: @Composable (Modifier) -> Unit = { m -> PillButton("นำทางไปร้าน", { wayTo(ctx, d.shop.name, d.shop.lat, d.shop.lng) }, m, Kind.Soft, 54.dp, 16, icon = Icons.Outlined.Directions, pad = 8.dp) }
+        val got: @Composable (Modifier) -> Unit = { m ->
             PillButton(if (busy) "กำลังบันทึก…" else "ได้รับแล้ว", {
                 scope.launch {
                     busy = true
-                    try { Api.postUnit("/orders/$id/received"); reload(); reviewing = true; problem = null } catch (e: Exception) { problem = e.message }
+                    try { Api.postUnit("/orders/$id/received"); reload(); problem = null } catch (e: Exception) { problem = e.message }
                     busy = false
                 }
-            }, Modifier.weight(1f), height = 52.dp, size = 16, enabled = !busy)
+            }, m, enabled = !busy)
         }
+        // ตัวหนังสือใหญ่: สองปุ่มซ้อนกัน คำไม่ถูกตัด
+        if (way && LocalDensity.current.fontScale > 1.4f) { got(Modifier); go(Modifier) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { if (way) go(Modifier.weight(1f)); got(Modifier.weight(1f)) }
     }
-    if (reviewing) PhoneSheet({ reviewing = false }) { close -> ReviewSheet(id, d.shop.name, close) }
+    if (d.isTerminal) Footer { PillButton("สั่งเหมือนเดิม", { reorder(d) { nav.navigate(it) } }) }
+    reviewing?.let { stars -> PhoneSheet({ reviewing = null }) { close -> ReviewSheet(id, d.shop.name, close, stars) } }
 }
 
 fun dial(ctx: android.content.Context, phone: String) {
     runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + phone.filter { it.isDigit() || it == '+' }))) }
 }
 
-fun wayTo(ctx: android.content.Context, d: OrderDetail) {
-    val at = "${d.shop.lat},${d.shop.lng}"
+fun wayTo(ctx: android.content.Context, d: OrderDetail) = wayTo(ctx, d.shop.name, d.shop.lat, d.shop.lng)
+
+/** เปิดแอปแผนที่ของเครื่องที่ตำแหน่งร้าน */
+fun wayTo(ctx: android.content.Context, name: String, lat: Double?, lng: Double?) {
+    val at = "$lat,$lng"
     fun open(u: String) = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) }
-    open("geo:$at?q=$at(${android.net.Uri.encode(d.shop.name)})").onFailure { open("https://www.google.com/maps/dir/?api=1&destination=$at") }
+    open("geo:$at?q=$at(${android.net.Uri.encode(name)})").onFailure { open("https://www.google.com/maps/dir/?api=1&destination=$at") }
 }
 
-/** แผ่นใหญ่บนสุด: ปิ่นโตเติมตามขั้น · พร้อมแล้ว = แผ่นส้มกับรหัสรับ */
+/** แผ่นบนสุด: ปิ่นโตเติมตามขั้นคู่กับสถานะและคิว · พร้อมแล้ว = แผ่นส้มกับรหัสรับ */
 @Composable
 private fun Hero(d: OrderDetail, now: Long) {
     val c = K.colors
     val o = d.order
-    val shape = RoundedCornerShape(24.dp)
     if (o.status in HERE) {
-        Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFFC2410C)).padding(24.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-            Pinto(128.dp, Modifier.padding(bottom = 12.dp), ink = Color.White, fill = Color.White)
-            Text(if (o.status == "ready") "อาหารพร้อมแล้ว" else OrderWords.title(o.status, o.method), style = KType.title2.copy(fontSize = 24.sp, lineHeight = 32.sp), color = Color.White, modifier = Modifier.semantics { heading() })
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFFC2410C)).padding(horizontal = 16.dp, vertical = 22.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            Pinto(72.dp, Modifier.padding(bottom = 8.dp), ink = Color.White, fill = Color.White)
+            Text(if (o.status == "ready") "อาหารพร้อมแล้ว" else OrderWords.title(o.status, o.method), style = KType.title2.copy(fontSize = 24.sp, lineHeight = 32.sp), color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
             val code = o.pickupCode
             if (o.method == "pickup" && code != null) {
                 Text("บอกรหัสนี้ที่หน้าร้าน", style = KType.callout, color = Color.White)
-                Text(code, style = KType.title.copy(fontSize = 72.sp, lineHeight = 84.sp, letterSpacing = 3.sp, fontWeight = FontWeight.ExtraBold), color = Color.White, maxLines = 1, modifier = Modifier.semantics { contentDescription = "รหัสรับอาหาร $code" })
-            } else Text(if (o.status == "served") "ทานให้อร่อยนะ" else "ได้รับครบแล้วกดปุ่มด้านล่าง", style = KType.callout, color = Color.White)
-            OrderWords.queue(d.queue?.no)?.let { Text(it, style = KType.footnote, color = Color.White) }
+                // รหัสต้องอ่านได้ทั้งตัว: ตัวหนังสือเครื่องใหญ่ไม่ขยายรหัสจนล้นแผ่น
+                val size = 72 / maxOf(1f, LocalDensity.current.fontScale * 0.9f)
+                Text(code, style = KType.title.copy(fontSize = size.sp, lineHeight = (size * 1.15f).sp, letterSpacing = (size / 12).sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = "รหัสรับอาหาร $code" })
+            } else Text(if (o.status == "served") "ทานให้อร่อยนะ" else "ได้รับครบแล้วกดปุ่มด้านล่าง", style = KType.callout, color = Color.White, textAlign = TextAlign.Center)
+            OrderWords.queue(d.queue?.no)?.let { Text(it, style = KType.callout, color = Color.White) }
         }
         return
     }
     val bad = o.status == "cancelled" || o.status == "rejected"
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 22.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-        Pinto(if (bad) 120.dp else 210.dp, Modifier.padding(bottom = 12.dp), pintoTiers(o.status), ink = if (bad) c.muted else c.ink)
-        Text(if (o.status == "delivering" && o.arrivedAt != null) "คนส่งมาถึงแล้ว" else OrderWords.title(o.status, o.method), style = KType.title.copy(fontSize = 26.sp, lineHeight = 34.sp), color = if (bad) c.bad else c.ink, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
-        heroLines(d, now).forEach { Text(it, style = KType.body, color = c.muted, textAlign = TextAlign.Center) }
-        if (o.pickupCode != null && (o.status == "preparing" || o.status == "slip_review")) Text("รหัสรับ ${o.pickupCode}", style = KType.headline, color = c.ink)
+    val lines = heroLines(d, now)
+    Sheet18(pad = 20.dp, spacing = 12.dp) {
+        val words = @Composable { m: Modifier ->
+            Column(m) {
+                Text(
+                    if (o.status == "delivering" && o.arrivedAt != null) "คนส่งมาถึงแล้ว" else if (o.status == "completed") "ได้รับอาหารแล้ว" else OrderWords.title(o.status, o.method),
+                    style = KType.title.copy(fontSize = if (d.isTerminal) 22.sp else 26.sp, lineHeight = if (d.isTerminal) 31.sp else 36.sp), color = if (bad) c.bad else c.ink, modifier = Modifier.semantics { heading() },
+                )
+                lines.forEachIndexed { i, l -> Text(l, style = if (i == 0 && !d.isTerminal) KType.headline.copy(fontSize = 17.sp) else if (d.isTerminal) KType.callout else KType.subheadline, color = if (i == 0 && !d.isTerminal) c.brandDark else c.muted) }
+                if (o.pickupCode != null && (o.status == "preparing" || o.status == "slip_review")) Text("รหัสรับ ${o.pickupCode}", style = KType.subheadline.semibold(), color = c.ink)
+            }
+        }
+        val pinto = @Composable { Pinto(if (d.isTerminal) 93.dp else 119.dp, tiers = pintoTiers(o.status), ink = if (bad) c.muted else c.ink) }
+        if (LocalDensity.current.fontScale > 1.4f) { pinto(); words(Modifier.fillMaxWidth()) }
+        else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { pinto(); words(Modifier.weight(1f)) }
         o.rejectReason?.takeIf { it.isNotBlank() }?.let { NoteBox("เหตุผลจากร้าน: $it", Tone.Warn) }
         o.cancelReason?.takeIf { it.isNotBlank() }?.let { NoteBox("เหตุผลที่ยกเลิก: $it", Tone.Warn) }
     }
 }
 
-/** เวลาและคิวใต้ชื่อสถานะ */
+/** ใต้ชื่อสถานะ: บรรทัดแรกบอกว่ารออะไร บรรทัดถัดไปเลขคิว (บอกจำนวนคิว ไม่เดาเวลา) */
 private fun heroLines(d: OrderDetail, now: Long): List<String> {
     val o = d.order
     val q = d.queue
+    val ahead = q?.ahead ?: 0
     return buildList {
         when (o.status) {
             "slip_review" -> if (o.free) add("ออเดอร์ฟรี ไม่ต้องจ่าย") else if (o.payMethod != "payshop") {
@@ -280,12 +303,11 @@ private fun heroLines(d: OrderDetail, now: Long): List<String> {
                 if (o.status == "delivering" && o.arrivedAt != null) add("ออกมารับได้เลย")
                 else if (o.pickupAt != null) add("นัดรับ ${timeText(o.pickupAt)} น.")
                 else if (o.status == "delivering") o.readyAt?.let { add("ออกจากร้าน ${timeText(it)} น.") }
-                else if (q != null) add(q.aheadText)
+                else if (q != null) add(if (ahead > 0) "รออีก $ahead คิว" else "คิวถัดไปคือคุณ")
             }
             "completed" -> add("ขอบคุณที่สั่งกับเรา")
         }
-        val no = OrderWords.queue(q?.no)
-        if (!d.isTerminal && no != null) add(no + (q?.ahead?.takeIf { it > 0 && o.status != "preparing" }?.let { " ก่อนหน้าคุณอีก $it คิว" } ?: "") + (q?.calling?.let { " ร้านเรียกถึง $it" } ?: ""))
+        if (!d.isTerminal && q?.no != null) add(listOfNotNull("คิวของคุณ ${q.no}", ahead.takeIf { it > 0 && o.status != "preparing" }?.let { "รออีก $it คิว" }, q.calling?.takeIf { o.status == "preparing" }?.let { "ร้านเรียกถึง $it" }).joinToString(" · "))
     }
 }
 
@@ -304,38 +326,77 @@ private fun OrderSteps(o: OrderDetail.Order) {
         }
     }
     val at = when (o.status) { "slip_review" -> 0; "preparing" -> 2; "ready", "delivering", "served" -> 3; "delivered" -> 4; else -> steps.size }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val later = if (c.dark) Color(0xFF48484A) else Color(0xFFD1D1D6)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).padding(horizontal = 16.dp, vertical = 10.dp)) {
         steps.forEachIndexed { i, (title, time) ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 40.dp).clearAndSetSemantics { contentDescription = title + (if (i <= at && time != null) " ${timeText(time)}" else "") + if (i < at) " ผ่านแล้ว" else if (i == at) " ตอนนี้" else " ยังไม่ถึง" },
+                Modifier.fillMaxWidth().heightIn(min = 40.dp).drawBehind {
+                    // เส้นเชื่อมวงกลม: ช่วงที่ผ่านแล้วเข้ม ช่วงที่ยังไม่ถึงจาง
+                    val x = 13.dp.toPx(); val r = 13.dp.toPx(); val w = 2.dp.toPx(); val mid = size.height / 2
+                    if (i > 0) drawLine(if (i <= at) c.ink else later, Offset(x, 0f), Offset(x, mid - r), w)
+                    if (i < steps.lastIndex) drawLine(if (i < at) c.ink else later, Offset(x, mid + r), Offset(x, size.height), w)
+                }.clearAndSetSemantics { contentDescription = title + (if (i <= at && time != null) " ${timeText(time)}" else "") + if (i < at) " ผ่านแล้ว" else if (i == at) " ตอนนี้" else " ยังไม่ถึง" },
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(24.dp).clip(CircleShape).background(if (i == at) c.brand else if (i < at) c.ink else P.empty), Alignment.Center) {
-                    Icon(Icons.Filled.Check, null, Modifier.size(15.dp), tint = if (i < at) c.onInk else Color.White)
+                Box(Modifier.size(26.dp).clip(CircleShape).then(if (i > at) Modifier.border(2.dp, later, CircleShape) else Modifier.background(if (i == at) c.brand else c.ink)), Alignment.Center) {
+                    if (i < at) Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = c.onInk) else if (i == at) Box(Modifier.size(8.dp).background(Color.White, CircleShape))
                 }
-                Text(title, style = KType.body.semibold(), color = if (i <= at) c.ink else c.muted, modifier = Modifier.weight(1f))
-                if (i <= at && time != null) Text(timeText(time), style = KType.callout, color = c.muted)
+                Text(title, style = if (i == at) KType.headline else KType.body, color = if (i <= at) c.ink else c.muted, modifier = Modifier.weight(1f))
+                if (i <= at && time != null) Text(timeText(time), style = KType.subheadline, color = c.muted)
             }
         }
     }
 }
 
+/** ส่งที่ไหน (หรือโต๊ะไหน) และชวนเปิดแจ้งเตือนถ้ายังปิดอยู่ */
 @Composable
-private fun Items(d: OrderDetail) {
+private fun WhereAndPush(o: OrderDetail.Order) {
+    val ask = rememberPushAsk()
+    val place = o.deliveryNote?.takeIf { it.isNotBlank() && o.method == "delivery" }
+    val table = o.tableLabel?.takeIf { it.isNotBlank() }
+    if (place == null && table == null && ask == null) return
+    RowGroup {
+        if (place != null) InfoRow("ส่งที่ ${place.substringBefore(" · ")}", icon = Icons.Outlined.Place, sub = place.substringAfter(" · ", ""))
+        if (table != null) InfoRow("โต๊ะ $table", icon = Icons.Outlined.Restaurant)
+        if (ask != null) {
+            if (place != null || table != null) RowLine()
+            InfoRow("เปิดแจ้งเตือนไว้", icon = Icons.Outlined.NotificationsNone, sub = if (o.method == "delivery") "รู้ทันทีเมื่อร้านออกไปส่ง" else "รู้ทันทีเมื่ออาหารพร้อม หรือร้านตอบแชท", onClick = ask) { Text("เปิด", style = KType.callout.semibold(), color = K.colors.brandDark) }
+        }
+    }
+}
+
+/** รูปเมนูของร้าน (ออเดอร์ไม่ส่งรูปมา) · โหลดครั้งเดียวต่อร้าน ไม่ได้ก็ไม่เป็นไร */
+private val menuPics = mutableMapOf<String, Map<String, String>>()
+
+@Composable
+private fun rememberMenuPics(shopId: String): Map<String, String> {
+    var pics by remember(shopId) { mutableStateOf(menuPics[shopId].orEmpty()) }
+    LaunchedEffect(shopId) {
+        if (shopId !in menuPics) runCatching { Api.get<ShopDetail>("/shops/$shopId") }.getOrNull()?.let { s ->
+            menuPics[shopId] = s.items.mapNotNull { m -> m.imageUrl?.let { m.id to it } }.toMap()
+            pics = menuPics[shopId].orEmpty()
+        }
+    }
+    return pics
+}
+
+@Composable
+private fun Items(d: OrderDetail, pics: Map<String, String>) {
     val c = K.colors
     val o = d.order
-    Sheet18(spacing = 10.dp) {
+    Sheet18(spacing = 12.dp) {
         d.items.forEach { i ->
-            Row(Modifier.semantics(mergeDescendants = true) {}) {
-                Text("${i.qty}×", style = KType.headline, color = c.brandDark, modifier = Modifier.width(34.dp))
+            Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                if (pics.isNotEmpty()) MenuPic(pics[i.menuItemId], 48.dp, 12.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(i.name, style = KType.body.medium(), color = c.ink)
+                    Text("${i.name} ×${i.qty}", style = KType.headline, color = c.ink)
                     i.optionsText?.takeIf { it.isNotBlank() }?.let { Text(it, style = KType.footnote, color = c.muted) }
-                    i.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = KType.footnote.semibold(), color = c.brandDark) }
+                    i.noted?.let { Text(it, style = KType.footnote, color = c.brandDark) }
                 }
-                Text(baht(i.price * i.qty), style = KType.body, color = c.ink)
+                Text(baht(i.price * i.qty), style = KType.headline, color = c.ink)
             }
         }
+        d.shopNotes.oneLine?.let { Text(it, style = KType.footnote.semibold(), color = c.brandDark) }
         RowLine(inset = 0.dp)
         val extra = d.extrasTotal ?: 0
         if (extra > 0) Row {
@@ -344,11 +405,15 @@ private fun Items(d: OrderDetail) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val off = (o.promoDiscount ?: 0) + (o.discount ?: 0)
-            Text("รวม" + (o.deliveryFee?.takeIf { it > 0 }?.let { " ค่าส่ง ${baht(it)}" } ?: "") + if (off > 0) " ลดแล้ว ${baht(off)}" else "", style = KType.callout, color = c.muted, modifier = Modifier.weight(1f))
-            Text(baht(o.total + extra), style = KType.headline.bold().copy(fontSize = 18.sp), color = c.ink)
+            Column(Modifier.weight(1f)) {
+                Text("รวม", style = KType.headline.bold().copy(fontSize = 17.sp), color = c.ink)
+                listOfNotNull(o.deliveryFee?.takeIf { it > 0 }?.let { "ค่าส่ง ${baht(it)}" }, off.takeIf { it > 0 }?.let { "ลดแล้ว ${baht(it)}" }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, style = KType.footnote, color = c.muted) }
+            }
+            Text(baht(o.total + extra), style = KType.headline.bold().copy(fontSize = 17.sp), color = c.ink)
         }
-        o.deliveryNote?.takeIf { it.isNotBlank() }?.let { Text("ที่ส่ง $it", style = KType.footnote, color = c.muted) }
-        o.tableLabel?.takeIf { it.isNotBlank() }?.let { Text("โต๊ะ $it", style = KType.footnote, color = c.muted) }
+        // ระหว่างทำอยู่ ที่ส่งกับโต๊ะมีแถวของตัวเองแล้ว
+        if (d.isTerminal) o.deliveryNote?.takeIf { it.isNotBlank() }?.let { Text("ที่ส่ง $it", style = KType.footnote, color = c.muted) }
+        if (d.isTerminal) o.tableLabel?.takeIf { it.isNotBlank() }?.let { Text("โต๊ะ $it", style = KType.footnote, color = c.muted) }
         Text(if (android.text.format.DateUtils.isToday(o.createdAt * 1000)) "สั่งเมื่อ ${timeText(o.createdAt)} น." else "สั่ง ${shortDay(o.createdAt)} ${timeText(o.createdAt)} น.", style = KType.footnote, color = c.muted)
     }
 }
@@ -357,19 +422,23 @@ private fun Items(d: OrderDetail) {
 
 @Composable
 private fun PayCard(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(K.colors.surface).padding(16.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally, content)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(K.colors.surface).padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 16.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally, content)
 
 @Composable
-private fun PaySum(total: Int) = Text(baht(total), style = KType.largeTitle.copy(fontSize = 40.sp, lineHeight = 52.sp), color = K.colors.ink, modifier = Modifier.semantics { contentDescription = "ยอดชำระ ${baht(total)}" })
+private fun PaySum(total: Int) = Column(Modifier.clearAndSetSemantics { contentDescription = "ยอดที่ต้องโอน ${baht(total)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
+    Text("ยอดที่ต้องโอน", style = KType.subheadline, color = K.colors.muted)
+    Text(baht(total), style = KType.largeTitle.copy(fontSize = 40.sp, lineHeight = 48.sp), color = K.colors.ink)
+}
 
 @Composable
-private fun PaySteps(vararg steps: String) = RowGroup {
+private fun PaySteps(vararg steps: CharSequence) = Sheet18(pad = 0.dp) {
     val c = K.colors
-    steps.forEachIndexed { i, s ->
-        if (i > 0) RowLine()
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(28.dp).clip(CircleShape).background(c.ink), Alignment.Center) { Text("${i + 1}", style = KType.callout.bold(), color = c.onInk) }
-            Text(s, style = KType.callout, color = c.ink)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        steps.forEachIndexed { i, s ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 4.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Box(Modifier.defaultMinSize(26.dp, 26.dp).background(c.brandTint, CircleShape), Alignment.Center) { Text("${i + 1}", style = KType.subheadline.bold(), color = c.brandDark) }
+                Text(s as? androidx.compose.ui.text.AnnotatedString ?: androidx.compose.ui.text.AnnotatedString(s.toString()), style = KType.callout, color = c.ink, modifier = Modifier.weight(1f))
+            }
         }
     }
 }
@@ -379,10 +448,10 @@ private fun PaySteps(vararg steps: String) = RowGroup {
 private fun QrTools(qr: android.graphics.Bitmap?, name: String, total: Int, onSaved: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
-        PillButton("บันทึก QR", { qr?.let { scope.launch { onSaved(saveToGallery(ctx, it, name)) } } }, kind = Kind.Soft, height = 42.dp, size = 15, full = false, enabled = qr != null, icon = Icons.Outlined.FileDownload)
-        CopyPill(baht(total).filter { it.isDigit() || it == '.' }, "คัดลอกยอด", Kind.Soft)
-    }
+    val save: @Composable (Modifier) -> Unit = { m -> PillButton("บันทึก QR", { qr?.let { scope.launch { onSaved(saveToGallery(ctx, it, name)) } } }, m, kind = Kind.Soft, height = 48.dp, size = 15, pad = 8.dp, enabled = qr != null, icon = Icons.Outlined.FileDownload) }
+    val copy: @Composable (Modifier) -> Unit = { m -> CopyPill(baht(total).filter { it.isDigit() || it == '.' }, "คัดลอกยอด", Kind.Soft, m, 48.dp) }
+    if (LocalDensity.current.fontScale > 1.4f) Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { save(Modifier); copy(Modifier.fillMaxWidth()) }
+    else Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { save(Modifier.weight(1f)); copy(Modifier.weight(1f)) }
 }
 
 private const val NOT_SAVED = "บันทึกรูปไม่สำเร็จ แคปหน้าจอแทนได้"
@@ -410,6 +479,8 @@ private fun ColumnScope.PhonePay(d: OrderDetail, live: Boolean, onCancel: () -> 
             }
         }
     }
+    val pick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    SlipAsked(o.id, pick)
     Box(Modifier.weight(1f)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             PayCard {
@@ -428,15 +499,20 @@ private fun ColumnScope.PhonePay(d: OrderDetail, live: Boolean, onCancel: () -> 
                     NewQrButton(d) { onDone() }
                 }
             }
-            if (live) PaySteps("บันทึก QR แล้วเปิดแอปธนาคาร", if (name != null) "เช็กชื่อ $name แล้วโอน" else "เช็กชื่อร้านแล้วโอน", "กลับมาแนบสลิปตรงนี้")
+            if (live) PaySteps(
+                "บันทึก QR แล้วเปิดแอปธนาคาร",
+                androidx.compose.ui.text.buildAnnotatedString { append("เช็กชื่อผู้รับว่าเป็น "); pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)); append(name ?: d.shop.name); pop(); append(" ถ้าไม่ตรงอย่าโอน") },
+                "โอนแล้วกลับมาแนบสลิปที่นี่",
+            )
             else PaySteps("โอนไปแล้ว ไม่ต้องโอนซ้ำ", "เปิดสลิปเต็มจากแอปธนาคาร", "กลับมาแนบสลิปตรงนี้")
+            PushPromptCard("เปิดแจ้งเตือน แล้วกดกลับมาแนบสลิปจากแถบบนของจอได้เลย")
             TextLink("ยกเลิกออเดอร์", onCancel, color = c.bad)
         }
         Toast(toast, { toast = null })
     }
     Footer {
         ErrorBanner(error)
-        PillButton("แนบสลิป", { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, icon = Icons.Filled.AttachFile, press = press, busyText = step)
+        PillButton("แนบสลิป", pick, icon = Icons.Filled.AttachFile, press = press, busyText = step)
     }
 }
 
@@ -487,13 +563,19 @@ private data class ReviewState(val review: R? = null) {
 
 /** แถวให้คะแนนในออเดอร์ที่จบแล้ว: ยังไม่ให้ = ปุ่ม · ให้แล้ว = ดาว ป้าย ข้อความ · open เปลี่ยน = โหลดใหม่ */
 @Composable
-private fun ReviewRow(orderId: String, shopName: String, open: Boolean, onOpen: () -> Unit) {
+private fun ReviewRow(orderId: String, shopName: String, open: Boolean, onStar: (Int) -> Unit) {
     val c = K.colors
     var state by remember { mutableStateOf<ReviewState?>(null) }
     LaunchedEffect(orderId, open) { if (!open) runCatching { Api.get<ReviewState>("/orders/$orderId/review") }.getOrNull()?.let { state = it } }
     val s = state ?: return
     val r = s.review
-    if (r == null || r.rating == 0) PillButton("ให้คะแนนร้านนี้", onOpen, kind = Kind.Ink, height = 50.dp, size = 16, icon = Icons.Outlined.StarBorder)
+    if (r == null || r.rating == 0) Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+    ) {
+        Text("มื้อนี้เป็นไงบ้าง", style = KType.headline.copy(fontSize = 18.sp), color = c.ink, modifier = Modifier.semantics { heading() })
+        Text("แตะดาวเพื่อให้คะแนนร้าน", style = KType.subheadline, color = c.muted, textAlign = TextAlign.Center)
+        StarPicker(0, 48.dp, onStar, glyph = 34.dp)
+    }
     else Sheet18(spacing = 6.dp) {
         Row(Modifier.clearAndSetSemantics { contentDescription = "คุณให้$shopName ${r.rating} ดาว" }, verticalAlignment = Alignment.CenterVertically) {
             Text("คะแนนที่คุณให้", style = KType.body.medium(), color = c.ink, modifier = Modifier.weight(1f))
@@ -506,10 +588,10 @@ private fun ReviewRow(orderId: String, shopName: String, open: Boolean, onOpen: 
 
 /** แผ่นให้คะแนน: ดาว ป้าย ข้อความ (ป้ายกับข้อความไม่บังคับ) */
 @Composable
-fun ColumnScope.ReviewSheet(orderId: String, shopName: String, close: () -> Unit) {
+fun ColumnScope.ReviewSheet(orderId: String, shopName: String, close: () -> Unit, stars: Int = 0) {
     val c = K.colors
     val scope = rememberCoroutineScope()
-    var rating by remember { mutableIntStateOf(0) }
+    var rating by remember { mutableIntStateOf(stars) }
     var tags by remember { mutableStateOf(setOf<String>()) }
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -519,7 +601,7 @@ fun ColumnScope.ReviewSheet(orderId: String, shopName: String, close: () -> Unit
             Text("อร่อยไหม", style = KType.title2, color = c.ink, modifier = Modifier.semantics { heading() })
             Text(shopName, style = KType.callout, color = c.muted, textAlign = TextAlign.Center)
         }
-        StarPicker(rating, 44.dp, { if (!press.busy) rating = it }, gap = 6.dp)
+        StarPicker(rating, 48.dp, { if (!press.busy) rating = it }, gap = 4.dp)
         ReviewTagPicker(tags, { if (!press.busy) tags = it }, align = Alignment.CenterHorizontally)
         BareField(text, { text = it }, "เล่าเพิ่มได้ ไม่บังคับ", Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.bgSoft).padding(14.dp), style = KType.callout, minLines = 3)
         ErrorBanner(error)

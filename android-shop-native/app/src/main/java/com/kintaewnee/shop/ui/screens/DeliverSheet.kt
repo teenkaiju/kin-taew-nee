@@ -32,7 +32,6 @@ import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.ImageEncoder
 import com.kintaewnee.shop.store.Toast
-import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.components.AuthImage
 import com.kintaewnee.shop.ui.components.ErrorBanner
 import com.kintaewnee.shop.ui.components.Hint
@@ -68,7 +67,7 @@ fun DeliverSheet(j: DeliveryJob, again: Boolean = false, onClose: () -> Unit, on
                 error = userMessage(it)
             }) {
                 val path = "/shop/deliveries/${j.id}/${if (again) "photo" else "done"}"
-                if (file != null) Api.upload(path, ImageEncoder.chatPhoto(App.context, file)) else Api.run("POST", path)
+                if (file != null) Api.uploadPhoto(path, ImageEncoder.chatPhoto(App.context, file)) else Api.run("POST", path)
                 Feedback.success()
                 Chime.play(Chime.Name.Done)
                 busy = false
@@ -105,6 +104,6 @@ fun JobDoneTools(j: DeliveryJob, onDone: suspend () -> Unit) {
         if (path != null) AuthImage(path, Modifier.size(44.dp).tap { viewing = true }.clip(RoundedCornerShape(10.dp)), label = "ดูรูปตอนส่งถึง #${j.code}")
         IconBtn(Icons.Filled.PhotoCamera, if (path == null) "ส่งรูป #${j.code}" else "ส่งรูปใหม่ #${j.code}") { adding = true }
     }
-    if (viewing && path != null) PhotoViewer(path, "รูปตอนส่งถึง" + (j.updatedAt?.let { " · ${BKK.dayTime(it)}" } ?: "")) { viewing = false }
+    if (viewing && path != null) PhotoGallery(listOf(ChatPic(path, path, "รูปตอนส่งถึง", j.updatedAt ?: 0)), path) { viewing = false }
     if (adding) DeliverSheet(j, again = true, onClose = { adding = false }, onDone = onDone)
 }

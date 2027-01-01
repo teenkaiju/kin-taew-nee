@@ -5,8 +5,8 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.kintaewnee.customer.Config
+import com.kintaewnee.customer.store.ChatPhoto
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,7 +23,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -167,6 +166,9 @@ internal object Recent {
     }
 }
 
+/** ข้อความเมื่อต่อเน็ตไม่ได้ (LoadError ใช้แยกหน้าเน็ตหลุด) */
+const val OFFLINE = "เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่"
+
 /** ตัวเรียก API กลาง (ตัวเดียวกับเว็บ) · แนบ Bearer ให้เอง · โดน 401 invalid_token = ต่ออายุแล้วลองใหม่ 1 ครั้ง */
 object Api {
     lateinit var tokens: TokenManager
@@ -191,21 +193,6 @@ object Api {
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
-
-    /** สำหรับโหลดรูปที่ต้องแนบ token (รูปในแชท) · ใช้กับ Coil */
-    val authedHttp: OkHttpClient by lazy {
-        http.newBuilder().addInterceptor(Interceptor { chain ->
-            val r = chain.request()
-            if (r.url.host == Config.API_BASE.toHttpHost() && r.url.encodedPath.startsWith("/api/orders/")) {
-                val token = runBlocking { tokens.validAccessToken() }
-                chain.proceed(if (token != null) r.newBuilder().header("Authorization", "Bearer $token").build() else r)
-            } else {
-                chain.proceed(r)
-            }
-        }).build()
-    }
-
-    private fun String.toHttpHost() = removePrefix("https://").substringBefore("/")
 
     /** เข้า/ออกจากระบบ ลบบัญชี: ลืมคำตอบทั้งหมด */
     fun forgetRecent() = Recent.clear()
@@ -265,16 +252,22 @@ object Api {
     }
 
     /** ส่งสลิป: multipart field file (WebP หรือ JPEG) + qr (ข้อความ QR บนสลิป) · path เช่น /orders/:id/slip หรือ /orders/:id/extras/:eid/slip */
-    suspend fun uploadSlip(path: String, image: Encoded, qr: String) = upload(path, image, "slip", mapOf("qr" to qr))
+    /** text = ตัวหนังสือบนสลิปที่อ่านในเครื่อง (store/SlipReader.kt) · null = ส่งแค่รูป */
+    suspend fun uploadSlip(path: String, image: Encoded, qr: String, text: String?) =
+        upload(path, image, "slip", if (text == null) mapOf("qr" to qr) else mapOf("qr" to qr, "text" to text))
 
     /** ส่งรูป (เช่น รูปในแชท /orders/:id/messages/photo) */
-    suspend fun uploadPhoto(path: String, image: Encoded) = upload(path, image, "photo", emptyMap())
+    suspend fun uploadPhoto(path: String, photo: ChatPhoto) = upload(path, photoForm(photo))
 
-    private suspend fun upload(path: String, file: Encoded, name: String, fields: Map<String, String>) {
-        val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+    private suspend fun upload(path: String, file: Encoded, name: String, fields: Map<String, String>) = upload(
+        path,
+        MultipartBody.Builder().setType(MultipartBody.FORM).apply {
             fields.forEach { (k, v) -> addFormDataPart(k, v) }
             addFormDataPart("file", "$name.${file.ext}", file.data.toRequestBody(file.mime.toMediaType()))
-        }.build()
+        }.build(),
+    )
+
+    private suspend fun upload(path: String, body: RequestBody) {
         perform { token ->
             Request.Builder().url(url(path)).post(body).apply { if (token != null) header("Authorization", "Bearer $token") }.build()
         }.away { res ->
@@ -296,8 +289,13 @@ object Api {
     suspend fun say(path: String, body: Map<String, Any?>, key: String, attempt: Int): Said =
         chat(chatHttp, path, toJson(body).toString().toRequestBody("application/json".toMediaType()), key, attempt)
 
-    suspend fun sayPhoto(path: String, file: Encoded, key: String, attempt: Int): Said =
-        chat(photoHttp, path, MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", "photo.${file.ext}", file.data.toRequestBody(file.mime.toMediaType())).build(), key, attempt)
+    suspend fun sayPhoto(path: String, photo: ChatPhoto, key: String, attempt: Int): Said = chat(photoHttp, path, photoForm(photo), key, attempt)
+
+    /** รูปเต็ม รูปเล็ก และขนาดของรูปในแชท */
+    private fun photoForm(p: ChatPhoto): RequestBody = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+        p.fields.forEach { (k, v) -> addFormDataPart(k, v) }
+        listOf("file" to p.file, "thumb" to p.thumb).forEach { (name, f) -> addFormDataPart(name, "$name.${f.ext}", f.data.toRequestBody(f.mime.toMediaType())) }
+    }.build()
 
     private suspend fun chat(client: OkHttpClient, path: String, body: RequestBody, key: String, attempt: Int): Said {
         val build = { token: String? ->
@@ -362,7 +360,7 @@ object Api {
         try {
             client.newCall(req).execute()
         } catch (e: IOException) {
-            throw ApiError(0, "เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่")
+            throw ApiError(0, OFFLINE)
         }
     }
 
