@@ -78,6 +78,7 @@ test("หน้าต่าง: ปิดสวิตช์ไว้ก่อน
   for (const tap of [false, false, true, false]) await a.expect(204, "customer", "POST", "/home/seen", { id, tap });
   await a.expect(204, "other", "POST", "/home/seen", { id });
   await a.expect(204, "other", "POST", "/home/seen", { id: "nope" });
+  await a.refuse(400, ["other", "guest"], "POST", "/home/seen", { id: 5 });
   const row = (await a.expect(200, "admin", "GET", `${E}/popups`)).popups.find((p: any) => p.id === id);
   assert.deepEqual([row.seen, row.tapped], [2, 1]);
   assert.equal(a.one("SELECT COUNT(*) AS n FROM home_seen").n, 2);
