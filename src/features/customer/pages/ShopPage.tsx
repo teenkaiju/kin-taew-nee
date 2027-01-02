@@ -292,7 +292,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           rating={shop.rating}
           count={shop.rating_count}
           onClose={() => setReviewing(false)}
-          onFull={() => navigate(`/s/${shop.id}/info#reviews`)}
+          onFull={() => navigate(`/s/${shop.id}/info#reviews`, false, true)}
         />
       )}
       {count > 0 && <PhoneCartBar shopId={shopId} count={count} total={total} countRef={countRef} />}

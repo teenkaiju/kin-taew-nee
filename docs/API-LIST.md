@@ -365,10 +365,10 @@
 | PUT | `/favorites/:shopId` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | DELETE | `/favorites/:shopId` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | POST | `/funnel` | ทุกคน | `index.ts` | ✓ |
-| GET | `/home/extras` | ทุกคน | `routes/home-extras.ts` |  |
-| GET | `/home/groups/:id` | ทุกคน | `routes/home-extras.ts` |  |
-| GET | `/home/popups` | ทุกคน | `routes/home-extras.ts` |  |
-| POST | `/home/seen` | ทุกคน | `routes/home-extras.ts` |  |
+| GET | `/home/extras` | ทุกคน | `routes/home-extras.ts` | ✓ |
+| GET | `/home/groups/:id` | ทุกคน | `routes/home-extras.ts` | ✓ |
+| GET | `/home/popups` | ทุกคน | `routes/home-extras.ts` | ✓ |
+| POST | `/home/seen` | ทุกคน | `routes/home-extras.ts` | ✓ |
 | GET | `/img/*` | ทุกคน | `routes/customer.ts` | ✓ |
 | DELETE | `/live/:token` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | GET | `/notifications` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
@@ -461,7 +461,7 @@
 | GET | `/shops/:id/reviews` | ทุกคน | `routes/engage.ts` | ✓ |
 | GET | `/shops/:id/slots` | ทุกคน | `routes/customer.ts` | ✓ |
 | GET | `/spin/menu` | ทุกคน | `routes/engage.ts` | ✓ |
-| GET | `/status` | ทุกคน | `index.ts` |  |
+| GET | `/status` | ทุกคน | `index.ts` | ✓ |
 | GET | `/team-chat` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | POST | `/team-chat/cases/:no/rate` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | DELETE | `/team-chat/chat` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |

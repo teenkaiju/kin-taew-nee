@@ -1,9 +1,8 @@
 import { DAY_EN, DAY_TH, slotsText, type Hours } from "@shared/hours.ts";
 import { timeTH } from "@/lib/api.ts";
-import { getLang, locale, t } from "@/lib/i18n.ts";
-
-/** 7 ธ.ค. */
 import { dayMonth } from "@/lib/day-month.ts";
+import { getLang, t } from "@/lib/i18n.ts";
+
 export { dayMonth };
 
 /** วันนี้ 18:20 · เมื่อวาน 18:20 · 7 ธ.ค. 14:40 (ตามเวลาเครื่อง) */

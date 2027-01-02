@@ -5,7 +5,7 @@ import { Link, navigate } from "@/app/router.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { LoadError } from "@/components/ui.tsx";
 import { PhBar, PhIcon, PhThumb } from "@/features/customer/phone/kit.tsx";
-import { ReviewBoard, useShopReviews } from "@/features/customer/phone/ShopReviews.tsx";
+import { ReviewBoard, takeLanding, useShopReviews } from "@/features/customer/phone/ShopReviews.tsx";
 import { shareShop } from "@/features/customer/phone/PhoneShop.tsx";
 import { baht } from "@/lib/api.ts";
 import { lineKey, useCart } from "@/lib/cart.ts";
@@ -60,6 +60,14 @@ export default function ShopInfoPage({ shopId }: { shopId: string }) {
     if (!data || jumped.current || location.hash !== "#reviews") return;
     jumped.current = true;
     at.current?.scrollIntoView({ block: "start" });
+    // มาจากแผ่นรีวิว: รีวิวอยู่ตรงเดิมบนจอพอดี ไม่กระโดด
+    const want = takeLanding();
+    const section = at.current;
+    const board = section?.querySelector(".ph-reviews");
+    if (!section || !board || want == null) return;
+    // รีวิวน้อย หน้าสั้น: เผื่อที่ให้เลื่อนถึง
+    section.style.minHeight = `${window.innerHeight - want + board.getBoundingClientRect().top - section.getBoundingClientRect().top}px`;
+    window.scrollBy(0, board.getBoundingClientRect().top - want);
   }, [data]);
 
   const best = useMemo(() => {

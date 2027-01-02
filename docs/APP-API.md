@@ -451,6 +451,11 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shops/:id/reviews` 🌐 | `?tag=` ป้ายเดียว เช่น `tasty` | `reviews[]{id, name, rating, body, tags[], reply, team_reply, created_at, menu, menu_more}` ล่าสุด 30 รายการ · `name` ปิดไว้เหลือตัวแรก (`ก***`) · `menu` เมนูหลักที่สั่ง `menu_more` จำนวนเมนูที่เหลือ · `summary{stars[5], tags{}}` นับทุกรีวิว (`stars[0]` = 1 ดาว) · `recommended[]{id, reviews}` เมนูแนะนำจากออเดอร์ 4–5 ดาว (`reviews: 0` = ยังไม่มีรีวิว เป็นเมนูขายดี) | |
 | `GET /search` 🌐 | `?q=` ไม่เกิน 60 ตัว | `results[]{shop_id, count, items[], named, score}` เรียงแล้ว · `similar[]` เมื่อไม่เจอ · `suggest[]{text, kind, shops}` · `query{text, fixed}` · `items[]` แบบเดิม · `ads[]{shop_id, related}` ร้านโฆษณาเหนือผลค้นหา ต้องมีป้าย "โฆษณา" ข้ามร้านที่ปิดหรือส่งไม่ถึง | |
 | `GET /spin/menu` 🌐 | | `items[]{id, name, price, image_url, shop_id, shop_name}` สำหรับวงล้อสุ่มเมนู | |
+| `GET /home/extras` 🌐 | | `pin` แถบปักหมุดหรือ `null`: `{id, level, title, body, target, closable, until}` `level` = `info` `warn` `urgent` · `groups[]` ชุดการ์ดที่ขึ้นตอนนี้ทุกหน้า: `{id, kind, title, sub, cover, image_url, color, page, spot, ad, ends_at, tag, shop_ids[], tiles[]}` · จับ `shop_ids` กับ `GET /shops` เอง แสดงเฉพาะร้านที่เปิด เหลือน้อยกว่า 2 = ซ่อน · `target` `shop:ID` `group:ID` `find:คำ` `codes` `spin` `search` `orders` `invite` หรือว่าง · ไม่รู้จัก = ข้าม | |
+| `GET /home/groups/:id` 🌐 | `id` = ชุด หรือ `free` `code` `new` `rating` | `group` ช่องเดียวกับด้านบน | 404 ชุดหมดเวลา |
+| `GET /home/popups` 🌐 | | `popups[]{id, kind, layout, image_url, title, body, cta, target, often}` ที่คนนี้มีสิทธิ์เห็น · แอปเลือก 1 อันต่อวันและจำในเครื่องเอง (`shared/home-extras.ts` `pickPopup`) | |
+| `POST /home/seen` 🌐 | `{ id, tap? }` | นับคนเห็น/คนกด คนละครั้งต่ออัน | |
+| `GET /status` 🌐 | `?app=shop` = ขอแถบปักหมุดของแอปร้านด้วย | `maintenance{on, note, until}` · `pin` เฉพาะแอปร้าน | |
 | `GET /banners` 🌐 | | `banners[]{id, shop_id, shop_name, image_url, weight, new_shop}` `weight` = โอกาสขึ้นก่อน | |
 | `POST /ads/banner-events` 🌐 | `views[]` รหัสแบนเนอร์ที่เห็น (ไม่เกิน 5) · `tap` รหัสที่แตะ | 204 | 400 |
 | `POST /ads/card-views` 🌐 | `shops[]` รหัสร้านของการ์ดโฆษณาที่ขึ้นจอ (ไม่เกิน 5) | 204 | 400 |

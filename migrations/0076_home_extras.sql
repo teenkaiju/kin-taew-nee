@@ -46,8 +46,8 @@ CREATE TABLE home_seen (
   tapped INTEGER NOT NULL DEFAULT 0,
   seen_at INTEGER NOT NULL,
   PRIMARY KEY (item, viewer)
-) WITHOUT ROWID;
+);
 CREATE INDEX idx_home_seen_at ON home_seen (seen_at);
 CREATE INDEX idx_home_seen_viewer ON home_seen (viewer);
 -- รูปที่ไม่มีใครใช้: ตั้งแต่เมื่อไร · ครบ 7 วันติดกันจึงลบ
-CREATE TABLE stale_images (key TEXT PRIMARY KEY, since INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE stale_images (key TEXT PRIMARY KEY, since INTEGER NOT NULL);
