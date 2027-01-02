@@ -12,6 +12,8 @@ enum Route: Hashable, Identifiable {
     case chat(order: String, shop: String, name: String)
     case teamChat
     case ask(shop: String, name: String)
+    /// หน้าเฉพาะของชุดการ์ด · ค้นหาคำนี้ (ว่าง = เปิดหน้าค้นหา)
+    case group(String), find(String), codes, invite
 
     var id: String {
         switch self {
@@ -24,6 +26,10 @@ enum Route: Hashable, Identifiable {
         case .chat(let id, _, _): "chat-" + id
         case .teamChat: "chat-team"
         case .ask(let id, _): "ask-" + id
+        case .group(let id): "group-" + id
+        case .find(let word): "find-" + word
+        case .codes: "codes"
+        case .invite: "invite"
         }
     }
 }
@@ -43,6 +49,10 @@ struct RoutePage: View {
         case .chat(let id, let shop, let name): ChatView(orderId: id, shopId: shop, shopName: name, pushed: true)
         case .teamChat: TeamChatView()
         case .ask(let id, let name): AskView(shopId: id, shopName: name)
+        case .group(let id): GroupPage(id: id)
+        case .find(let word): SearchPage(shops: APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops ?? [], start: word)
+        case .codes: AcctCodesView()
+        case .invite: AcctInviteView()
         case .notifications: NotificationsView().readable(background: Color(uiColor: .systemBackground))
         }
     }

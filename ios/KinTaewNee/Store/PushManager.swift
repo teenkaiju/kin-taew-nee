@@ -74,6 +74,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound, .list]
     }
+
+    /// เปิดแอปจากแจ้งเตือน: รอบนี้ไม่ขึ้นหน้าต่างโปรโมชัน
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        await MainActor.run { HomeExtras.shared.fromLink = true }
+    }
 }
 
 /// การ์ดชวนเปิดแจ้งเตือน (ถามก่อนขึ้นกล่องของระบบ) · ถูกปฏิเสธแล้วมีปุ่มไปการตั้งค่า

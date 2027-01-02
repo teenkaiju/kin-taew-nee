@@ -5,6 +5,8 @@ import SwiftUI
 struct SearchPage: View {
     /// รายการร้านจากหน้าแรก (รวมร้านทดลองของบัญชีทดลอง)
     let shops: [ShopSummary]
+    /// เปิดมาพร้อมคำค้น (จากแถบหรือการ์ดที่แอดมินตั้ง)
+    var start = ""
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var loc: LocationProvider
@@ -49,7 +51,7 @@ struct SearchPage: View {
         .swipeBack()
         .notePage("ค้นหา")
         .onAppear {
-            if q.isEmpty { typing = true }
+            if sent.isEmpty, !start.isEmpty { go(start) } else if q.isEmpty { typing = true }
             // ไม่ผูกกับ .task: ระหว่างหน้ากำลังเลื่อนเข้า งานใน .task ถูกยกเลิกได้แล้วหมวดจะไม่ขึ้น
             Task { await loadGroups() }
         }
@@ -95,6 +97,7 @@ struct SearchPage: View {
             .padding(.bottom, -8)
             pills(recent)
         }
+        PageGroups(page: "search", shops: shops).padding(.top, 8)
         if !groups.isEmpty {
             Text("หมวดอาหาร").font(.kHeadline).foregroundStyle(Theme.ink).padding(.top, 8)
             pills(groups.map(\.text))

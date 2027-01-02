@@ -192,7 +192,10 @@ struct OrderView: View {
             .disabled(busy)
         }
 
-        if o.status == "completed" { ReviewBlock(orderId: orderId) }
+        if o.status == "completed" {
+            ReviewBlock(orderId: orderId)
+            PageGroups(page: "received")
+        }
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {

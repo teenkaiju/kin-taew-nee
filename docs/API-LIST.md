@@ -121,6 +121,17 @@
 | POST | `/admin/fees/:id/waive` | แอดมิน | `routes/admin-billing.ts` |  |
 | GET | `/admin/funnel` | แอดมิน | `routes/admin-system.ts` |  |
 | GET | `/admin/help/:shopId` | แอดมิน (แอดมินทดลองดูได้) | `routes/support.ts` |  |
+| GET | `/admin/home-extras/groups` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| PUT | `/admin/home-extras/groups/:id` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| POST | `/admin/home-extras/groups/:id/move` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| POST | `/admin/home-extras/image` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| GET | `/admin/home-extras/pin` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| PUT | `/admin/home-extras/pin` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| GET | `/admin/home-extras/popups` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| PUT | `/admin/home-extras/popups/:id` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| PUT | `/admin/home-extras/popups/switch` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| GET | `/admin/home-extras/rule/:rule` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| GET | `/admin/image-sweep` | แอดมิน | `routes/admin-system.ts` |  |
 | GET | `/admin/invite` | แอดมิน | `routes/admin-growth.ts` |  |
 | PUT | `/admin/invite` | แอดมิน | `routes/admin-growth.ts` |  |
 | GET | `/admin/maintenance` | แอดมิน | `routes/admin-system.ts` |  |
@@ -354,6 +365,10 @@
 | PUT | `/favorites/:shopId` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | DELETE | `/favorites/:shopId` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | POST | `/funnel` | ทุกคน | `index.ts` | ✓ |
+| GET | `/home/extras` | ทุกคน | `routes/home-extras.ts` |  |
+| GET | `/home/groups/:id` | ทุกคน | `routes/home-extras.ts` |  |
+| GET | `/home/popups` | ทุกคน | `routes/home-extras.ts` |  |
+| POST | `/home/seen` | ทุกคน | `routes/home-extras.ts` |  |
 | GET | `/img/*` | ทุกคน | `routes/customer.ts` | ✓ |
 | DELETE | `/live/:token` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | GET | `/notifications` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
