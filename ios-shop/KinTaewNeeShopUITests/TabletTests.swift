@@ -123,6 +123,8 @@ final class TabletTests: XCTestCase {
         open("orders")
         let accept = app.buttons["รับออเดอร์"].firstMatch
         see(accept, "ปุ่มรับออเดอร์")
+        // จอเพิ่งหมุนและบอร์ดเพิ่งเรียงใบ: แตะทันทีบนเครื่องจำลองที่ช้าจะไม่โดนปุ่ม
+        sleep(3)
         let before = app.buttons.matching(identifier: "รับออเดอร์").count
         accept.tap()
         sleep(4)
