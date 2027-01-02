@@ -78,6 +78,10 @@
 | GET | `/admin/audit` | แอดมิน (แอดมินทดลองดูได้) | `routes/admin-audit.ts` |  |
 | GET | `/admin/backups` | แอดมิน | `routes/admin-system.ts` |  |
 | POST | `/admin/backups/photos/restore` | แอดมิน | `routes/admin-system.ts` |  |
+| GET | `/admin/banks` | แอดมิน | `routes/admin-banks.ts` |  |
+| PUT | `/admin/banks/:code` | แอดมิน | `routes/admin-banks.ts` |  |
+| POST | `/admin/banks/:code/logo` | แอดมิน | `routes/admin-banks.ts` |  |
+| DELETE | `/admin/banks/:code/logo` | แอดมิน | `routes/admin-banks.ts` |  |
 | POST | `/admin/banners/:id/approve` | แอดมิน | `routes/admin-billing.ts` |  |
 | POST | `/admin/banners/:id/cancel` | แอดมิน | `routes/admin-billing.ts` |  |
 | POST | `/admin/banners/:id/reject` | แอดมิน | `routes/admin-billing.ts` |  |
@@ -339,6 +343,7 @@
 | POST | `/ads/click` | ทุกคน | `routes/ads.ts` | ✓ |
 | GET | `/app/version` | ทุกคน | `index.ts` | ✓ |
 | GET | `/app/version/shop` | ทุกคน | `index.ts` | ✓ |
+| GET | `/banks` | ทุกคน | `routes/customer.ts` | ✓ |
 | GET | `/banners` | ทุกคน | `routes/ads.ts` | ✓ |
 | GET | `/blocks` | ผู้ที่เข้าสู่ระบบ | `routes/safety.ts` | ✓ |
 | GET | `/chats` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
@@ -384,9 +389,11 @@
 | PATCH | `/orders/:id/notes/:nid` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
 | DELETE | `/orders/:id/notes/:nid` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
 | POST | `/orders/:id/paid-at-shop` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
+| GET | `/orders/:id/pay-to` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/payshop-qr` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/problem` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
 | POST | `/orders/:id/problem` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
+| GET | `/orders/:id/qr` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/qr.svg` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | POST | `/orders/:id/received` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | POST | `/orders/:id/refund-info` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |

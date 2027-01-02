@@ -129,6 +129,8 @@ type Want = {
   until: number;
   promptpay: string;
   name: string;
+  /** บัญชีธนาคารของร้าน (ร้านที่ตั้งไว้) */
+  bank?: { code: string; no: string; holder: string } | null;
   kind: SlipKind;
   /** บัญชีของใคร (ใช้หาบัญชีที่เคยยืนยันแล้ว) · null = ไม่ใช้ความจำ */
   owner?: string | null;
@@ -152,7 +154,15 @@ async function askOnce(env: Env, key: string, qr: SlipQr, want: Want): Promise<B
     return { state: a.state };
   }
   if (a.credits != null) await saveCredits(env, a.credits).catch((e) => console.error("slip credits", e));
-  const w = { ref: qr.transRef, amount: want.amount, from: want.from - SLACK, to: want.until + SLACK, promptpay: want.promptpay, name: want.name };
+  const w = {
+    ref: qr.transRef,
+    amount: want.amount,
+    from: want.from - SLACK,
+    to: want.until + SLACK,
+    promptpay: want.promptpay,
+    name: want.name,
+    bank: want.bank,
+  };
   const first = checkBankSlip(a.slip, w);
   if (first.payee != null || want.owner === null) return first;
   // เทียบเลขและชื่อไม่ได้: เคยยืนยันบัญชีหน้าตาแบบนี้แล้วไหม
@@ -165,7 +175,20 @@ async function askOnce(env: Env, key: string, qr: SlipQr, want: Want): Promise<B
 export const bankDecides = (bank: BankCheck | null, own: boolean) => (!bank || bank.state === "off" ? own : bank.state === "ok");
 
 // ---------- สลิปของร้าน (ลูกค้าโอนให้ร้าน หรือร้านโอนคืนลูกค้า) ----------
-type BankShop = Pick<Shop, "id" | "promptpay_id" | "promptpay_name" | "demo_only" | "slip_bank" | "slip_bank_month" | "slip_bank_used" | "slip_bank_good">;
+type BankShop = Pick<
+  Shop,
+  | "id"
+  | "promptpay_id"
+  | "promptpay_name"
+  | "bank_code"
+  | "bank_account"
+  | "bank_holder"
+  | "demo_only"
+  | "slip_bank"
+  | "slip_bank_month"
+  | "slip_bank_used"
+  | "slip_bank_good"
+>;
 
 /** เปิดใช้ได้ไหม และเดือนนี้ตรวจไปกี่ใบ · cap = 0 แอดมินปิดสำหรับออเดอร์ */
 export async function shopBankUse(env: Env, shop: BankShop) {
@@ -201,10 +224,12 @@ export async function askBankForShop(
     return null;
   }
   const { to, ...rest } = want;
+  const account = to || !shop.bank_code || !shop.bank_account ? null : await unseal(env, shop.bank_account);
   const bank = await askBank(env, qr, {
     ...rest,
     promptpay: to ? to.no : ((await unseal(env, shop.promptpay_id)) ?? ""),
     name: to ? to.name : (shop.promptpay_name ?? ""),
+    bank: account ? { code: shop.bank_code!, no: account, holder: shop.bank_holder ?? "" } : null,
     owner: to ? null : shop.id,
   });
   // บริการไม่คิดเงินเมื่อไม่พบรายการหรือตอบไม่ได้

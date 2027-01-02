@@ -1,5 +1,7 @@
 /** หน้าออเดอร์บนมือถือ: จ่ายเงิน (M-Pay) · ติดตาม (M-Track) · พร้อมรับ (M-Ready) · ให้คะแนน (M-Review)
  * การโหลดและการอัปเดตทุก 6 วินาทีอยู่ใน OrderPage · เหมือน iOS Views/PhoneOrder.swift */
+import { PayTo } from "@/components/PayTo.tsx";
+import type { PayWay } from "@shared/banks.ts";
 import { DeliveredPhoto } from "@/features/customer/components/DeliveredPhoto.tsx";
 import { PayRest } from "@/features/customer/components/PayRest.tsx";
 import { NewQr } from "@/features/customer/components/NewQr.tsx";
@@ -133,6 +135,7 @@ function Pay({ data, qrLive, reload, error }: Props) {
   const { order, shop, promptpay_hint } = data;
   const fileRef = useRef<HTMLInputElement>(null);
   const press = usePress();
+  const [way, setWay] = useState<PayWay>("qr");
   const [bad, setBad] = useState<string | null>(null);
   const busy = press.state !== "idle";
   async function upload(file: File) {
@@ -154,37 +157,42 @@ function Pay({ data, qrLive, reload, error }: Props) {
     <>
       <div className="phone-body">
         <ErrorBox message={bad ?? error} />
-        <section className="ph-pay">
-          <span className="ph-sub" aria-hidden="true">
-            {t("ยอดที่ต้องโอน")}
-          </span>
-          <strong className="sum" aria-label={t("ยอดชำระ {0}", { 0: baht(order.total) })}>
-            {baht(order.total)}
-          </strong>
-          {qrLive ? (
-            <img className="qr" src={qr} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} width="252" height="252" />
-          ) : (
-            <p className="late">
-              <b>{t("QR หมดอายุแล้ว")}</b>
-              {t("ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}
-            </p>
-          )}
-          {!qrLive && data.live?.renew && <NewQr orderId={order.id} onDone={reload} className="ph-btn soft s42" />}
-          {shop.promptpay_name && <strong className="who">{shop.promptpay_name}</strong>}
-          <span className="ph-sub">
-            {t("พร้อมเพย์")} {promptpay_hint}
-          </span>
-          {qrLive && <QrTools url={qr} name={`qr-${order.code}`} total={order.total} />}
-        </section>
+        <PayTo
+          to={data.pay_to}
+          qr={qrLive ? qr : null}
+          amount={order.total}
+          name={shop.promptpay_name}
+          hint={promptpay_hint}
+          shopName={shop.name}
+          code={order.code}
+          file={`qr-${order.code}`}
+          onWay={setWay}
+        >
+          <p className="ph-pay late-card">
+            <strong className="sum">{baht(order.total)}</strong>
+            <b>{t("QR หมดอายุแล้ว")}</b>
+            {t("ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}
+          </p>
+        </PayTo>
+        {!qrLive && data.live?.renew && <NewQr orderId={order.id} onDone={reload} className="ph-btn soft s42" />}
         <Steps
           list={
-            qrLive
+            way !== "qr"
               ? [
-                  t("บันทึก QR แล้วเปิดแอปธนาคาร"),
-                  shop.promptpay_name ? t("ชื่อในแอปธนาคารต้องเป็น {0} ไม่ตรงอย่าโอน", { 0: shop.promptpay_name }) : t("เช็กชื่อร้านแล้วโอน"),
-                  t("กลับมาแนบสลิปตรงนี้"),
+                  t("คัดลอกเลข แล้วเปิดแอปธนาคาร"),
+                  t("ใส่ยอด {0} ให้ตรง และเช็กชื่อผู้รับว่าเป็น {1}", {
+                    0: baht(order.total),
+                    1: (way === "bank" ? data.pay_to?.bank : data.pay_to?.promptpay)?.name ?? shop.promptpay_name,
+                  }),
+                  t("โอนแล้วกลับมาแนบสลิปที่นี่"),
                 ]
-              : [t("โอนไปแล้ว ไม่ต้องโอนซ้ำ"), t("เปิดสลิปเต็มจากแอปธนาคาร"), t("กลับมาแนบสลิปตรงนี้")]
+              : qrLive
+                ? [
+                    t("บันทึก QR แล้วเปิดแอปธนาคาร"),
+                    shop.promptpay_name ? t("ชื่อในแอปธนาคารต้องเป็น {0} ไม่ตรงอย่าโอน", { 0: shop.promptpay_name }) : t("เช็กชื่อร้านแล้วโอน"),
+                    t("กลับมาแนบสลิปตรงนี้"),
+                  ]
+                : [t("โอนไปแล้ว ไม่ต้องโอนซ้ำ"), t("เปิดสลิปเต็มจากแอปธนาคาร"), t("กลับมาแนบสลิปตรงนี้")]
           }
         />
         <Items data={data} />
@@ -447,7 +455,8 @@ function heroLines({ order, queue: q }: OrderData): string[] {
   return out;
 }
 
-function SlipNotices({ data: { order, queue, shop }, reload }: { data: OrderData; reload: () => unknown }) {
+function SlipNotices({ data, reload }: { data: OrderData; reload: () => unknown }) {
+  const { order, queue, shop } = data;
   if (order.status !== "slip_review") return null;
   const slow = (queue?.slip_wait_min ?? 0) >= SLIP_SLOW_MIN;
   const rest = order.slip_check?.rest;
@@ -460,7 +469,9 @@ function SlipNotices({ data: { order, queue, shop }, reload }: { data: OrderData
           {t("เราแจ้งเตือนร้านซ้ำให้แล้ว ทักร้านในแชท หรือยกเลิกเพื่อขอเงินคืนได้")}
         </div>
       )}
-      {rest && <PayRest orderId={order.id} rest={rest} promptpayName={shop.promptpay_name} onDone={reload} />}
+      {rest && (
+        <PayRest orderId={order.id} rest={rest} promptpayName={shop.promptpay_name} to={data.pay_to} shopName={shop.name} code={order.code} onDone={reload} />
+      )}
       {short && (
         <div className="ph-note warn" role="status">
           <strong>{t("ยอดในสลิปไม่ตรงกับยอดออเดอร์")}</strong>

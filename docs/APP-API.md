@@ -472,6 +472,9 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 |---|---|---|---|
 | `POST /quote` 🌐 | ตะกร้า (ข้างล่าง) | `subtotal` `delivery_fee` `free_delivery` `next_free_at` `distance_m` · `discount` จากโค้ด `discount_code` `discount_error` โค้ดใช้ไม่ได้เพราะอะไร · `promo_discount` `promos[]{id, name, amount}` · `platform_discount` · `total` | 400 ร้านปิด เมนูหมด ไม่ถึงขั้นต่ำ ไกลเกิน · `needsPin: true` = ยังไม่ปักหมุด · `distanceM` = ระยะที่ไกลเกิน |
 | `POST /orders` | ตะกร้า | `id` `code` เลขที่ลูกค้าเห็น | 400 เหมือน `/quote` หรือโค้ดใช้ไม่ได้ · 403 + `needs` · 403 `blocked_by_shop` · 409 ช่วงนัดรับเต็ม โค้ดหมด |
+| `GET /orders/:id/qr` | | `payload` ข้อความทำ QR · `amount` · แอปวาด QR และกรอบ Thai QR เอง | 410 QR หมดอายุ |
+| `GET /orders/:id/pay-to` | | `pay_to` ช่องทางโอนที่ร้านเปิดไว้ หรือ `null` เมื่อไม่มียอดต้องจ่าย: `ways[]` (`qr` `number` `bank` ไม่รู้จัก = ข้าม) · `qr_name` · `promptpay{no, show, name}` · `bank{code, bank, logo_url, no, show, name}` · มากับ `GET /orders/:id` ด้วย | 404 |
+| `GET /banks` 🌐 | | `banks[]{code, name, listed, logo_url}` · `marks{thaiqr, promptpay, qricon}` รูปบนกรอบ QR (`null` = ใช้ตัวหนังสือ) · `updated_at` · จำไว้ในเครื่องได้ | |
 | `GET /orders/:id/qr.svg` | | รูป QR พร้อมเพย์ (SVG) เมื่อ `status = pending_payment` | 410 QR หมดอายุ |
 | `POST /orders/:id/new-qr` | | `qr_expires_at` (ยังไม่หมดอายุ = เวลาเดิม) | 409 `order_too_old` `shop_closed` `item_gone` หรือขอไม่ได้แล้ว |
 | `POST /orders/:id/slip` | multipart `file` `qr?` `text?` | `status: "slip_review"` · `check` ผลอ่านสลิปไว้แสดง (`verdict` `amount_expected` `amount_read` `needs_shop_confirm` …) | 400/422 รูปหรือ QR ใช้ไม่ได้ · 409 สลิปใช้กับออเดอร์นี้ไม่ได้ หรือแนบไม่ได้แล้ว · แสดง `error` ตามที่ได้ |
@@ -637,7 +640,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 ช่องหลักใน `shop`: `id` `name` `status` (`pending` `changes_requested` `approved` …) `admin_note` · เปิดไหม `open_state` (`open` `paused` `closed`) `is_open` `opens_at` `closed_until` `hours` `closures[]` `hold` · `accept_pickup` `accept_delivery` `accept_dinein` · คิว `prep_minutes` `queue_minutes` `queue_auto` `slot_capacity` `busy_extra_min` `busy_until` `delivery_pause_until` · `delivery_config` · `payshop_*` · `food_groups[]` · ช่องเรื่องเงิน (`promptpay_*` `token_balance` `fee_overdue`) ส่งให้เจ้าของเท่านั้น พนักงานไม่ได้ช่องเหล่านี้เลย
 
-`PATCH /shop` รับ: `name` `description` `phone` `lat` `lng` `cuisine` `food_groups` (ไม่เกิน 3 หรือ `null`) · `open_state` `open` `paused` `closed` · `hours{auto, days}` · `closures[]{from, to, note?, at?, only?, ahead?}` · `accept_pickup` `accept_delivery` `accept_dinein` · `prep_minutes` 1–120 · `queue_minutes` 1–30 · `queue_auto` · `slot_capacity` 0–50 · `delivery_config{min_order, fee_tiers[]{up_to_km, fee}, rules[]{type, min_subtotal, discount?}}` · `payshop_enabled` `payshop_pickup` `payshop_dinein` · `promptpay_id` `promptpay_name`
+`PATCH /shop` รับ: `pay_ways[]` (`qr` `number` `bank` อย่างน้อย 1) · `bank_code` `bank_account` `bank_holder` (เจ้าของเท่านั้น) · `name` `description` `phone` `lat` `lng` `cuisine` `food_groups` (ไม่เกิน 3 หรือ `null`) · `open_state` `open` `paused` `closed` · `hours{auto, days}` · `closures[]{from, to, note?, at?, only?, ahead?}` · `accept_pickup` `accept_delivery` `accept_dinein` · `prep_minutes` 1–120 · `queue_minutes` 1–30 · `queue_auto` · `slot_capacity` 0–50 · `delivery_config{min_order, fee_tiers[]{up_to_km, fee}, rules[]{type, min_subtotal, discount?}}` · `payshop_enabled` `payshop_pickup` `payshop_dinein` · `promptpay_id` `promptpay_name`
 
 ## ออเดอร์ของร้าน
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |

@@ -98,3 +98,74 @@ export function useSavableImage(url: string | null, name: string): { file: File 
   }, [url, name]);
   return { file, prepare: () => (file ? Promise.resolve(file) : toPngFile(url!, name)) };
 }
+
+/** รูป QR ที่บันทึก: กรอบตามมาตรฐานพร้อมเพย์ ชื่อบัญชี ยอด ชื่อร้านและเลขออเดอร์ */
+export async function framePng(p: {
+  qr: string;
+  account: string;
+  amount: string;
+  foot: string;
+  marks: { thaiqr: string | null; promptpay: string | null; qricon: string | null };
+  file: string;
+}): Promise<File> {
+  const mark = (u: string | null) => (u ? loadImage(u).catch(() => null) : null);
+  const res = await fetch(p.qr, { credentials: "same-origin" });
+  if (!res.ok) throw new Error(String(res.status));
+  let text = await res.text();
+  if (!/<svg[^>]*\swidth=/.test(text)) text = text.replace(/<svg\b/, `<svg width="${SVG_SIZE}" height="${SVG_SIZE}"`);
+  const src = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+  try {
+    const [qr, head, pp, icon] = await Promise.all([
+      loadImage(src),
+      mark(p.marks.thaiqr),
+      mark(p.marks.promptpay),
+      mark(p.marks.qricon),
+      document.fonts?.ready,
+    ]);
+    const W = 1080;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = 1560;
+    const ctx = canvas.getContext("2d")!;
+    const font = (w: number, px: number) => (ctx.font = `${w} ${px}px "Noto Sans Thai", sans-serif`);
+    const mid = (img: HTMLImageElement, y: number, h: number, max = 700) => {
+      const k = Math.min(h / img.naturalHeight, max / img.naturalWidth);
+      ctx.drawImage(img, (W - img.naturalWidth * k) / 2, y + (h - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+    };
+    const line = (s: string, y: number, w: number, px: number, color = "#111") => {
+      ctx.fillStyle = color;
+      while (px > 24 && (font(w, px), ctx.measureText(s).width > W - 120)) px -= 2;
+      ctx.fillText(s, W / 2, y);
+    };
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, W, canvas.height);
+    ctx.fillStyle = "#00427A";
+    ctx.fillRect(0, 0, W, 170);
+    ctx.textAlign = "center";
+    if (head) mid(head, 35, 100);
+    else line("THAI QR PAYMENT", 105, 700, 54, "#fff");
+    if (pp) mid(pp, 200, 110);
+    else line("พร้อมเพย์ PromptPay", 275, 700, 48, "#00427A");
+    ctx.imageSmoothingEnabled = false;
+    const size = 780;
+    const [x, y] = [(W - size) / 2, 335];
+    ctx.drawImage(qr, x, y, size, size);
+    ctx.imageSmoothingEnabled = true;
+    if (icon) {
+      const s = size * 0.16;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(W / 2 - s / 2 - 8, y + size / 2 - s / 2 - 8, s + 16, s + 16);
+      ctx.drawImage(icon, W / 2 - s / 2, y + size / 2 - s / 2, s, s);
+    }
+    if (p.account) {
+      line("ชื่อบัญชี", 1185, 400, 34, "#6e6e73");
+      line(p.account, 1245, 700, 50);
+    }
+    line(p.amount, 1360, 700, 88);
+    line(p.foot, 1460, 400, 38, "#6e6e73");
+    const png = await new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("png"))), "image/png"));
+    return new File([png], `${p.file}.png`, { type: "image/png" });
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}

@@ -1,3 +1,4 @@
+import { PayWaysSettings } from "@/features/shop/components/PayWaysSettings.tsx";
 import { Fragment, useState, type ReactNode } from "react";
 import { GroupPicker } from "@/features/shop/components/GroupPicker.tsx";
 import { api, baht, upload } from "@/lib/api.ts";
@@ -490,6 +491,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
       {section === "pay" && (
         <div className="grid shop-settings-grid">
           <div className="stack" style={{ gap: 16 }}>
+            {!help && <PayWaysSettings shop={shop} onSaved={onSaved} />}
             {!help && (
               <section className="card stack">
                 <h2>{t("รับเงินพร้อมเพย์")}</h2>
@@ -515,7 +517,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
                   <InfoIcon />
                   <span>{t("เข้ารหัสไว้ แอดมินและพนักงานไม่เห็น")}</span>
                 </div>
-                {!editPP && <PayoutHistory key={`${shop.promptpay_id}${shop.promptpay_name}`} />}
+                {!editPP && <PayoutHistory key={`${shop.promptpay_id}${shop.promptpay_name}${shop.bank_account}`} />}
                 {!editPP && (
                   <div>
                     <button type="button" className="btn" onClick={() => setEditPP(true)}>

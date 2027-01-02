@@ -124,7 +124,7 @@ export const helpGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
 export async function helpShop(env: Env, help: HelpCtx): Promise<Shop | null> {
   const s = await env.DB.prepare("SELECT * FROM shops WHERE id = ?").bind(help.shopId).first<Shop>();
   if (!s) return null;
-  return { ...s, promptpay_id: "", promptpay_name: "", payshop_qr_key: null } as Shop;
+  return { ...s, promptpay_id: "", promptpay_name: "", bank_code: null, bank_account: null, bank_holder: null, payshop_qr_key: null } as Shop;
 }
 
 export async function logHelpEdit(env: Env, help: HelpCtx, area: string, summary: string) {

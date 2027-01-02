@@ -81,6 +81,7 @@ export const SECTIONS: readonly AdminSection[] = [
     icon: "gear",
     tabs: [
       ["/admin/settings", "บัญชีและการคิดเงิน"],
+      ["/admin/banks", "ธนาคารและกรอบ QR"],
       ["/admin/system", "ระบบ"],
       ["/admin/places", "สถานที่"],
       ["/admin/admins", "ทีมแอดมิน"],
@@ -112,6 +113,7 @@ export const PAGE_WORDS: Record<string, string> = {
   "/admin/posts": "โพสต์ บทความ",
   "/admin/broadcast": "ประกาศ แจ้งเตือนทุกคน",
   "/admin/settings": "พร้อมเพย์ บัญชีรับเงิน เปิดระบบคิดเงิน ผู้ออกบิล ผ่อนผัน",
+  "/admin/banks": "โลโก้ พร้อมเพย์ ชื่อธนาคาร",
   "/admin/system": "สถานะ google push ปิดปรับปรุง",
   "/admin/places": "มจพ. ตึก หอ",
   "/admin/admins": "สิทธิ์ เพิ่มแอดมิน",

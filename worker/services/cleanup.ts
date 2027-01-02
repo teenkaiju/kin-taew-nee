@@ -99,6 +99,7 @@ export async function encryptLegacy(env: Env, limit = 200) {
   const out: Record<string, number> = {};
   const cols: [table: string, idCol: string, col: string][] = [
     ["shops", "id", "promptpay_id"],
+    ["shops", "id", "bank_account"],
     ["payout_changes", "id", "old_id"],
     ["payout_changes", "id", "new_id"],
     ["orders", "id", "qr_payload"],

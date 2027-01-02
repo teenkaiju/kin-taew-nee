@@ -22,6 +22,7 @@ import AlertsPage from "./pages/AlertsPage.tsx";
 import AdminsPage from "./pages/AdminsPage.tsx";
 import SystemPage from "./pages/SystemPage.tsx";
 import PlacesPage from "./pages/PlacesPage.tsx";
+import BanksPage from "./pages/BanksPage.tsx";
 import BroadcastPage from "./pages/BroadcastPage.tsx";
 import PostsPage from "./pages/PostsPage.tsx";
 import PostEditorPage from "./pages/PostEditorPage.tsx";
@@ -242,6 +243,8 @@ export default function AdminApp({ path }: { path: string }) {
         return <BroadcastPage />;
       case "/admin/settings":
         return <BillingPage view="settings" />;
+      case "/admin/banks":
+        return <BanksPage />;
       case "/admin/system":
         return <SystemPage />;
       case "/admin/places":

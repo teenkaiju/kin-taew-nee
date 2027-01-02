@@ -53,8 +53,7 @@ struct QRClock: View {
 private struct QRPanel: View {
     let detail: OrderDetail
     let reload: () async -> Void
-    @State private var svg: String?
-    @State private var holder = WebHolder()
+    @State private var way = PayWay.qr
     @State private var now = Int(Date().timeIntervalSince1970)
 
     private var live: Bool { detail.order.status == "pending_payment" && (detail.order.qrExpiresAt ?? 0) > now }
@@ -63,35 +62,12 @@ private struct QRPanel: View {
         GeometryReader { g in
             let side = max(160, min(300, min(g.size.width - 76, g.size.height - 330)))
             ScrollView {
-                VStack(spacing: 16) {
-                    VStack(spacing: 0) {
-                        Text("ยอดที่ต้องโอน").font(.b(14)).foregroundStyle(Theme.muted)
-                        Text(baht(detail.order.total)).font(.b(40, .bold)).foregroundStyle(Theme.ink)
-                    }
-                    .accessibilityElement(children: .combine)
-                    if live {
-                        ZStack { if let svg { SVGView(svg: svg, holder: holder) } else { ProgressView() } }
-                            .frame(width: side, height: side)
-                            .padding(14)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.hair))
-                            .accessibilityElement()
-                            .accessibilityLabel("QR พร้อมเพย์ ยอด \(baht(detail.order.total))")
-                    } else {
-                        NoteBox(text: "QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", tone: .warn)
-                        NewQRButton(detail: detail) { Task { await reload() } }
-                    }
-                    VStack(spacing: 0) {
-                        Text(detail.shop.promptpayName ?? detail.shop.name).font(.b(17, .bold)).foregroundStyle(Theme.ink)
-                        Text([detail.shop.promptpayName == nil ? nil : detail.shop.name, detail.promptpayHint.map { "พร้อมเพย์ลงท้าย \($0.suffix(4))" }].compactMap { $0 }.joined(separator: " "))
-                            .font(.b(14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                    }
-                    if live {
-                        HStack(alignment: .top, spacing: 8) {
-                            if svg != nil { SaveImageButton(title: "บันทึก QR") { await holder.snapshot() }.buttonStyle(WideButton(kind: .soft, height: 46, size: 15)) }
-                            CopyButton(text: String(format: detail.order.total % 100 == 0 ? "%.0f" : "%.2f", Double(detail.order.total) / 100), title: "คัดลอกยอด").buttonStyle(WideButton(kind: .soft, height: 46, size: 15))
-                        }
-                    }
+                PayToView(
+                    to: detail.payTo, qrPath: live ? "/orders/\(detail.order.id)/qr" : nil, amount: detail.order.total, name: detail.shop.promptpayName, hint: detail.promptpayHint,
+                    shopName: detail.shop.name, code: detail.order.code, side: side, way: $way
+                ) {
+                    NoteBox(text: "QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", tone: .warn)
+                    NewQRButton(detail: detail) { Task { await reload() } }
                 }
                 .padding(22)
                 .frame(maxWidth: .infinity, minHeight: g.size.height)
@@ -99,11 +75,6 @@ private struct QRPanel: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .panel()
-        .task(id: live) {
-            guard live else { svg = nil; return }
-            guard svg == nil else { return }
-            if let (data, _) = try? await APIClient.shared.raw("/orders/\(detail.order.id)/qr.svg") { svg = String(data: data, encoding: .utf8) }
-        }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)

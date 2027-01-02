@@ -121,6 +121,7 @@ private struct SettingsForm: View {
                 methods
                 fees
             case .pay:
+                PayWaysCard { await payouts.load() }
                 pay.task { await payouts.load() }
                 SlipBankCard()
                 PayShopCard()

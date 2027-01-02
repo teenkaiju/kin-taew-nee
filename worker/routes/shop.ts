@@ -13,6 +13,7 @@ import type { AppEnv, Env, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
+import { bankAccountOf, BANKS, isBank, readPayWays } from "../../shared/banks.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
 import { ORDER_MOVED } from "../services/orders.ts";
@@ -97,6 +98,10 @@ function shopView(s: Shop) {
 const HELP_HIDDEN = [
   "promptpay_id",
   "promptpay_name",
+  "pay_ways",
+  "bank_code",
+  "bank_account",
+  "bank_holder",
   "token_balance",
   "fee_overdue",
   "free_until",
@@ -115,6 +120,7 @@ function viewFor(c: Context<AppEnv>, s: Shop) {
 const seesMoney = (c: Context<AppEnv>) => !c.var.help && !isStaffOnly(c);
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const digitsOf = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
 const coord = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 shop.get("/", async (c) => {
@@ -301,6 +307,25 @@ shop.patch("/", withShop, async (c) => {
       setLast("closed_until", want === "paused" ? PAUSED_UNTIL : 0);
     }
   }
+  // วิธีรับเงิน (เจ้าของเท่านั้น): เปิดอย่างน้อย 1 แบบ · เลขบัญชีใช้ได้เมื่อใส่ธนาคาร เลข และชื่อครบ
+  const bankIn = "bank_code" in b || "bank_account" in b || "bank_holder" in b;
+  if (bankIn) {
+    const code = "bank_code" in b ? b.bank_code : s.bank_code;
+    const account = bankAccountOf("bank_account" in b ? b.bank_account : s.bank_account);
+    const holder = "bank_holder" in b ? str(b.bank_holder, 80) : (s.bank_holder ?? "");
+    if (!isBank(code)) return c.json({ error: "เลือกธนาคารก่อน" }, 400);
+    if (!account) return c.json({ error: "เลขบัญชีต้องเป็นตัวเลข 10 ถึง 15 หลัก" }, 400);
+    if (!holder) return c.json({ error: "ใส่ชื่อบัญชีให้ตรงกับสมุดบัญชี" }, 400);
+    set("bank_code", code);
+    set("bank_account", await seal(c.env, account));
+    set("bank_holder", holder);
+  }
+  if ("pay_ways" in b) {
+    const ways = readPayWays(b.pay_ways);
+    if (!ways.length) return c.json({ error: "เปิดวิธีรับเงินอย่างน้อย 1 แบบ" }, 400);
+    if (ways.includes("bank") && !bankIn && !s.bank_account) return c.json({ error: "ใส่บัญชีธนาคารก่อนเปิดแบบเลขบัญชี" }, 400);
+    set("pay_ways", ways.join(","));
+  }
   for (const k of ["accept_pickup", "accept_delivery", "accept_dinein", "payshop_pickup", "payshop_dinein"]) if (k in b) set(k, b[k] ? 1 : 0);
   if ("payshop_enabled" in b) {
     if (b.payshop_enabled && !s.payshop_qr_key) return c.json({ error: "ใส่รูป QR ถุงเงินของร้านก่อนเปิดจ่ายผ่านเป๋าตัง" }, 400);
@@ -329,6 +354,17 @@ shop.patch("/", withShop, async (c) => {
   if (("promptpay_id" in b || "promptpay_name" in b) && !samePayout(was, is)) {
     await forgetPayees(c.env, s.id);
     await logPayoutChange(c, s, { kind: "promptpay", old_id: was.id, new_id: is.id, old_name: was.name, new_name: is.name });
+  }
+  if (bankIn && (digitsOf(s.bank_account) !== digitsOf(after.bank_account) || s.bank_code !== after.bank_code || s.bank_holder !== after.bank_holder)) {
+    await forgetPayees(c.env, s.id);
+    const label = (x: Shop) => [BANKS.find((k) => k.code === x.bank_code)?.name, x.bank_holder].filter(Boolean).join(" · ");
+    await logPayoutChange(c, s, {
+      kind: "bank",
+      old_id: s.bank_account ?? undefined,
+      new_id: after.bank_account ?? undefined,
+      old_name: s.bank_account ? label(s) : undefined,
+      new_name: label(after),
+    });
   }
   return c.json({ shop: viewFor(c, after) });
 });

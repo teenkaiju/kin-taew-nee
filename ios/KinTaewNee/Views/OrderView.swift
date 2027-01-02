@@ -331,8 +331,7 @@ struct PromptPayBlock: View {
     let detail: OrderDetail
     let left: Int
     let onDone: () -> Void
-    @State private var svg: String?
-    @State private var qrView = WebHolder()
+    @State private var way = PayWay.qr
     @State private var pick: PhotosPickerItem?
     @State private var busy: String?
     @StateObject private var press = Press()
@@ -350,17 +349,11 @@ struct PromptPayBlock: View {
                 }
                 .padding(12)
                 .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: Theme.radius))
-                Text("ยอดชำระ \(baht(detail.order.total))").font(.kTitle3.bold())
-                ZStack {
-                    if let svg { SVGView(svg: svg, holder: qrView) } else { ProgressView() }
-                }
-                .frame(width: 240, height: 240)
-                .accessibilityLabel("QR พร้อมเพย์ ยอด \(baht(detail.order.total))")
-                if svg != nil { SaveImageButton(title: "บันทึก QR") { await qrView.snapshot() } }
-                if let name = detail.shop.promptpayName { Text("ชื่อบัญชี: \(name)").font(.kSubheadline) }
-                if let hint = detail.promptpayHint { Text("พร้อมเพย์ \(hint)").font(.kFootnote).foregroundStyle(Theme.muted) }
-                Text("แคปหน้าจอ QR แล้วสแกนจ่ายในแอปธนาคาร จากนั้นแนบสลิปที่นี่").font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            } else {
+            }
+            PayToView(
+                to: detail.payTo, qrPath: qrLive ? "/orders/\(detail.order.id)/qr" : nil, amount: detail.order.total, name: detail.shop.promptpayName, hint: detail.promptpayHint,
+                shopName: detail.shop.name, code: detail.order.code, way: $way
+            ) {
                 NoteBox(text: "QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", tone: .warn)
                 NewQRButton(detail: detail, onDone: onDone)
             }
@@ -375,12 +368,6 @@ struct PromptPayBlock: View {
         }
         .frame(maxWidth: .infinity)
         .card()
-        .task(id: qrLive) {
-            // หมดอายุแล้วทิ้งรูปเดิม ขอ QR ใหม่จะได้โหลดรูปใหม่
-            guard qrLive else { svg = nil; return }
-            guard svg == nil else { return }
-            if let (data, _) = try? await APIClient.shared.raw("/orders/\(detail.order.id)/qr.svg") { svg = String(data: data, encoding: .utf8) }
-        }
         .slipAsk(detail.order.id, $pick)
         .onChange(of: pick) { _, item in
             guard let item else { return }

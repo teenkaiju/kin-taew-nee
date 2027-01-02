@@ -1,4 +1,5 @@
 /** จ่ายเงินบนจอกว้าง (แบบ C2-Pay): QR | ขั้นตอนและช่องแนบสลิป | ออเดอร์นี้ · แนบจากมือถือบัญชีเดียวกันก็ได้ หน้านี้อัปเดตเอง */
+import { PayTo } from "@/components/PayTo.tsx";
 import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { baht, METHOD_TH } from "@/lib/api.ts";
@@ -6,11 +7,10 @@ import { Link, navigate } from "@/app/router.tsx";
 import { uploadSlip } from "@/lib/image.ts";
 import { t } from "@/lib/i18n.ts";
 import { customerSound } from "@/lib/sound.ts";
-import { CopyIcon, useCopied } from "@/lib/transitions.tsx";
 import { useRoomy } from "@/lib/use-wide.ts";
 import { ErrorBox } from "@/components/ui.tsx";
 import { TwoPinMap } from "@/components/MapPicker.tsx";
-import { PayShopBlock, SaveQrButton, type OrderData } from "@/features/customer/pages/OrderPage.tsx";
+import { PayShopBlock, type OrderData } from "@/features/customer/pages/OrderPage.tsx";
 import { OrderLines, pointsOf } from "./OrderLines.tsx";
 import { Mark, WideHead, WideIcon } from "./kit.tsx";
 
@@ -61,41 +61,21 @@ export function WidePay({ data, reload }: { data: OrderData; reload: () => void 
 
 function QrPanel({ data, live, reload }: { data: OrderData; live: boolean; reload: () => void }) {
   const { order, shop, promptpay_hint } = data;
-  const { copied, mark } = useCopied();
-  const amount = (order.total / 100).toFixed(order.total % 100 ? 2 : 0);
   return (
     <section className="w-panel w-qr">
-      <span className="muted">{t("ยอดที่ต้องโอน")}</span>
-      <strong className="sum">{baht(order.total)}</strong>
-      {live ? (
-        <img className="w-qr-img" src={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
-      ) : (
+      <PayTo
+        to={data.pay_to}
+        qr={live ? `/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}` : null}
+        amount={order.total}
+        name={shop.promptpay_name}
+        hint={promptpay_hint}
+        shopName={shop.name}
+        code={order.code}
+        file={`qr-${order.code}`}
+      >
         <div className="w-note">{t("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}</div>
-      )}
+      </PayTo>
       {!live && data.live?.renew && <NewQr orderId={order.id} onDone={reload} />}
-      <strong className="who">{shop.promptpay_name}</strong>
-      <span className="muted">
-        {shop.name} {t("พร้อมเพย์")} {promptpay_hint}
-      </span>
-      {live && (
-        <div className="w-qr-acts">
-          <SaveQrButton url={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} name={`qr-${order.code}`} />
-          <button
-            type="button"
-            className="btn"
-            aria-live="polite"
-            onClick={() =>
-              navigator.clipboard.writeText(amount).then(
-                () => mark("amount"),
-                () => {}
-              )
-            }
-          >
-            <CopyIcon copied={copied("amount")} />
-            {copied("amount") ? t("คัดลอกแล้ว") : t("คัดลอกยอด")}
-          </button>
-        </div>
-      )}
     </section>
   );
 }

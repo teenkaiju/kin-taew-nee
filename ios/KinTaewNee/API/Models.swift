@@ -376,6 +376,8 @@ struct OrderDetail: Decodable {
     var shopNotes: [ShopNote]? = nil
     let shop: ShopInfo
     let promptpayHint: String?
+    /// ช่องทางโอนที่ร้านเปิดไว้ (มีเฉพาะตอนยังมียอดต้องจ่าย)
+    var payTo: PayToInfo? = nil
     let refund: Refund?
     /// กินที่ร้าน: ทุกรอบของโต๊ะนี้
     let rounds: [Round]?
