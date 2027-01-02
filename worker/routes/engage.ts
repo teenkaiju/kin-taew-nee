@@ -9,6 +9,8 @@ import { mayUnsend, OWN_UNSEND_SEC } from "../services/unsend.ts";
 import { searchFood, suggestFood } from "../../shared/food-search.ts";
 import { likedMenus, REVIEW_MENU_SQL, reviewCounts, reviewSummary } from "../services/shop-front.ts";
 import { foodIndex } from "../services/food-index.ts";
+import { sponsoredBudgets } from "../services/ads.ts";
+import { pickSearchAds } from "../../shared/search-ads.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
 import { openChatRows, openMeta } from "../lib/chat-crypt.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
@@ -751,7 +753,16 @@ engage.get("/search", async (c) => {
   if (!q) return c.json({ items: [], query: { text: "", fixed: false }, results: [], similar: [], suggest: suggestFood("", shops, menus) });
   const r = searchFood(q, shops, menus);
   const brief = (id: string) => rows.get(id)!;
+  const ready = new Set(shops.filter((s) => s.ready).map((s) => s.id));
+  const ads = pickSearchAds(
+    q,
+    r.shops.map((s) => s.id),
+    await sponsoredBudgets(c.env),
+    (id) => ready.has(id)
+  );
   return c.json({
+    /** การ์ดโฆษณาเหนือผลค้นหา ต้องมีป้าย "โฆษณา" ทุกใบ */
+    ads,
     items: r.items.slice(0, 40).map(brief),
     query: { text: r.query.text, fixed: r.query.fixed },
     results: r.shops.slice(0, 40).map((s) => ({ shop_id: s.id, score: s.score, named: s.named, count: s.items.length, items: s.items.slice(0, 6).map(brief) })),

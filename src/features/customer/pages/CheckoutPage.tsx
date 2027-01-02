@@ -73,6 +73,9 @@ function useCheckout(shopId: string) {
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [note, setNote] = useState("");
   const [phone, setPhone] = useState("");
+  /** เบอร์ที่จำไว้ในบัญชี · แก้เบอร์ในช่องแล้ว ช่องติ๊ก "จำเบอร์นี้" ขึ้นอีกครั้ง */
+  const [savedPhone, setSavedPhone] = useState<string | null>(null);
+  const [keepPhone, setKeepPhone] = useState(false);
   const [table, setTable] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -99,6 +102,15 @@ function useCheckout(shopId: string) {
     if (!userId) return;
     api<{ diet: Diet }>("/account/diet")
       .then((r) => setDietText(dietSummary(r.diet)))
+      .catch(() => {});
+  }, [userId]);
+  useEffect(() => {
+    if (!userId) return;
+    api<{ phone: string | null }>("/account/phone")
+      .then((r) => {
+        setSavedPhone(r.phone);
+        if (r.phone) setPhone((p) => p || r.phone!);
+      })
       .catch(() => {});
   }, [userId]);
   // ที่อยู่ที่บันทึกไว้ (/account/addresses) · ร้านส่ง: เลือกที่อยู่ค่าเริ่มต้นให้ก่อน เปลี่ยนเป็นที่อื่นหรือปักหมุดเองได้
@@ -268,6 +280,8 @@ function useCheckout(shopId: string) {
     };
   }, [method, pin, addrId]);
 
+  /** ถามว่าจะจำไหม: เบอร์มือถือครบ 10 หลัก และไม่ใช่เบอร์ที่จำไว้แล้ว */
+  const canKeepPhone = !!userId && /^0[689]\d{8}$/.test(phone.replace(/\D/g, "")) && phone.replace(/\D/g, "") !== savedPhone;
   async function placeOrder() {
     if (!me?.user) return setAskLogin(true);
     if (busy) return;
@@ -281,6 +295,7 @@ function useCheckout(shopId: string) {
             items,
             method,
             phone,
+            ...(method === "delivery" && keepPhone && canKeepPhone ? { savePhone: true } : {}),
             note: method === "delivery" ? tidyNote(note) : note,
             ...(method === "delivery" && !savedAddr && place.trim() ? { placeBy: placeBy.current?.by ?? "typed" } : {}),
             tableLabel: table,
@@ -362,6 +377,9 @@ function useCheckout(shopId: string) {
     setNote,
     phone,
     setPhone,
+    canKeepPhone,
+    keepPhone,
+    setKeepPhone,
     table,
     setTable,
     addresses,
@@ -411,6 +429,20 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const f = useCheckout(shopId);
   if (!f.data && !f.error) return <Loading />;
   return wide ? <WideCart f={f} /> : <PhoneCart f={f} />;
+}
+
+/** จำเบอร์ไว้ใช้ครั้งหน้า: ไม่ติ๊กไว้ก่อน ลูกค้าติ๊กเอง (เจ้าของสั่ง 2 ม.ค. 2570) */
+export function KeepPhone({ f }: { f: Checkout }) {
+  if (!f.canKeepPhone) return null;
+  return (
+    <label className="keep-phone">
+      <input type="checkbox" checked={f.keepPhone} onChange={(e) => f.setKeepPhone(e.target.checked)} />
+      <span>
+        {t("จำเบอร์นี้ไว้ใช้ครั้งหน้า")}
+        <small>{t("แก้หรือลบได้ในหน้าบัญชี")}</small>
+      </span>
+    </label>
+  );
 }
 
 /** ส่วนของฟอร์มสั่งในแผ่นบนจอกว้าง (WideCart): how = วิธีรับ จุดส่ง เวลา วิธีจ่าย · code = โค้ดส่วนลด */
@@ -529,6 +561,7 @@ export function CheckoutForm({ f, only }: { f: Checkout; only: "how" | "code" })
             {t("เบอร์โทร")}
             <input className="input" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </label>
+          <KeepPhone f={f} />
         </div>
       )}
       {method === "dinein" && (

@@ -128,3 +128,161 @@
   font-size: 14px;
   font-weight: 600;
 }
+
+/* แจ้งว่าแอปมีปัญหา (ลูกค้าและร้าน) */
+.ar {
+  display: grid;
+  gap: 16px;
+}
+.ar fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.ar legend,
+.ar-field > span,
+.ar-ask {
+  margin: 0;
+  padding: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ar-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ar-kinds label {
+  position: relative;
+  cursor: pointer;
+}
+.ar-kinds input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+}
+.ar-kinds span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #fff;
+  font-size: 15px;
+}
+.ar-kinds input:checked + span {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.ar-kinds input:focus-visible + span {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.ar-field {
+  display: grid;
+}
+.ar-photos {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  gap: 10px;
+}
+.ar-photos li {
+  position: relative;
+}
+.ar-photos img {
+  width: 76px;
+  height: 100px;
+  border-radius: 12px;
+  object-fit: cover;
+  display: block;
+}
+.ar-photos button {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 44px;
+  height: 44px;
+  margin: -8px;
+  border: 10px solid transparent;
+  border-radius: 22px;
+  background: var(--ink) padding-box;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ar-add {
+  width: 100%;
+  min-height: 48px;
+  border: 1px dashed #a3a3a3;
+  border-radius: 14px;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ar-device {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  cursor: pointer;
+}
+.ar-device input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  accent-color: var(--brand);
+}
+.ar-device span {
+  font-size: 15px;
+}
+.ar-device small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ar-send {
+  min-height: 52px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ar-send:disabled {
+  opacity: 0.6;
+}
+
+/* จำเบอร์ไว้ใช้ครั้งหน้า */
+.keep-phone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.keep-phone input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.keep-phone small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}

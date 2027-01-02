@@ -18,6 +18,9 @@ struct CheckoutView: View {
     /// ชื่อจุดส่งมาจากไหน (หน้าที่อยู่ของมือถือบอกมา)
     @State var placeBy: PlaceNamer.Source?
     @State var phone = ""
+    /// เบอร์ที่จำไว้ในบัญชี · แก้เบอร์ในช่องแล้ว ช่องติ๊ก "จำเบอร์นี้" ขึ้นอีกครั้ง
+    @State var savedPhone: String?
+    @State var keepPhone = false
     @State var table = ""
     @State var codeInput = ""
     @State var code: String?
@@ -109,6 +112,7 @@ struct CheckoutView: View {
     var body: some View {
         Group { if panel { panelBody } else if screen.wide { form } else { phoneCart } }
         .task { await loadShop() }
+        .notePage("ตะกร้า")
         // โค้ดที่กด "ใช้" มาจากหน้าร้าน · เอาออกหรือเปลี่ยนที่นี่ หน้าร้านเปลี่ยนตาม
         .onAppear { if code == nil { code = cart.code(shopId) } }
         .onChange(of: code) { _, c in cart.useCode(shopId, c) }
@@ -117,6 +121,8 @@ struct CheckoutView: View {
             diet = await DietStore.load() ?? DietInfo()
             addresses = (try? await APIClient.shared.getIfAvailable("/account/addresses", as: AddressesResponse.self))?.addresses ?? []
             if method == "delivery" { pickDefaultAddress() }
+            savedPhone = await SavedPhone.load()
+            if phone.isEmpty, let savedPhone { phone = savedPhone }
         }
         .task(id: quoteKey) { await loadQuote() }
         .task(id: "\(slotsOn)|\(whenSlot)") {
@@ -234,6 +240,7 @@ struct CheckoutView: View {
                 }
                 TextField("ชั้น ห้อง หรือจุดสังเกต (ไม่บังคับ)", text: dropMore)
                 TextField("เบอร์โทรให้ร้านติดต่อ", text: $phone).keyboardType(.phonePad)
+                KeepPhone(phone: phone, saved: savedPhone, on: $keepPhone)
                 if let d = data?.shop.delivery?.text, !d.isEmpty { Text(d).font(.kFootnote).foregroundStyle(Theme.muted) }
             case "dinein":
                 TextField("เลขโต๊ะ", text: $table)
@@ -424,6 +431,7 @@ struct CheckoutView: View {
         do {
             let body = requestBody(extra: [
                 "phone": method == "delivery" ? phone : nil,
+                "savePhone": method == "delivery" && keepPhone && SavedPhone.asks(phone, saved: savedPhone) ? true : nil,
                 "note": note.isEmpty ? nil : note,
                 "placeBy": method == "delivery" && savedAddress == nil ? (placeBy ?? namer.source(of: dropName.wrappedValue))?.rawValue : nil,
                 "tableLabel": method == "dinein" ? table : nil,

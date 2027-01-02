@@ -21,6 +21,7 @@ import { bkkYmd, closureOn, methodsOff, parseClosures, partClosureAt } from "../
 import { unseal } from "../lib/vault.ts";
 import { getSlip, thumbKeys } from "../services/storage.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
+import { mobileOf, savePhone } from "../services/saved-phone.ts";
 import { markAdOrder, markBannerOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { chatGate } from "./engage.ts";
@@ -230,6 +231,9 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   const saved = await saveOrder(c.env, { input, cart: r, user, phone, pickupAt, t });
   if (!saved) return c.json({ error: "โค้ดนี้มีคนใช้ครบแล้ว" }, 409);
   const { id, code, free } = saved;
+  // ลูกค้าติ๊ก "จำเบอร์นี้ไว้ใช้ครั้งหน้า" · จำเมื่อสั่งสำเร็จเท่านั้น พลาดก็ไม่กระทบออเดอร์
+  const keep = input.savePhone === true && !user.is_demo ? mobileOf(phone) : null;
+  if (keep) c.executionCtx.waitUntil(savePhone(c.env, user.id, keep).catch((e) => console.error("save phone", String(e))));
   // กดแบนเนอร์ร้านนี้มาวันนี้ = คนที่สั่งจากแบนเนอร์ (สถิติอย่างเดียว ไม่คิดเงิน)
   c.executionCtx.waitUntil(
     deviceOf(c)

@@ -47,6 +47,7 @@ struct SearchPage: View {
         .background(Theme.bgSoft)
         .toolbar(.hidden, for: .navigationBar)
         .swipeBack()
+        .notePage("ค้นหา")
         .onAppear {
             if q.isEmpty { typing = true }
             // ไม่ผูกกับ .task: ระหว่างหน้ากำลังเลื่อนเข้า งานใน .task ถูกยกเลิกได้แล้วหมวดจะไม่ขึ้น
@@ -95,7 +96,7 @@ struct SearchPage: View {
             pills(recent)
         }
         if !groups.isEmpty {
-            Text("วันนี้กินอะไรดี?").font(.kHeadline).foregroundStyle(Theme.ink).padding(.top, 8)
+            Text("หมวดอาหาร").font(.kHeadline).foregroundStyle(Theme.ink).padding(.top, 8)
             pills(groups.map(\.text))
         }
     }
@@ -184,6 +185,13 @@ struct SearchPage: View {
         } else if let found {
             let rows = self.list
             SearchNote(found: found, count: rows.count)
+            ForEach(found.adShops(shops.filter { !deliver || $0.methods.delivery }, loc: loc).map { AdSlot(shop: $0) }) { slot in
+                FoundShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), hit: nil, fav: favorites.ids.contains(slot.shop.id), ad: true) {
+                    if session.isLoggedIn { favorites.toggle(slot.shop.id) } else { showLogin = true }
+                }
+                .simultaneousGesture(TapGesture().onEnded { Ads.tapAdCard(slot.shop.id) })
+                .onAppear { Ads.seeAdCard(slot.shop.id) }
+            }
             ForEach(rows) { s in
                 FoundShopCard(shop: s, distance: loc.distanceText(lat: s.lat, lng: s.lng), hit: found.hit(s.id), fav: favorites.ids.contains(s.id)) {
                     if session.isLoggedIn { favorites.toggle(s.id) } else { showLogin = true }

@@ -4,7 +4,13 @@ import type { CaseInfo } from "@/components/CaseHelp.tsx";
 import { t } from "@/lib/i18n.ts";
 
 export type Box = "open" | "closed";
-export type CaseCols = { case_no?: number | null; case_title?: string | null; case_closed_at?: number | null; case_stars?: number | null };
+export type CaseCols = {
+  case_no?: number | null;
+  case_title?: string | null;
+  case_topic?: string | null;
+  case_closed_at?: number | null;
+  case_stars?: number | null;
+};
 /** ปิดแล้วแต่ยังมีข้อความที่ไม่ได้อ่าน = อยู่กล่องเปิด กันตกหล่น */
 export const inBox = (c: CaseCols & { unread?: number }, box: Box) => (c.case_closed_at != null && !c.unread) === (box === "closed");
 

@@ -81,6 +81,7 @@ struct OrderView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Theme.bgSoft)
+        .notePage("ออเดอร์")
         .navigationTitle(data.map { "ออเดอร์ #\($0.order.code)" } ?? "ออเดอร์")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

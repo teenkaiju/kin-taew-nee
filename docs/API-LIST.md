@@ -27,6 +27,9 @@
 | GET | `/account/invite` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
 | GET | `/account/notify-prefs` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
 | PUT | `/account/notify-prefs` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
+| GET | `/account/phone` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` |  |
+| PUT | `/account/phone` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` |  |
+| DELETE | `/account/phone` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` |  |
 | GET | `/account/problems` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
 | POST | `/account/profile` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` | ✓ |
 | GET | `/account/refund-account` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` | ✓ |
@@ -441,6 +444,7 @@
 | POST | `/team-chat/cases/:no/rate` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | DELETE | `/team-chat/chat` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | POST | `/team-chat/messages` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
+| POST | `/team-chat/photo` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` |  |
 | GET | `/team-chat/photos/:id` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | GET | `/team-chat/ws` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | GET | `/widget` | ทุกคน | `routes/widget.ts` | ✓ |

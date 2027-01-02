@@ -180,7 +180,7 @@ struct HomeView: View {
 
     private var greeting: String {
         let open = shops?.filter(\.isOpen).count ?? 0
-        return shops == nil ? "วันนี้กินอะไรดี?" : open > 0 ? "วันนี้กินอะไรดี? เปิดอยู่ \(open) ร้าน" : "ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้"
+        return shops == nil ? "ร้านแถวนี้" : open > 0 ? "ร้านแถวนี้ เปิดอยู่ \(open) ร้าน" : "ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้"
     }
 
     private var filtered: Bool { openOnly || favOnly || sortBy != "auto" }
@@ -364,7 +364,7 @@ struct HomeView: View {
             // (รูปบนการ์ดย่อแล้วจึงไม่กินหน่วยความจำ · ถ้าร้านเกินหลักร้อยค่อยแบ่งหน้า)
             let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 340, spacing: 12, most: 3)) : AnyLayout(VStackLayout(spacing: 12))
             layout {
-                ForEach((searching && found?.isEmpty != false ? [] : adShops(shown)).map { s in AdSlot(shop: s) }) { slot in
+                ForEach((searching ? found?.adShops(shops ?? [], loc: loc) ?? [] : adShops(shown)).map { s in AdSlot(shop: s) }) { slot in
                     FoundShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), hit: nil, fav: favorites.ids.contains(slot.shop.id), ad: true) {
                         if session.isLoggedIn { favorites.toggle(slot.shop.id) } else { showLogin = true }
                     }
@@ -519,7 +519,7 @@ extension HomeView {
 }
 
 /// ช่องการ์ดโฆษณา (id แยกจากการ์ดปกติของร้านเดียวกัน)
-private struct AdSlot: Identifiable {
+struct AdSlot: Identifiable {
     let shop: ShopSummary
     var id: String { "ad-" + shop.id }
 }

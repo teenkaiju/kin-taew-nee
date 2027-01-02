@@ -1,3 +1,4 @@
+import { notePage } from "@/lib/last-page.ts";
 import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
@@ -70,6 +71,7 @@ const pages = {
   AccountNotifyPage: () => import("@/features/customer/pages/AccountNotifyPage.tsx"),
   AccountLinkedPage: () => import("@/features/customer/pages/AccountLinkedPage.tsx"),
   AccountBlockedPage: () => import("@/features/customer/pages/AccountBlockedPage.tsx"),
+  ReportPage: () => import("@/features/customer/pages/ReportPage.tsx"),
   ProblemPage: () => import("@/features/customer/pages/ProblemPage.tsx"),
   PaymentsPage: () => import("@/features/customer/pages/PaymentsPage.tsx"),
   ReceiptPage: () => import("@/features/customer/pages/ReceiptPage.tsx"),
@@ -78,6 +80,7 @@ const pages = {
 const WideOrders = lazy(() => import("@/features/customer/wide/WideOrders.tsx"));
 const WideReceipts = lazy(() => import("@/features/customer/wide/WideReceipts.tsx"));
 const LoginPage = lazy(pages.LoginPage);
+const ReportPage = lazy(pages.ReportPage);
 const CheckoutPage = lazy(pages.CheckoutPage);
 const PromosPage = lazy(pages.PromosPage);
 const ShopInfoPage = lazy(pages.ShopInfoPage);
@@ -252,6 +255,7 @@ const OPEN_PAGES = /^\/($|s\/|search|spin|privacy|terms)/;
 
 function Routes({ path }: { path: string }) {
   const { me, offline, reload } = useSession();
+  notePage(path);
   const gate = Gate({ path });
   if (gate) return gate;
   if (!me && offline && !OPEN_PAGES.test(path)) return <LoadError message={OFFLINE} onRetry={reload} />;
@@ -281,6 +285,8 @@ function Routes({ path }: { path: string }) {
   if (path === "/chats") return <ChatsPage />;
   if (path === "/chat/team") return <TeamChatPage />;
   if ((m = match("/chat/:id", path))) return <ChatRoomPage orderId={m.id} />;
+  if (path === "/report") return <ReportPage />;
+  if (path === "/report/app") return <ReportPage app />;
   if (path === "/search") return <SearchPage />;
   if (path === "/spin") return <SpinPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;

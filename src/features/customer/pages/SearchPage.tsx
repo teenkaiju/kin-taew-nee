@@ -8,6 +8,8 @@ import { fetchRecent, last } from "@/lib/recent.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { LoadError } from "@/components/ui.tsx";
+import { adsFor, seeAdCards, trackAdClick } from "@/lib/ad-cards.ts";
+import { markFromAd } from "@/lib/ad-source.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { useFavorites } from "@/lib/favorites.ts";
 import { SkeletonList } from "@/lib/motion.tsx";
@@ -102,6 +104,18 @@ export default function SearchPage() {
         ),
     [shops, found, openOnly, deliver, near, loc]
   );
+  const ads = useMemo(
+    () =>
+      found
+        ? adsFor(
+            found,
+            (shops ?? []).filter((s) => !deliver || s.methods.delivery),
+            loc
+          )
+        : [],
+    [found, shops, deliver, loc]
+  );
+  useEffect(() => seeAdCards(ads.map((s) => s.id)), [ads]);
   const chip = (label: string, on: boolean, tap: () => void) => (
     <button type="button" className={`chip${on ? " on" : ""}`} aria-pressed={on} onClick={tap}>
       {label}
@@ -186,7 +200,7 @@ export default function SearchPage() {
               {suggest.length > 0 && (
                 <section>
                   <div className="ph-words-head">
-                    <h2>{t("วันนี้กินอะไรดี?")}</h2>
+                    <h2>{t("หมวดอาหาร")}</h2>
                   </div>
                   <div className="ph-words">
                     {suggest.map((s) => (
@@ -223,6 +237,18 @@ export default function SearchPage() {
             <>
               <SearchNote found={found} count={list.length} />
               <div className="stack">
+                {ads.map((s) => (
+                  <ShopCard
+                    key={`ad-${s.id}`}
+                    shop={s}
+                    ad
+                    distance={distanceTo(loc, s)?.text ?? null}
+                    onOpen={() => (trackAdClick(s.id), markFromAd(s.id))}
+                    fav={favs.ids.has(s.id)}
+                    onFav={() => favs.toggle(s.id)}
+                    onShowFavs={() => navigate("/account/favorites")}
+                  />
+                ))}
                 {list.map(({ s, dist }) => (
                   <ShopCard
                     key={s.id}

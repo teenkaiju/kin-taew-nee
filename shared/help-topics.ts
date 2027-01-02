@@ -6,6 +6,14 @@
 export type HelpAnswer = { q: string; steps: string[]; url?: string; go?: string };
 export type HelpTopic = { id: string; icon: "money" | "orders" | "menu" | "clock" | "bell" | "account" | "chat"; title: string; answers: HelpAnswer[] };
 
+/** แอปหรือเว็บมีปัญหาเอง (เจ้าของสั่ง 2 ม.ค. 2570) · ไม่มีวิธีแก้สำเร็จรูป แอปรุ่นใหม่เปิดฟอร์ม รุ่นเก่าเปิดช่องพิมพ์ถึงแอดมิน */
+const APP: HelpTopic = { id: "app", icon: "chat", title: "แอปมีปัญหา", answers: [] };
+export const APP_PROBLEMS = ["แอปค้างหรือเด้ง", "ปุ่มกดไม่ได้", "โหลดไม่ขึ้น", "แสดงผลผิด", "อื่น ๆ"] as const;
+
+/** ข้อความที่ส่งเข้าแชททีมงาน · device = ข้อมูลเครื่องที่ผู้ใช้เห็นก่อนส่งและเอาออกได้ */
+export const appReportText = (kind: string, detail: string, device: string | null) =>
+  [`แอปมีปัญหา: ${kind}`, detail.trim(), device && `ข้อมูลเครื่อง: ${device}`].filter(Boolean).join("\n").slice(0, 1000);
+
 const OTHER: HelpTopic = { id: "other", icon: "chat", title: "เรื่องอื่น", answers: [] };
 
 export const SHOP_HELP: HelpTopic[] = [
@@ -116,6 +124,7 @@ export const SHOP_HELP: HelpTopic[] = [
       { q: "แชทของลูกค้าบางคนไม่ดัง", steps: ["เปิดแชทนั้น ดูรูปกระดิ่งด้านบน ถ้ามีขีดทับแปลว่าปิดเสียงไว้ แตะเพื่อเปิด"], url: "/shop/chat", go: "ไปหน้าแชท" },
     ],
   },
+  APP,
   OTHER,
 ];
 
@@ -175,6 +184,7 @@ export const CUSTOMER_HELP: HelpTopic[] = [
       { q: "ปิดแจ้งเตือนบางอย่าง", steps: ["ไปหน้าบัญชี เลือกการแจ้งเตือน แล้วปิดหมวดที่ไม่ต้องการ"], url: "/account", go: "ไปหน้าบัญชี" },
     ],
   },
+  APP,
   OTHER,
 ];
 

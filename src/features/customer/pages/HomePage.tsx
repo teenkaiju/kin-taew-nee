@@ -22,6 +22,8 @@ import { useWide } from "@/lib/use-wide.ts";
 import { PhIcon, PhLoadError, Pinto, PullPinto, SlowNet } from "@/features/customer/phone/kit.tsx";
 import { OrderStatusBar } from "@/features/customer/phone/PhoneHome.tsx";
 import { useFinder } from "@/lib/finder.ts";
+import { readJson, writeJson } from "@/lib/json-store.ts";
+import { adsFor, seeAdCards, trackAdClick } from "@/lib/ad-cards.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
 import { queueText } from "@/lib/queue-text.ts";
 import { initialOf } from "@/lib/initial.ts";
@@ -188,7 +190,18 @@ export default function HomePage() {
     );
   }, [shops, q, found, filter, cuisine, loc, openOnly, favOnly, sortBy, favs.ids]);
   // การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงกับตัวกรอง ไม่เกิน AD_CARDS ร้าน) — คิดเงินเมื่อสั่งจากการ์ดนี้แล้วสำเร็จ
-  const adShops = useMemo(() => (none ? [] : shown.filter((s) => s.sponsored && s.is_open).slice(0, AD_CARDS)), [shown, none]);
+  // ค้นหาอยู่: เซิร์ฟเวอร์เลือกให้ (ร้านที่ตรงก่อน · shared/search-ads.ts)
+  const adShops = useMemo(
+    () =>
+      found
+        ? adsFor(
+            found,
+            (shops ?? []).filter((s) => filter === "all" || s.methods[filter]),
+            loc
+          ).map((s) => ({ ...s, dist: distanceTo(loc, s) }))
+        : shown.filter((s) => s.sponsored && s.is_open).slice(0, AD_CARDS),
+    [shown, found, shops, filter, loc]
+  );
   useEffect(() => seeAdCards(adShops.map((s) => s.id)), [adShops]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
   const sorting = openOnly || favOnly || sortBy !== "auto";
@@ -507,18 +520,6 @@ type Banner = { id: string; shop_id: string; shop_name: string; image_url: strin
 
 const FIRST_SEEN_KEY = "ktn_banner_first";
 const VIEWS_KEY = "ktn_banner_views";
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    return (JSON.parse(localStorage.getItem(key) ?? "null") as T) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-function writeJson(key: string, v: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(v));
-  } catch {}
-}
 
 /** ยอดแสดง/ยอดกดแบนเนอร์ให้ร้านดู (ไม่คิดเงิน ไม่รอผล) */
 const BANNER_EVENTS_MAX = 5;
@@ -550,35 +551,6 @@ function flushBannerViews(pending: Set<string>) {
 }
 
 const AD_CARDS = 2;
-
-/** การ์ดโฆษณาที่ขึ้นหน้าแรก: นับคนเห็นวันละครั้งต่อร้าน (ไม่คิดเงิน) */
-const SEEN_CARDS = "ktn_ad_seen";
-function seeAdCards(ids: string[]) {
-  const day = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-  const seen = readJson<{ day: string; ids: string[] }>(SEEN_CARDS, { day, ids: [] });
-  const old = seen.day === day ? seen.ids : [];
-  const fresh = ids.filter((id) => !old.includes(id));
-  if (!fresh.length) return;
-  writeJson(SEEN_CARDS, { day, ids: [...old, ...fresh] });
-  fetch("/api/ads/card-views", {
-    method: "POST",
-    keepalive: true,
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ shops: fresh }),
-  }).catch(() => {});
-}
-
-/** กดการ์ดโฆษณา: บันทึกยอดกดให้ร้านเห็น (ไม่คิดเงิน ไม่รอผล ไม่ขวางการเปิดร้าน) */
-function trackAdClick(shopId: string) {
-  fetch("/api/ads/click", {
-    method: "POST",
-    keepalive: true,
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ shopId }),
-  }).catch(() => {});
-}
 
 /**
  * แบนเนอร์โฆษณาหน้าแรก: กรอบเดียวอยู่กับที่ รูปเลื่อนเปลี่ยนอยู่ "ในกรอบ" ทุก 6 วินาที วนไม่สิ้นสุดทางเดียว

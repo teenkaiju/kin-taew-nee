@@ -112,6 +112,7 @@ export function SupportThread({
   grantCard,
   onOpenCard,
   onCalled,
+  onAppReport,
 }: {
   title: string;
   sub?: string;
@@ -141,6 +142,8 @@ export function SupportThread({
   onOpenCard?: (m: SupportMsg) => void;
   /** แอดมิน: โทรกลับร้านแล้ว */
   onCalled?: (m: SupportMsg) => void;
+  /** เลือก "แอปมีปัญหา" ในเมนูช่วยเหลือ: เปิดฟอร์ม */
+  onAppReport?: () => void;
   /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
   peerSeen?: number;
   /** สายสดของห้อง: อีกฝั่งกำลังพิมพ์ และบอกว่าเรากำลังพิมพ์ */
@@ -319,6 +322,7 @@ export function SupportThread({
               <HelpMenu
                 topics={help!}
                 onAdmin={(id) => {
+                  if (id === "app" && onAppReport) return onAppReport();
                   setTopic(id);
                   setTimeout(() => inputRef.current?.focus(), 50);
                 }}
