@@ -48,7 +48,9 @@ INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, status, created_
 INSERT INTO menu_items (id, shop_id, category_id, name, description, price, available, sort) VALUES ('ci-i1', 'demo-shop-1', 'demo-cat-1a', 'ข้าวมันไก่สับ', '', 5000, 1, 8)
  ON CONFLICT DO NOTHING;
 -- ลูกค้าแนบสลิปส่วนเพิ่มที่ร้านขอแล้ว รอร้านเช็กเงิน (#211) ออเดอร์ ci-o4
+DELETE FROM order_extras WHERE id IN ('ci-ch3');
 INSERT INTO order_extras (id, order_id, items, note, amount, status, asked_by, slip_key, slip_uploaded_at, created_at, updated_at) VALUES
  ('ci-ch3', 'ci-o4', '[]', 'น้ำจิ้มเพิ่ม 1 ถุง', 3500, 'paid_review', 'shop', 'ci/none', unixepoch() - 70, unixepoch() - 90, unixepoch() - 70);
+DELETE FROM order_messages WHERE id IN ('ci-chm3');
 INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES
  ('ci-chm3', 'ci-o4', 'shop', 'ขอเก็บเงินเพิ่ม 35฿: น้ำจิ้มเพิ่ม 1 ถุง', unixepoch() - 90, 'charge', '{"extra_id":"ci-ch3"}');
