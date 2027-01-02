@@ -22,8 +22,11 @@ final class HomeExtrasTests: XCTestCase {
     func testHomeExtras() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "หน้ามือถือ")
         continueAfterFailure = false
-        open()
-        XCTAssertTrue(app.buttons["เก็บโค้ด"].waitForExistence(timeout: 60), "หน้าต่างตอนเปิดแอปไม่ขึ้น")
+        // รูปโหลดไม่ทัน 3 วินาที = ไม่ขึ้นรอบนั้นตามกติกา (เครื่องจำลองที่เพิ่งล้างช้ามาก) จึงเปิดใหม่ได้ถึง 3 ครั้ง
+        var up = false
+        for _ in 0 ..< 3 where !up { open(); up = app.buttons["เก็บโค้ด"].waitForExistence(timeout: 30) }
+        if !up { shot("70-no-popup") }
+        XCTAssertTrue(up, "หน้าต่างตอนเปิดแอปไม่ขึ้น")
         sleep(1)
         shot("70-popup")
         app.buttons["ปิด"].firstMatch.tap()

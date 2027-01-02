@@ -154,6 +154,8 @@ final class HomeExtras: ObservableObject {
     func popup() async -> (HomePopup, UIImage?)? {
         guard !asked, !firstOpen, !fromLink else { return nil }
         asked = true
+        // ผู้ใช้เปลี่ยนหน้าระหว่างโหลด = ยังไม่นับว่าถามแล้ว กลับมาหน้าแรกค่อยถามใหม่
+        defer { if Task.isCancelled { asked = false } }
         struct Reply: Decodable { let popups: [HomePopup] }
         let store = UserDefaults.standard, day = Self.today
         guard store.string(forKey: Self.keys.day) != day, let r = try? await APIClient.shared.get("/home/popups", as: Reply.self) else { return nil }
