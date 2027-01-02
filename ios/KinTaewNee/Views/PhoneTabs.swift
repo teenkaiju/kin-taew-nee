@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// แถบล่างของมือถือ: กระจกลอยเหนือเนื้อหา มีอันเดียวอยู่นอกเนื้อหา แผ่นส้มอ่อนจึงเลื่อนไปหาแท็บที่แตะได้ · ตัวเลขเด้งเฉพาะตอนเพิ่ม
+/// แถบล่างของมือถือ: กระจกลอยเหนือเนื้อหา มีอันเดียวอยู่นอกเนื้อหา แผ่นส้มอ่อนเลื่อนไปหาแท็บที่แตะ หรือลากตามนิ้วได้ · ตัวเลขเด้งเฉพาะตอนเพิ่ม
 struct PhoneTabBar: View {
     let items: [RailItem]
     let selected: Int
@@ -9,16 +9,9 @@ struct PhoneTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        HStack(spacing: 0) { ForEach(items) { i in button(i) } }
-            .background(alignment: .topLeading) {
-                GeometryReader { g in
-                    let w = g.size.width / CGFloat(max(1, items.count))
-                    Capsule().fill(Theme.brandTint.opacity(0.85))
-                        .frame(width: max(0, w - 4), height: 52)
-                        .offset(x: w * CGFloat(items.firstIndex { $0.id == selected } ?? 0) + 2, y: 4)
-                        .animation(still ? nil : Motion.slide, value: selected)
-                }
-            }
+        GlassTabRow(count: items.count, selected: items.firstIndex { $0.id == selected } ?? 0, onPick: { onTap(items[$0].id) }) { n, lit in
+            button(items[n], lit: lit)
+        }
             .padding(.horizontal, 4)
             .frame(height: GlassBar.height)
             .glassCapsule()
@@ -32,7 +25,7 @@ struct PhoneTabBar: View {
             .accessibilityLabel("เมนูหลัก")
     }
 
-    private func button(_ i: RailItem) -> some View {
+    private func button(_ i: RailItem, lit: Bool) -> some View {
         let on = i.id == selected
         return Button { onTap(i.id) } label: {
             VStack(spacing: 3) {
@@ -40,7 +33,7 @@ struct PhoneTabBar: View {
                     .overlay(alignment: .topLeading) { TabBadge(count: i.badge).offset(x: 17, y: -6) }
                 Text(i.title).font(.noto(11, .caption2, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(on ? Theme.brandText : Theme.ink)
+            .foregroundStyle(lit ? Theme.brandText : Theme.ink)
             .padding(.top, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .contentShape(Rectangle())

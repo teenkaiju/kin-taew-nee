@@ -648,6 +648,9 @@ final class PhoneTests: XCTestCase {
         XCTAssertTrue(app.buttons["tab-ออเดอร์"].waitForExistence(timeout: 5), "ปิดหน้าออเดอร์ใหม่แล้วต้องกลับมาหน้าเดิม")
         tap(app.buttons["tab-แชท"], "แท็บแชท")
         XCTAssertTrue(app.buttons["tab-แชท"].isSelected, "สลับแท็บไม่ได้")
+        app.buttons["tab-แชท"].press(forDuration: 0.1, thenDragTo: app.buttons["tab-ออเดอร์"])
+        sleep(2)
+        XCTAssertTrue(app.buttons["tab-ออเดอร์"].isSelected, "ลากนิ้วบนแถบล่างแล้วไม่สลับแท็บ")
     }
 
     /// ใบเดียวที่จ่ายครบ (ร้าน shop2): กดรับจากหน้าเต็มจอ

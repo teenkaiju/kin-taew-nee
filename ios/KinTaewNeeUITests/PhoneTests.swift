@@ -93,10 +93,20 @@ final class PhoneTests: XCTestCase {
 
     /// แท็บของแถบล่างที่วาดเอง
     private func tab(_ title: String) {
-        let b = wait { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > app.frame.height - 120 } }
-        guard let b else { return XCTFail("ไม่เจอแท็บ \(title)") }
+        guard let b = tabButton(title) else { return XCTFail("ไม่เจอแท็บ \(title)") }
         b.tap()
         sleep(3)
+    }
+
+    private func tabButton(_ title: String) -> XCUIElement? {
+        wait { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > app.frame.height - 120 } }
+    }
+
+    /// วางนิ้วบนแท็บหนึ่งแล้วลากไปปล่อยอีกแท็บ
+    private func drag(_ from: String, to: String) {
+        guard let a = tabButton(from), let b = tabButton(to) else { return XCTFail("ไม่เจอแท็บ \(from) หรือ \(to)") }
+        a.press(forDuration: 0.1, thenDragTo: b)
+        sleep(2)
     }
 
     func testHome() {
@@ -243,6 +253,11 @@ final class PhoneTests: XCTestCase {
     func testTabs() {
         launch()
         home()
+        drag("หน้าแรก", to: "บัญชี")
+        XCTAssertTrue(tabButton("บัญชี")?.isSelected == true, "ลากนิ้วบนแถบล่างแล้วไม่สลับแท็บ")
+        shot("09-tab-drag")
+        drag("บัญชี", to: "หน้าแรก")
+        XCTAssertTrue(tabButton("หน้าแรก")?.isSelected == true, "ลากกลับแล้วไม่กลับหน้าแรก")
         tab("จับฉลาก")
         shot("10-spin")
         button("เขย่าเลย")

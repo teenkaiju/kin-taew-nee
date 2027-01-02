@@ -49,7 +49,7 @@
 
 | งาน | แอป | ต้นแบบ iOS / เว็บ | API และข้อควรรู้ |
 |---|---|---|---|
-| **แถบเมนูล่างแบบกระจกลอย** | ทั้งสอง | `GlassBar.swift` ใน `ios/` และ `ios-shop/` | ไม่ใช้ API · เนื้อหาเลื่อนใต้แถบ หน้าแรกของแท็บเว้นท้ายหน้า |
+| **แถบเมนูล่างแบบกระจกลอย** | ทั้งสอง | `GlassBar.swift` ใน `ios/` และ `ios-shop/` | ไม่ใช้ API · ลากนิ้วบนแถบ เม็ดสีวิ่งตามแล้วดีดเข้าแท็บตอนปล่อย (`GlassTabRow`) · เนื้อหาเลื่อนใต้แถบ หน้าแรกของแท็บเว้นท้ายหน้า |
 | ดาวที่ให้ไว้ในที่ผ่านมา และรูปร้านในแจ้งเตือน | ลูกค้า | `PhoneLists.swift` | `GET /orders` ช่องใหม่ `my_rating` · `GET /notifications` ช่องใหม่ `shop_id` · ว่างได้ทั้งคู่ |
 | แถบเน็ตช้า และหน้ากำลังตรวจสลิป | ลูกค้า | `Splash.swift` (`SlowNetBar`) `PhoneOrder.swift` (`SlipWait`) | #295 · ไม่มี API ใหม่ |
 | หน้าเข้าสู่ระบบชุดใหม่ 4 ส่วน | ทั้งสอง | [design/login](design/login/README.md) เป็นต้นแบบ · เว็บและ iOS ทำแล้ว ดูได้ที่ `AuthKit.swift` `EmailAuthView.swift` `EntryViews.swift` · แบ่งงานใน [Issue ป้าย `android`](https://github.com/teenkaiju/kin-taew-nee/issues?q=is%3Aopen+label%3Aandroid) | API เดิม · ไม่มีปุ่ม Apple · ข้อความข้อตกลงใหม่ยังเป็นร่าง ใช้ของเดิมไปก่อน |
