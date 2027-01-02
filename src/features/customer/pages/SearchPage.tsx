@@ -15,6 +15,7 @@ import { useFavorites } from "@/lib/favorites.ts";
 import { SkeletonList } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
 import { PhIcon } from "@/features/customer/phone/kit.tsx";
+import { PageGroups } from "@/features/customer/components/HomeGroups.tsx";
 import { ShopCard, type ShopSummary } from "@/features/customer/components/ShopCard.tsx";
 import { SearchNote } from "@/features/customer/components/SearchNote.tsx";
 import { useFoodSearch, type Suggest } from "@/lib/food-search.ts";
@@ -197,6 +198,7 @@ export default function SearchPage() {
                   </div>
                 </section>
               )}
+              <PageGroups page="search" />
               {suggest.length > 0 && (
                 <section>
                   <div className="ph-words-head">

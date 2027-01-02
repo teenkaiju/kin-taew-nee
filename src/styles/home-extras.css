@@ -1,0 +1,568 @@
+/* ของเสริมหน้าแรกที่แอดมินตั้ง (#313): แถบปักหมุด · หน้าต่างตอนเปิดแอป · ชุดการ์ด */
+
+/* ---------- แถบปักหมุด ---------- */
+.pin-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 64px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.06);
+}
+.pin-bar .go {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.go {
+  cursor: pointer;
+}
+.pin-bar .ic {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #ffede3;
+  color: #c2410c;
+  display: grid;
+  place-items: center;
+}
+.pin-bar .txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pin-bar strong {
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.pin-bar .txt span {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #55555a;
+}
+.pin-bar .x {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pin-bar.warn {
+  background: #fef3c7;
+  color: #451a03;
+}
+.pin-bar.warn .ic {
+  background: #fde68a;
+  color: #78350f;
+}
+.pin-bar.warn .txt span {
+  color: #78350f;
+}
+.pin-bar.urgent {
+  background: #b91c1c;
+  color: #fff;
+}
+.pin-bar.urgent .ic {
+  background: rgb(255 255 255 / 0.18);
+  color: #fff;
+}
+.pin-bar.urgent .txt span {
+  color: #fff;
+}
+.pin-bar.one {
+  min-height: 48px;
+  border-radius: 24px;
+}
+.pin-bar.one .go {
+  padding: 8px 14px 8px 8px;
+  gap: 10px;
+}
+.pin-bar.one .ic {
+  width: 32px;
+  height: 32px;
+}
+.pin-bar.one strong {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pin-bar.stuck {
+  position: fixed;
+  z-index: 30;
+  left: 16px;
+  right: 16px;
+  top: calc(8px + env(safe-area-inset-top));
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+}
+
+/* ---------- หน้าต่างตอนเปิดแอป ---------- */
+.pop-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.55);
+  animation: pop-fade 200ms ease-out;
+}
+.pop-wrap > div {
+  outline: none;
+  width: min(330px, 100%);
+  animation: pop-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pop-wrap.leaving {
+  opacity: 0;
+  transition: opacity 180ms ease-in;
+}
+@keyframes pop-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    transform: scale(0.94) translateY(12px);
+  }
+}
+.pop-card {
+  position: relative;
+  width: 100%;
+  border-radius: 26px;
+  overflow: hidden;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.3);
+}
+.pop-card .pic {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #f0f0f0;
+}
+.pop-card.poster .pic {
+  aspect-ratio: 3 / 4;
+}
+.pop-card .pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pop-card .tag {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.94);
+  color: #111;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.pop-card .art {
+  padding: 30px 20px 0;
+  display: flex;
+  justify-content: center;
+}
+.pop-card .words {
+  padding: 18px 20px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+}
+.pop-card h2 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.4;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.pop-card p {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #55555a;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.pop-card .main {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 18px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 26px;
+  background: #c2410c;
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pop-card .never {
+  align-self: center;
+  height: 44px;
+  margin: 6px 0 -8px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: #55555a;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pop-card .over {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+}
+.pop-card .over .never {
+  margin: 8px 0 0;
+  border-radius: 22px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+}
+.pop-card .x {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  cursor: pointer;
+}
+
+/* ---------- ชุดการ์ด ---------- */
+.hg {
+  position: relative;
+  margin: 0 -16px;
+  padding: 20px 0;
+  background: var(--g-bg);
+  color: var(--g-ink);
+}
+.w-home .hg,
+.ohg .hg {
+  margin: 0;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.hg .ad-tag {
+  position: absolute;
+  right: 12px;
+  top: 6px;
+  z-index: 1;
+}
+.hg .row {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 0 16px;
+  scroll-padding: 16px;
+  scrollbar-width: none;
+}
+.hg .row::-webkit-scrollbar {
+  display: none;
+}
+.hg .head {
+  flex: none;
+  width: 138px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.hg .head h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+.hg .head p {
+  margin: 4px 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.hg .all {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--g-ink);
+  color: var(--g-on);
+  font-size: 15px;
+  font-weight: 600;
+}
+.hg .left {
+  flex: none;
+  width: 150px;
+}
+.hg .left img,
+.hg .wide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hg .left img {
+  border-radius: 16px;
+  aspect-ratio: 450 / 660;
+}
+.hg.wide {
+  padding-top: 0;
+}
+.hg .wide {
+  display: block;
+  aspect-ratio: 1206 / 450;
+  margin-bottom: 14px;
+}
+.hg .more {
+  flex: none;
+  align-self: center;
+  padding: 12px 16px;
+  color: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hg-shop {
+  flex: none;
+  width: 164px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+  color: #111;
+}
+.hg-shop .im {
+  display: grid;
+  place-items: center;
+  height: 124px;
+  background: #f0f0f0;
+  color: var(--muted);
+  font-size: 28px;
+  font-weight: 700;
+}
+.hg-shop .im img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hg-shop .w {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 10px 12px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #55555a;
+}
+.hg-shop .w > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hg-shop strong {
+  font-size: 15px;
+  line-height: 1.45;
+  color: #111;
+}
+.hg-shop em {
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #ffede3;
+  color: #9a3412;
+  font-style: normal;
+  font-weight: 600;
+}
+.hg-tiles {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 4px 16px 6px;
+  scrollbar-width: none;
+}
+.w-home .hg-tiles {
+  margin: 0;
+  padding-inline: 0;
+}
+.hg-tiles::-webkit-scrollbar {
+  display: none;
+}
+.hg-tiles > a {
+  flex: none;
+  width: 148px;
+  min-height: 132px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border-radius: 18px;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.05);
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hg-tiles .ic {
+  width: 42px;
+  height: 42px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: var(--g-bg);
+  color: var(--g-ink);
+  display: grid;
+  place-items: center;
+}
+.hg-tiles img {
+  display: block;
+  width: calc(100% + 28px);
+  max-width: none;
+  margin: -14px -14px 10px;
+  aspect-ratio: 450 / 330;
+  object-fit: cover;
+}
+.hg-tiles strong {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.hg-tiles > a > span:last-child {
+  color: #55555a;
+}
+
+/* ---------- หน้าเฉพาะของชุด ---------- */
+.gp-head {
+  position: relative;
+  background: var(--g-bg);
+  color: var(--g-ink);
+  padding: calc(12px + env(safe-area-inset-top)) 16px 20px;
+}
+.gp-head .ph-round {
+  background: #fff;
+  color: #111;
+}
+.gp-head .in {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 16px;
+}
+.gp-head .in img {
+  width: 102px;
+  aspect-ratio: 450 / 660;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.gp-head.wide {
+  padding: 0;
+}
+.gp-head.wide .ph-round {
+  position: absolute;
+  left: 16px;
+  top: calc(12px + env(safe-area-inset-top));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+.gp-head.wide img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1206 / 450;
+  object-fit: cover;
+}
+.gp h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+.gp .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.gp .tags span {
+  padding: 5px 12px;
+  border-radius: 16px;
+  background: #fff;
+  color: #111;
+  font-size: 14px;
+  font-weight: 600;
+}
+.gp .phone-body .tags span {
+  background: #f0f0f0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop-wrap,
+  .pop-wrap > div {
+    animation: none;
+  }
+  .pop-wrap.leaving {
+    transition: none;
+  }
+}
+
+/* ---------- แถบปักหมุดในแอปร้าน ---------- */
+.sa-notice {
+  flex-basis: 100%;
+  order: 1;
+}
+.sa-head:has(.sa-notice) {
+  flex-wrap: wrap;
+}
+.sa-head .line2 {
+  order: 2;
+}
+/* จอกว้าง: รูปปกเต็มแถบอยู่ข้างการ์ดร้าน ไม่ขยายเต็มหน้า */
+.w-home .hg.wide {
+  display: flex;
+  align-items: center;
+  padding: 16px 0 16px 16px;
+}
+.w-home .hg .wide {
+  flex: none;
+  width: min(402px, 46%);
+  margin: 0;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.w-home .hg.wide .row {
+  min-width: 0;
+}

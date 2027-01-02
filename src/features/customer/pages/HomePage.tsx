@@ -30,6 +30,11 @@ import { initialOf } from "@/lib/initial.ts";
 import { ShopCard, type ShopSummary } from "@/features/customer/components/ShopCard.tsx";
 import { SearchNote } from "@/features/customer/components/SearchNote.tsx";
 import { useFoodSearch } from "@/lib/food-search.ts";
+import { useHomeExtras } from "@/lib/home-extras.ts";
+import { PinBar } from "@/components/PinBar.tsx";
+import { HomePopup } from "@/features/customer/components/HomePopup.tsx";
+import { GroupStrip, groupsAt } from "@/features/customer/components/HomeGroups.tsx";
+import type { HomeSpot } from "@shared/home-extras.ts";
 
 /** หน้าแรกบนจอกว้าง โหลดเมื่อใช้ */
 const WideHome = lazy(() => import("@/features/customer/wide/WideHome.tsx"));
@@ -88,6 +93,10 @@ export default function HomePage() {
   const [sortBy, setSortBy] = useState<SortBy>("auto");
   const [showFilters, setShowFilters] = useState(false);
   const favs = useFavorites();
+  const [extras, loadExtras] = useHomeExtras();
+  /** ชุดการ์ดที่แอดมินวางตรงจุดนี้ · เลือกหมวดหรือค้นหาอยู่ = ไม่แสดง */
+  const at = (...spots: HomeSpot[]) =>
+    !cuisine && !q && shops ? spots.flatMap((x) => groupsAt(extras.groups, "home", x)).map((g) => <GroupStrip key={g.id} g={g} shops={shops} />) : null;
   // กระดิ่ง: ส่าย 600ms ครั้งเดียวเมื่อมีแจ้งเตือนใหม่ (หรือเปิดหน้ามาแล้วมีค้างอยู่)
   const bellRef = useRef<HTMLSpanElement>(null);
   const unread = me?.unread ?? 0;
@@ -240,7 +249,10 @@ export default function HomePage() {
   if (wide)
     return (
       <Suspense fallback={<Loading />}>
+        <HomePopup />
         <WideHome
+          pin={<PinBar pin={extras.pin} />}
+          groups={at("top", "cats", "banner", "again", "spin", "popular")}
           openCount={shops && openCount}
           demo={demo}
           filter={filter}
@@ -277,7 +289,9 @@ export default function HomePage() {
   // ส่วนใต้หมวดหมู่
   const rest = (
     <>
+      {at("cats")}
       {!cuisine && bannerStrip}
+      {at("banner")}
       {!cuisine &&
         (againSlot === "show" ? (
           <OrderAgain list={again ?? []} />
@@ -286,7 +300,9 @@ export default function HomePage() {
             <div className="skel" style={{ height: slots?.again }} />
           </SlotHold>
         ))}
+      {at("again")}
       {!cuisine && <SpinEntry />}
+      {at("spin")}
       {popular.length > 1 && !cuisine && (
         <section className="stack" style={{ gap: 8 }}>
           <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
@@ -309,6 +325,7 @@ export default function HomePage() {
           </div>
         </section>
       )}
+      {at("popular")}
       <div className="section-head">
         <h2>{t("ร้านทั้งหมด")}</h2>
         {loc ? (
@@ -377,6 +394,7 @@ export default function HomePage() {
             </Link>
           )}
         </div>
+        <PinBar pin={extras.pin} />
         <div className="home-search-row">
           <Link href="/search" className="search">
             <PhIcon name="search" size={20} />
@@ -438,6 +456,7 @@ export default function HomePage() {
       {/* เน็ตหลุดและยังไม่มีร้าน: เลือกหมวดไปก็ไม่มีอะไรให้ดู ให้ปุ่มลองใหม่ขึ้นมาแทน */}
       {(ready || !error) && (
         <>
+          {ready && at("top")}
           <h2 className="home-h">{t("หมวดหมู่")}</h2>
           <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
             {HOME_CUISINES.map((c) => (
@@ -470,10 +489,11 @@ export default function HomePage() {
   );
   return (
     <div className="phone home-page">
-      <PullPinto onRefresh={() => Promise.all([loadShops(), loadBanners()])}>{body}</PullPinto>
+      <PullPinto onRefresh={() => Promise.all([loadShops(), loadBanners(), loadExtras()])}>{body}</PullPinto>
       <OrderStatusBar />
       <SlowNet waiting={!shops && !error} onRetry={() => loadShops()} />
       <TabBar active="home" />
+      <HomePopup />
     </div>
   );
 }

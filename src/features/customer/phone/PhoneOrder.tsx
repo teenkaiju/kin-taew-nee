@@ -7,6 +7,7 @@ import { PayRest } from "@/features/customer/components/PayRest.tsx";
 import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { PageGroups } from "@/features/customer/components/HomeGroups.tsx";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
@@ -322,6 +323,7 @@ function Track({ data, reload, error, problem, canReport, onChat }: Props) {
       <Items data={data} />
       {order.method === "dinein" && (data.rounds?.length ?? 0) > 0 && <TableRounds data={data} />}
       <DisputeConsent orderId={order.id} />
+      {order.status === "completed" && <PageGroups page="received" />}
       {ended && (
         <button type="button" className="ph-btn line s50" onClick={() => reorder(data)}>
           {t("สั่งอีกครั้ง")}

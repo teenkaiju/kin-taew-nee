@@ -5,6 +5,7 @@ import type { LiveState } from "@shared/live.ts";
 import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PageGroups } from "@/features/customer/components/HomeGroups.tsx";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH, OFFLINE } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
@@ -319,6 +320,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
       {order.method === "dinein" && (data.rounds?.length ?? 0) > 0 && <TableRounds data={data} />}
       <DisputeConsent orderId={order.id} />
       {order.status === "completed" && <ReviewBlock orderId={order.id} />}
+      {order.status === "completed" && <PageGroups page="received" />}
       {terminal && (
         <div className="stack" style={{ gap: 6 }}>
           <button className="btn block lg" style={{ fontWeight: 500 }} onClick={() => reorder(data)}>

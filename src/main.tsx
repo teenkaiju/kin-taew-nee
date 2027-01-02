@@ -51,6 +51,7 @@ const pages = {
   AccountPage: () => import("@/features/customer/pages/AccountPage.tsx"),
   LegalPage: () => import("@/features/customer/pages/LegalPage.tsx"),
   SearchPage: () => import("@/features/customer/pages/SearchPage.tsx"),
+  GroupPage: () => import("@/features/customer/pages/GroupPage.tsx"),
   SpinPage: () => import("@/features/customer/pages/SpinPage.tsx"),
   ChatsPage: () => import("@/features/customer/pages/ChatsPage.tsx"),
   ChatRoomPage: () => import("@/features/customer/pages/ChatRoomPage.tsx"),
@@ -91,6 +92,7 @@ const MyOrdersPage = lazy(pages.MyOrdersPage);
 const AccountPage = lazy(pages.AccountPage);
 const LegalPage = lazy(pages.LegalPage);
 const SearchPage = lazy(pages.SearchPage);
+const GroupPage = lazy(pages.GroupPage);
 const SpinPage = lazy(pages.SpinPage);
 const ChatsPage = lazy(pages.ChatsPage);
 const ChatRoomPage = lazy(pages.ChatRoomPage);
@@ -251,7 +253,7 @@ function Gate({ path }: { path: string }) {
 }
 
 /** หน้าที่ดูได้โดยไม่ต้องรู้ว่าใครเข้าสู่ระบบ (มีข้อมูลที่จำไว้ หรือบอกเรื่องเน็ตเอง) */
-const OPEN_PAGES = /^\/($|s\/|search|spin|privacy|terms)/;
+const OPEN_PAGES = /^\/($|s\/|g\/|search|spin|privacy|terms)/;
 
 function Routes({ path }: { path: string }) {
   const { me, offline, reload } = useSession();
@@ -288,6 +290,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/report") return <ReportPage />;
   if (path === "/report/app") return <ReportPage app />;
   if (path === "/search") return <SearchPage />;
+  if ((m = match("/g/:id", path))) return <GroupPage key={m.id} id={m.id} />;
   if (path === "/spin") return <SpinPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
   if ((m = match("/s/:id/ask", path))) return <AskPage shopId={m.id} />;
