@@ -94,6 +94,7 @@ enum AppFonts {
         nav.titleTextAttributes = [.font: font(17, .semibold), .foregroundColor: ink]
         nav.largeTitleTextAttributes = [.font: font(32, .bold), .foregroundColor: ink]
         UITabBarItem.appearance().setTitleTextAttributes([.font: font(10, .medium)], for: .normal)
+        UITabBarItem.appearance().badgeColor = UIColor(Theme.brand)
         UISegmentedControl.appearance().setTitleTextAttributes([.font: font(14, .medium)], for: .normal)
     }
 }

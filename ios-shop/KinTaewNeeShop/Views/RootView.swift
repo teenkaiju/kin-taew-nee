@@ -138,14 +138,16 @@ struct ShopTabs: View {
                 TabView(selection: $router.tab) {
                     ForEach(items) { i in
                         page(i.tab)
-                            .toolbar(.hidden, for: .tabBar)
+                            .toolbar(GlassBar.system && !screen.wide && atRoot(i.tab) ? .visible : .hidden, for: .tabBar)
+                            .tabItem { Label(i.title, systemImage: i.icon) }
+                            .badge(i.badge)
                             .tag(i.tab)
                     }
                 }
             }
-            // มือถือ: แถบกระจกลอยทับเนื้อหา หน้าแรกของแท็บเว้นท้ายหน้าไว้ให้แล้ว (barRoom)
+            // มือถือก่อน iOS 26: แถบกระจกลอยทับเนื้อหา หน้าแรกของแท็บเว้นท้ายหน้าไว้ให้แล้ว (barRoom)
             .overlay {
-                if showBar {
+                if showBar && !GlassBar.system {
                     PhoneBar(items: items, tab: $router.tab) { router.pop($0) }.glassDock()
                         .transition(Motion.reduced ? .opacity : .offset(y: 120).combined(with: .opacity))
                 }
@@ -179,8 +181,11 @@ struct ShopTabs: View {
 
     /// มือถือ: แถบล่างอยู่เฉพาะหน้าแรกของแท็บ
     private var showBar: Bool {
-        guard !screen.wide else { return false }
-        switch router.tab {
+        !screen.wide && atRoot(router.tab)
+    }
+
+    private func atRoot(_ tab: AppTab) -> Bool {
+        switch tab {
         case .home: return router.home.isEmpty
         case .chat: return router.chat.isEmpty
         case .menu: return router.menu.isEmpty

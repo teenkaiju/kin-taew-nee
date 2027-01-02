@@ -72,7 +72,7 @@ final class PhoneTests: XCTestCase {
         open("orders", ["-ktn.minVersion", "99"])
         see("มีแอปร้านค้าเวอร์ชันใหม่")
         XCTAssertTrue(app.buttons["อัปเดตใน App Store"].exists)
-        XCTAssertFalse(app.buttons["tab-ออเดอร์"].exists, "ยังใช้แอปเก่าต่อได้")
+        XCTAssertFalse(app.tabBars.buttons["ออเดอร์"].exists, "ยังใช้แอปเก่าต่อได้")
         shot("00b-update")
     }
 
@@ -460,7 +460,7 @@ final class PhoneTests: XCTestCase {
         shot("31-status-paused")
         tap(app.buttons["เปิดรับออเดอร์"], "เปิดรับออเดอร์บนแถบเตือน")
         XCTAssertTrue(app.buttons["shop-status"].label.contains("เปิดรับ") || app.buttons["shop-status"].label.contains("ปิดร้าน"), "กดเปิดแล้วยังขึ้นปิดชั่วคราว")
-        tap(app.buttons["tab-แจ้งเตือน"], "แท็บแจ้งเตือน")
+        tap(app.tabBars.buttons["แจ้งเตือน"], "แท็บแจ้งเตือน")
         see("เก็บไว้ 30 วัน")
         shot("32-alerts")
         tap(app.buttons["ตั้งค่าการเด้งเตือน"].firstMatch, "ตั้งค่าการเด้งเตือน")
@@ -580,8 +580,8 @@ final class PhoneTests: XCTestCase {
         open("orders", as: "shop5")
         see("งานส่งของฉัน")
         see("นำทาง")
-        XCTAssertFalse(app.buttons["tab-เมนู"].exists, "คนส่งต้องไม่เห็นเมนู")
-        XCTAssertTrue(app.buttons["tab-แชท"].exists, "คนส่งมีแท็บแชท")
+        XCTAssertFalse(app.tabBars.buttons["เมนู"].exists, "คนส่งต้องไม่เห็นเมนู")
+        XCTAssertTrue(app.tabBars.buttons["แชท"].exists, "คนส่งมีแท็บแชท")
         shot("33-jobs")
         tap(app.switches["รับงานส่ง"].firstMatch, "สวิตช์รับงานส่ง")
         see("ปิดรับงานอยู่", 10)
@@ -645,12 +645,12 @@ final class PhoneTests: XCTestCase {
         see("ดูทีหลัง")
         shot("43-left")
         tap(app.buttons["ดูทีหลัง"], "ดูทีหลัง")
-        XCTAssertTrue(app.buttons["tab-ออเดอร์"].waitForExistence(timeout: 5), "ปิดหน้าออเดอร์ใหม่แล้วต้องกลับมาหน้าเดิม")
-        tap(app.buttons["tab-แชท"], "แท็บแชท")
-        XCTAssertTrue(app.buttons["tab-แชท"].isSelected, "สลับแท็บไม่ได้")
-        app.buttons["tab-แชท"].press(forDuration: 0.1, thenDragTo: app.buttons["tab-ออเดอร์"])
+        XCTAssertTrue(app.tabBars.buttons["ออเดอร์"].waitForExistence(timeout: 5), "ปิดหน้าออเดอร์ใหม่แล้วต้องกลับมาหน้าเดิม")
+        tap(app.tabBars.buttons["แชท"], "แท็บแชท")
+        XCTAssertTrue(app.tabBars.buttons["แชท"].isSelected, "สลับแท็บไม่ได้")
+        app.tabBars.buttons["แชท"].press(forDuration: 0.1, thenDragTo: app.tabBars.buttons["ออเดอร์"])
         sleep(2)
-        XCTAssertTrue(app.buttons["tab-ออเดอร์"].isSelected, "ลากนิ้วบนแถบล่างแล้วไม่สลับแท็บ")
+        XCTAssertTrue(app.tabBars.buttons["ออเดอร์"].isSelected, "ลากนิ้วบนแถบล่างแล้วไม่สลับแท็บ")
     }
 
     /// ใบเดียวที่จ่ายครบ (ร้าน shop2): กดรับจากหน้าเต็มจอ
@@ -672,7 +672,7 @@ final class PhoneTests: XCTestCase {
         shot("45a-slip-cross")
         tap(button("เงินเข้าครบแล้ว"), "เงินเข้าครบแล้ว")
         see("รับ #A113 แล้ว")
-        XCTAssertTrue(app.buttons["tab-ออเดอร์"].waitForExistence(timeout: 5), "รับจากหน้าสลิปแล้วต้องกลับหน้าออเดอร์")
+        XCTAssertTrue(app.tabBars.buttons["ออเดอร์"].waitForExistence(timeout: 5), "รับจากหน้าสลิปแล้วต้องกลับหน้าออเดอร์")
     }
 
     /// ลูกค้าแจ้งว่ายังไม่ได้เงินคืน: กล่องต้องขึ้น และกดยินยอมให้แอดมินดูสลิปได้

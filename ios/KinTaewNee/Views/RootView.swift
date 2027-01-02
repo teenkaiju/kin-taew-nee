@@ -150,15 +150,17 @@ private struct MainTabs: View {
             ForEach(items) { i in
                 page(i.id)
                     .id(resets[i.id, default: 0])
-                    .toolbar(.hidden, for: .tabBar)
+                    .tint(Theme.ink)
+                    .toolbar(systemBar && !chrome.hidden(i.id) ? .visible : .hidden, for: .tabBar)
                     .tabItem { Label { Text(i.title) } icon: { i.icon } }
                     .badge(i.badge)
                     .tag(i.id)
             }
         }
-        // มือถือ: แถบล่างวาดเอง (แผ่นเลื่อนตามแท็บ) ซ่อนเมื่อเปิดหน้าซ้อน
+        .tint(Theme.brandText)
+        // มือถือก่อน iOS 26: แถบล่างวาดเอง (แผ่นเลื่อนตามแท็บ) ซ่อนเมื่อเปิดหน้าซ้อน
         .overlay(alignment: .bottom) {
-            if !screen.wide {
+            if !screen.wide && !GlassBar.system {
                 PhoneTabBar(items: items, selected: tab, hidden: chrome.hidden(tab), onTap: pick)
                     .ignoresSafeArea(.keyboard, edges: .bottom)
             }
@@ -166,6 +168,9 @@ private struct MainTabs: View {
         .onChange(of: tab, initial: true) { _, t in chrome.current = t }
         .onAppear { chrome.select = { t in if t != tab { pick(t) } } }
     }
+
+    /// iPhone iOS 26 ขึ้นไป: แถบแก้วของระบบ
+    private var systemBar: Bool { GlassBar.system && !screen.wide }
 
     /// แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ
     private func pick(_ t: Int) {

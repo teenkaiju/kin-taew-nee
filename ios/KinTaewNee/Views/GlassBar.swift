@@ -1,11 +1,21 @@
 import SwiftUI
 
 /// แถบล่างแบบกระจกลอยของมือถือ (Liquid Glass)
-/// iOS 26 ขึ้นไป = กระจกของระบบ · iOS 17-25 = แผ่นฝ้าทรงเดียวกัน · ระบบทำให้ทึบเองเมื่อเปิด "ลดความโปร่งใส"
+/// iPhone iOS 26 ขึ้นไป = แถบเมนูของระบบ ได้แก้วแท้และหยดแก้วที่ลากตามนิ้ว (`system`)
+/// iOS 17-25 = แถบวาดเองเป็นแผ่นฝ้าทรงเดียวกัน · ระบบทำให้ทึบเองเมื่อเปิด "ลดความโปร่งใส"
+@MainActor
 enum GlassBar {
+    /// ใช้แถบเมนูของระบบแทนแถบที่วาดเอง
+    static let system: Bool = {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { return UIDevice.current.userInterfaceIdiom == .phone }
+        #endif
+        return false
+    }()
+
     static let height: CGFloat = 60
     /// ที่ว่างท้ายหน้าที่ต้องเว้นให้แถบ (แถบ + ช่องไฟ)
-    static let room: CGFloat = 68
+    static let room: CGFloat = system ? 0 : 68
 }
 
 extension View {
