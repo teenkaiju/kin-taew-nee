@@ -3,10 +3,12 @@ import SwiftUI
 /// สวิตช์ใหญ่ให้พนักงานเปิด/ปิดรับงานเอง (เว็บ: DutySwitch.tsx)
 struct DutyCard: View {
     @EnvironmentObject private var store: ShopStore
-    @State private var busy = false
+    /// ค่าที่เพิ่งกดและกำลังบันทึก · สวิตช์ต้องอยู่ตามที่นิ้วกดทันที
+    /// ถ้ารอค่าจากหลังบ้านก่อน สวิตช์กับข้อความจะไม่ตรงกันชั่วครู่ กดครั้งต่อไปแล้วส่งค่าเดิมซ้ำ (เหมือนกดไม่ติด)
+    @State private var saving: Bool?
 
     var body: some View {
-        let on = store.onDuty, rider = store.role == .delivery
+        let on = saving ?? store.onDuty, rider = store.role == .delivery
         HStack(spacing: 14) {
             Circle().fill(on ? Theme.ok : Theme.muted).frame(width: 12, height: 12)
             VStack(alignment: .leading, spacing: 1) {
@@ -17,15 +19,16 @@ struct DutyCard: View {
             .accessibilityElement(children: .combine)
             Spacer(minLength: 6)
             Toggle(rider ? "รับงานส่ง" : "เข้างาน", isOn: Binding(get: { on }, set: { v in
-                busy = true
+                guard saving == nil else { return }
+                saving = v
                 Task {
                     await store.setDuty(v)
-                    busy = false
+                    saving = nil // บันทึกไม่สำเร็จ = กลับเป็นค่าเดิม
                 }
             }))
             .labelsHidden()
             .tint(Theme.ok)
-            .disabled(busy)
+            .disabled(saving != nil)
         }
         .foregroundStyle(Theme.ink)
         .padding(16)

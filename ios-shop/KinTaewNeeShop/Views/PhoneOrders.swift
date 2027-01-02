@@ -14,6 +14,9 @@ extension ShopStore {
             }
             return true
         } catch {
+            #if DEBUG
+            NSLog("KTN-FAIL %@ #%@ %@", action, order.code, String(describing: error)) // ชุดทดสอบพิมพ์ให้ดูว่าไม่ผ่านเพราะอะไร (ci-phone.sh)
+            #endif
             if !quiet {
                 Haptic.error()
                 Chime.shared.play(.error)

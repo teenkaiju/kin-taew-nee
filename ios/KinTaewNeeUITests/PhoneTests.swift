@@ -23,12 +23,15 @@ final class PhoneTests: XCTestCase {
     /// กล่องขอตำแหน่งขึ้นครั้งแรกครั้งเดียว (หลังผ่านหน้าต้อนรับ) ปิดเองก่อน ไม่ให้มาคั่นกลางข้อ
     private func noLocation(_ seconds: TimeInterval) {
         let no = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Don")).firstMatch
-        if no.waitForExistence(timeout: seconds) { no.tap() }
+        if no.waitForExistence(timeout: seconds) { no.tap(); Self.asked = true }
     }
+    /// ปิดกล่องขอตำแหน่งไปแล้ว (iOS ไม่ถามซ้ำ)
+    private static var asked = false
 
     private func home() {
         XCTAssertTrue(app.staticTexts["ร้านทั้งหมด"].waitForExistence(timeout: 40), "หน้าแรกไม่ขึ้น")
-        noLocation(3)
+        // ครั้งแรกกล่องมาช้าได้หลายวินาที · ถ้าไปต่อก่อน กล่องจะบังปุ่มทั้งจอและแอปขึ้นแจ้งเตือนสดไม่ได้
+        if !Self.asked { noLocation(25); Self.asked = true }
     }
 
     private func shot(_ name: String) {
@@ -39,6 +42,12 @@ final class PhoneTests: XCTestCase {
         a.name = name + suffix
         a.lifetime = .keepAlways
         add(a)
+    }
+
+    /// ข้อความที่อยู่บนจอ ไว้บอกในผลทดสอบว่าตอนไม่ผ่านจอเป็นอย่างไร
+    private func labels(_ of: XCUIApplication) -> String {
+        func texts(_ s: XCUIElementSnapshot) -> [String] { (s.label.isEmpty ? [] : [s.label]) + s.children.flatMap(texts) }
+        return ((try? of.snapshot()).map(texts) ?? []).prefix(60).joined(separator: " | ")
     }
 
     private func any(_ part: String) -> XCUIElement? {
@@ -163,10 +172,14 @@ final class PhoneTests: XCTestCase {
         sleep(1)
         shot("74-live-island-end")
 
+        // แอปขึ้นการ์ดได้เฉพาะตอนเปิดอยู่ และต้องโหลดออเดอร์เสร็จก่อน: รอสัญญาณว่าการ์ดขึ้นแล้วค่อยออกจากแอป
+        let on = XCTDarwinNotificationExpectation(notificationName: "com.kintaewnee.customer.live-on")
+        on.assertForOverFulfill = false
         launch()
         home()
         sees("อาหารพร้อมแล้ว", "แถบออเดอร์หน้าแรก")
-        sleep(3)
+        XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 60), .completed, "แอปไม่ได้เริ่มแจ้งเตือนสด")
+        sleep(1)
         XCUIDevice.shared.press(.home)
         sleep(3)
         screen("75-live-compact")
@@ -185,7 +198,7 @@ final class PhoneTests: XCTestCase {
         sleep(3)
         screen("77-live-lockscreen")
         let card = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "พร้อมรับแล้ว")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 15), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก")
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก · บนจอ: " + labels(board))
         if card.exists {
             // แตะตามพิกัด: หน้าจอล็อกเลื่อนไม่ได้ card.tap() จะล้มเหลว
             card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

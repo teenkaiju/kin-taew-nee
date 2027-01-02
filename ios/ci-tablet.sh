@@ -21,10 +21,9 @@ xcrun simctl bootstatus "$DEVICE" -b > /dev/null
 SUITE=TabletTests
 [ "$KIND" = iPhone ] && SUITE=PhoneTests
 [ -n "${LOOK:-}" ] && xcrun simctl ui "$DEVICE" appearance "$LOOK"
-TEST_RUNNER_SHOTS="$OUT" TEST_RUNNER_SHOT_SUFFIX="${SHOT_SUFFIX:-}" xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -destination "id=$DEVICE" \
-  -derivedDataPath ios/build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -only-testing:KinTaewNeeUITests/$SUITE test-without-building > "$KIND.log" 2>&1
+TEST_RUNNER_SHOTS="$OUT" TEST_RUNNER_SHOT_SUFFIX="${SHOT_SUFFIX:-}" bash scripts/ios-test.sh "$KIND.log" ios KinTaewNee "$DEVICE" $SUITE
 CODE=$?
-grep -E "error:|^Test Case.*(passed|failed|skipped)" "$KIND.log" | sort -u | head -60
-[ $CODE = 0 ] || tail -20 "$KIND.log"
+# ไม่ผ่าน: แจ้งเตือนสดเริ่มหรือไม่เริ่มเพราะอะไร (LiveOrders.trace)
+[ $CODE = 0 ] || xcrun simctl spawn "$DEVICE" log show --last 30m --style compact --predicate 'eventMessage CONTAINS "KTN-LIVE"' 2> /dev/null | grep -oE "KTN-LIVE .*" | uniq -c | tail -30
 xcrun simctl shutdown "$DEVICE"
 exit $CODE
