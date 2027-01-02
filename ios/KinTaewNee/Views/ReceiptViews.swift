@@ -286,8 +286,9 @@ struct ReceiptView: View {
             .frame(maxWidth: 420)
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             .frame(maxWidth: .infinity)
+            .overlay(alignment: .top) { if !screen.wide { PintoPull() } }
         }
-        .refreshable { await load() }
+        .refreshable { if screen.wide { await load() } else { await PintoPull.hold { await load() } } }
         .background(Theme.bgSoft)
         // ก่อน safeAreaInset: ข้อความลอยเหนือปุ่ม ไม่ทับปุ่ม
         .toast($toast)
@@ -413,8 +414,9 @@ struct ReceiptsView: View {
             .frame(maxWidth: 520)
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             .frame(maxWidth: .infinity)
+            .overlay(alignment: .top) { if !screen.wide { PintoPull() } }
         }
-        .refreshable { await load() }
+        .refreshable { if screen.wide { await load() } else { await PintoPull.hold { await load() } } }
     }
 
     private var top: some View {

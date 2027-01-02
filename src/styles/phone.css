@@ -3087,6 +3087,119 @@
     font-size: 13px;
     color: var(--ink-2);
   }
+  .ph-deal.code {
+    max-width: 290px;
+    padding: 6px 6px 6px 14px;
+    border: 0;
+    border-radius: 14px;
+    background: #ffede3;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .ph-deal.code .txt {
+    min-width: 0;
+    display: grid;
+  }
+  .ph-deal.code strong {
+    color: #9a3412;
+  }
+  .ph-deal.code button {
+    flex: none;
+    min-width: 58px;
+    height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--ink);
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ph-deal.code button.on {
+    background: #15803d;
+  }
+  .ph-deals + .ph-small:empty {
+    display: none;
+  }
+
+  /* กล่อง "มีในตะกร้าแล้ว" */
+  .sheet.ph-incart {
+    background: linear-gradient(#f6f6f6, #f6f6f6);
+  }
+  .ph-incart header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ph-incart .ph-row {
+    min-height: 76px;
+  }
+  .ph-incart .ph-row small {
+    display: block;
+  }
+  .ph-incart small.bad {
+    color: var(--bad);
+  }
+  .ph-incart .again {
+    width: 100%;
+    border: 0;
+    font: inherit;
+    text-align: left;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .ph-incart .again strong {
+    color: #9a3412;
+  }
+  .ph-incart .save {
+    flex: none;
+    height: 54px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 27px;
+    background: var(--brand);
+    color: #fff;
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+  .ph-incart .save.gone {
+    background: #b91c1c;
+  }
+  .ph-incart .save:disabled {
+    background: #e5e5ea;
+    color: #66666b;
+    cursor: default;
+  }
+
+  /* คำอธิบายเมนูแบบย่อ */
+  .ph-about {
+    position: relative;
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .ph-about i {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    padding-left: 28px;
+    background: linear-gradient(to right, transparent, #fff 24px);
+    font-style: normal;
+  }
+  .ph-about b {
+    font-weight: 600;
+    color: var(--ink);
+  }
 }
 
 @keyframes ph-shake {

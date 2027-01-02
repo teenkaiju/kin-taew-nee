@@ -26,6 +26,7 @@ import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { useWide } from "@/lib/use-wide.ts";
+import { InCartSheet } from "@/features/customer/phone/InCartSheet.tsx";
 import { PhoneCartBar, PhoneMenuRow, PhoneMenuTabs, PhoneShopBar, PhoneDeals, PhoneShopHead, quickNotes } from "@/features/customer/phone/PhoneShop.tsx";
 import { ReviewSheet } from "@/features/customer/phone/ShopReviews.tsx";
 import { CopyIcon, Photo, useCopied } from "@/lib/transitions.tsx";
@@ -95,6 +96,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const [cart, setCart] = useCart(shopId);
   const [cat, setCat] = useState<string>("all");
   const [open, setOpen] = useState<MenuItem | null>(null);
+  /** เมนูที่มีในตะกร้าแล้วและถูกแตะซ้ำ (มือถือ) */
+  const [again, setAgain] = useState<MenuItem | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [myLoc] = useMyLocation();
   const favs = useFavorites();
@@ -261,6 +264,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             open={shop.is_open}
             onOpen={() => setOpen(it)}
             onAdd={(from) => {
+              if (qtyOf(it.id)) return setAgain(it);
               if (hasOpts(it)) return setOpen(it);
               flyFrom.current = from;
               add(it.id, 1);
@@ -269,6 +273,19 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         ))}
       </div>
       {sheet}
+      {again && (
+        <InCartSheet
+          key={again.id}
+          item={again}
+          cart={cart}
+          onSave={setCart}
+          onNew={() => {
+            setAgain(null);
+            setOpen(again);
+          }}
+          onClose={() => setAgain(null)}
+        />
+      )}
       {reviewing && (
         <ReviewSheet
           shopId={shop.id}

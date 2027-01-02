@@ -65,7 +65,7 @@ struct HomeView: View {
         // คิดรายการครั้งเดียวต่อการวาด 1 รอบ (เดิมกรอง+เรียง+คิดระยะซ้ำหลายรอบ)
         let list = shown
         return ScrollView {
-            PintoPull()
+            PintoPull().zIndex(1)
             VStack(alignment: .leading, spacing: 22) {
                 header
                 if session.user?.isDemo == true {
@@ -697,6 +697,7 @@ struct PromoCarousel: View {
     @State private var index = 0
     /// แบนเนอร์ที่ขึ้นในกรอบแล้วแต่ยังไม่ได้ส่งยอดแสดง
     @State private var pending: Set<String> = []
+    @Environment(\.scenePhase) private var phase
     private let timer = Timer.publish(every: 6, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -741,6 +742,8 @@ struct PromoCarousel: View {
                 }
                 .onAppear { if let first = banners.first { Ads.noteFirstSeen(first.id) } }
                 .onDisappear { Ads.flushViews(pending); pending = [] }
+                // พับหรือปิดแอปจากหน้านี้: ส่งยอดที่ค้างก่อน (แบนเนอร์เลื่อนเร็วกว่าเวลาที่รอรวมยอด)
+                .onChange(of: phase) { _, now in if now != .active { Ads.flushViews(pending); pending = [] } }
                 .onChange(of: banners.map(\.id)) { _, ids in
                     if index >= ids.count { index = 0 }
                     if let first = ids.first { Ads.noteFirstSeen(first) }

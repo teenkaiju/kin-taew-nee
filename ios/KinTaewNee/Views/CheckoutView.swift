@@ -109,6 +109,9 @@ struct CheckoutView: View {
     var body: some View {
         Group { if panel { panelBody } else if screen.wide { form } else { phoneCart } }
         .task { await loadShop() }
+        // โค้ดที่กด "ใช้" มาจากหน้าร้าน · เอาออกหรือเปลี่ยนที่นี่ หน้าร้านเปลี่ยนตาม
+        .onAppear { if code == nil { code = cart.code(shopId) } }
+        .onChange(of: code) { _, c in cart.useCode(shopId, c) }
         .task(id: session.user?.id) {
             guard session.isLoggedIn else { return }
             diet = await DietStore.load() ?? DietInfo()

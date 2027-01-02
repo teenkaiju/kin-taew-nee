@@ -13,6 +13,8 @@ import { thumbUrl } from "@/lib/thumb.ts";
 import { t } from "@/lib/i18n.ts";
 import { bkkClock, currentSlot, fmtMinute } from "@shared/hours.ts";
 import type { PublicPromo } from "@/features/customer/promo-view.tsx";
+import { pickCode, pickedCode } from "@/lib/cart.ts";
+import { ShortAbout } from "@/components/ShortAbout.tsx";
 import { PhIcon } from "./kit.tsx";
 
 type Shop = ShopDetail["shop"];
@@ -148,9 +150,10 @@ export function PhoneShopHead({ shop, distance, onReviews, children }: { shop: S
   );
 }
 
-/** โปรและโค้ดของร้านเป็นแถวเดียวเลื่อนข้าง ให้เห็นเมนูตั้งแต่จอแรก · แตะ = หน้าโปรทั้งหมด (คัดลอกโค้ดและใส่ชุดลงตะกร้าได้ที่นั่น) */
+/** โปรและโค้ดของร้านเป็นแถวเดียวเลื่อนข้าง ให้เห็นเมนูตั้งแต่จอแรก · แตะโปร = หน้าโปรทั้งหมด · กด "ใช้" ที่โค้ด = ใส่ให้ในตะกร้า ไม่ต้องพิมพ์ */
 export function PhoneDeals({ shopId, promos }: { shopId: string; promos: PublicPromo[] }) {
   const [codes, setCodes] = useState<{ code: string; description: string }[]>([]);
+  const [using, setUsing] = useState(() => pickedCode(shopId));
   useEffect(() => {
     api<{ codes: { code: string; description: string }[] }>(`/shops/${shopId}/codes`).then(
       (r) => setCodes(r.codes),
@@ -159,17 +162,44 @@ export function PhoneDeals({ shopId, promos }: { shopId: string; promos: PublicP
   }, [shopId]);
   const live = promos.filter((p) => p.available);
   if (!live.length && !codes.length) return null;
-  const chip = (key: string, title: string, sub: string) => (
-    <Link key={key} href={`/s/${shopId}/promos`} className="ph-deal">
-      <strong>{title}</strong>
-      <span>{sub}</span>
-    </Link>
-  );
+  const use = (code: string | null) => {
+    pickCode(shopId, code);
+    setUsing(code);
+  };
   return (
-    <div className="ph-deals" role="group" aria-label={t("โปรและโค้ดส่วนลด")}>
-      {live.map((p) => chip(p.id, p.name, p.kind === "combo" && p.price ? baht(p.price) : p.text))}
-      {codes.map((c) => chip(c.code, c.code, c.description))}
-    </div>
+    <>
+      <div className="ph-deals" role="group" aria-label={t("โปรและโค้ดส่วนลด")}>
+        {codes.map((c) => {
+          const on = using === c.code;
+          return (
+            <div key={c.code} className="ph-deal code">
+              <span className="txt">
+                <strong>{c.code}</strong>
+                <span>{c.description}</span>
+              </span>
+              <button
+                type="button"
+                className={on ? "on" : ""}
+                aria-pressed={on}
+                aria-label={on ? t("เลิกใช้โค้ด {0}", { 0: c.code }) : t("ใช้โค้ด {0}", { 0: c.code })}
+                onClick={() => use(on ? null : c.code)}
+              >
+                {on ? t("ใช้อยู่") : t("ใช้")}
+              </button>
+            </div>
+          );
+        })}
+        {live.map((p) => (
+          <Link key={p.id} href={`/s/${shopId}/promos`} className="ph-deal">
+            <strong>{p.name}</strong>
+            <span>{p.kind === "combo" && p.price ? baht(p.price) : p.text}</span>
+          </Link>
+        ))}
+      </div>
+      <p className="ph-small" role="status">
+        {codes.some((c) => c.code === using) && t("ใส่โค้ดให้ในตะกร้าแล้ว ใช้ได้ 1 โค้ดต่อออเดอร์")}
+      </p>
+    </>
   );
 }
 
@@ -218,7 +248,7 @@ export function PhoneMenuRow({
         <span className="pic">{item.image_url ? <Photo src={thumbUrl(item.image_url)!} /> : <PhIcon name="dine" size={24} />}</span>
         <span className="txt">
           <strong>{item.name}</strong>
-          {item.description && <small>{item.description}</small>}
+          {item.description?.trim() && <ShortAbout text={item.description.trim()} />}
           <span>
             {baht(item.price - off)} {off > 0 && <s>{baht(item.price)}</s>}
             {deal?.kind === "bogo" && <span className="ph-pill brand">{t("ซื้อ 1 แถม 1")}</span>}
@@ -232,7 +262,7 @@ export function PhoneMenuRow({
           type="button"
           className={`plus${qty ? " on" : ""}`}
           disabled={!open}
-          aria-label={qty ? t("เพิ่ม {0} (มี {1} ในตะกร้า)", { 0: item.name, 1: qty }) : t("เพิ่ม {0}", { 0: item.name })}
+          aria-label={qty ? t("ปรับจำนวน {0} (มี {1} ในตะกร้า)", { 0: item.name, 1: qty }) : t("เพิ่ม {0}", { 0: item.name })}
           onClick={(e) => onAdd(e.currentTarget.getBoundingClientRect())}
         >
           {qty || <PhIcon name="plus" size={20} width={2.2} />}

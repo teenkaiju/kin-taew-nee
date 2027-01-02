@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, baht, isOffline } from "@/lib/api.ts";
 import { useWide } from "@/lib/use-wide.ts";
-import { useCart } from "@/lib/cart.ts";
+import { pickCode, pickedCode, useCart } from "@/lib/cart.ts";
 import { MapPicker, MapView } from "@/components/MapPicker.tsx";
 import { cartLines } from "@/features/customer/promo-view.tsx";
 import { navigate } from "@/app/router.tsx";
@@ -83,8 +83,10 @@ function useCheckout(shopId: string) {
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [slotAt, setSlotAt] = useState<number | null>(null);
   const [payMethod, setPayMethod] = useState<PayMethod>("promptpay");
-  const [codeInput, setCodeInput] = useState("");
-  const [code, setCode] = useState<string | null>(null);
+  // โค้ดที่กด "ใช้" มาจากหน้าร้าน · เอาออกหรือเปลี่ยนที่นี่ หน้าร้านเปลี่ยนตาม
+  const [code, setCode] = useState<string | null>(() => pickedCode(shopId));
+  const [codeInput, setCodeInput] = useState(code ?? "");
+  useEffect(() => pickCode(shopId, code), [shopId, code]);
   const [shopCodes, setShopCodes] = useState<PublicCode[] | null>(null);
   const [showCodes, setShowCodes] = useState(false);
   const [askLogin, setAskLogin] = useState(false);
@@ -295,6 +297,7 @@ function useCheckout(shopId: string) {
       if (!r) return;
       if (cameFromAd(shopId)) clearFromAd();
       setCart({});
+      pickCode(shopId, null);
       navigate(`/o/${r.id}`, true);
     } catch (e: any) {
       // ยังไม่ได้ยอมรับข้อกำหนด/กรอกชื่อเล่น → โหลดบัญชีใหม่ แล้วหน้านั้นจะขึ้นให้ทำ (ตะกร้ายังอยู่)
