@@ -622,7 +622,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `PUT /shop/signup-code` | `ref_code` | `code{kind, code, title, months, tokens}` | 400 · 409 อนุมัติแล้ว |
 | `PATCH /shop` | เฉพาะช่องที่เปลี่ยน (ข้างล่าง) | `shop` | 400 · 409 เปิดร้านไม่ได้ตอนนี้ |
 | `POST /shop/image` | multipart `file` `thumb?` | `image_url` รูปปก | 400 |
-| `GET /shop/front` | | `listed` ลูกค้าเห็นร้านในรายการไหม · `top[]{id, name, price, image_url, sold}` 3 เมนูในการ์ดหน้าแรก (ขายได้ใน 30 วัน) · `recommended[]{id, name, price, image_url, reviews}` เมนูแนะนำ `reviews` 0 = ยังไม่มีรีวิว ใช้เมนูขายดี · `menus` · `no_photo[]{id, name, first}` เมนูที่ไม่มีรูป `first` = ลูกค้าเห็นก่อน · `has{cover, about, pin, hours}` | |
+| `GET /shop/front` | | `listed` ลูกค้าเห็นร้านในรายการไหม · `rating` `rating_count` · `top[]{id, name, price, image_url, sold}` 3 เมนูในการ์ดหน้าแรก (ขายได้ใน 30 วัน) · `recommended[]{id, name, price, image_url, reviews}` เมนูแนะนำ `reviews` 0 = ยังไม่มีรีวิว ใช้เมนูขายดี · `menus` · `no_photo[]{id, name, first}` เมนูที่ไม่มีรูป `first` = ลูกค้าเห็นก่อน · `has{cover, about, pin, hours}` | |
 | `GET /shop/setup` | | `steps{cover, menu, photos, hours, groups}` ทำอะไรไปแล้ว · `menus` `photos` `auto[]` | |
 | `POST /shop/busy` | `action` `extra` + `minutes` 10 20 · `pause_delivery` + `minutes` 15 30 · `clear` | `shop` | 400 · 409 ร้านไม่ได้เปิดส่ง |
 | `POST /shop/payshop-qr` | multipart `file` | `ok` | 400 |

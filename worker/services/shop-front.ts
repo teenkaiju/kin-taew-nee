@@ -75,6 +75,8 @@ export async function shopFront(env: Env, s: Shop) {
   return {
     /** ลูกค้าเห็นร้านในรายการอยู่ไหม (ไม่เกี่ยวกับร้านเปิดหรือปิด) */
     listed: listedRes.results.length > 0,
+    rating: s.rating_count ? Math.round(((s.rating_sum ?? 0) / s.rating_count) * 10) / 10 : null,
+    rating_count: s.rating_count ?? 0,
     top,
     /** reviews = จำนวนออเดอร์ 4–5 ดาวที่สั่งเมนูนี้ · 0 = ยังไม่มีรีวิว ใช้เมนูขายดีแทน */
     recommended: liked.length ? liked.map((r) => ({ ...show(by.get(r.id)!), reviews: r.n })) : top.map((m) => ({ ...show(m), reviews: 0 })),

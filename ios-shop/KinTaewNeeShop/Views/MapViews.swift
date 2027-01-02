@@ -10,66 +10,46 @@ struct Coord: Equatable, Hashable {
     static let start = Coord(lat: 13.8196, lng: 100.5145)
 }
 
-/// ปักหมุดร้าน: แตะแผนที่เพื่อวาง หรือใช้ตำแหน่งปัจจุบัน · วงกลม = ระยะส่ง (ใช้ระยะตรง = ระยะถนน ÷ 1.3 เท่าเว็บ)
+/// ตำแหน่งร้านในฟอร์ม: แผนที่ย่อ ชื่อตรงหมุด และปุ่มเปิดหน้าปักหมุดเต็มจอ (ShopPin.swift) · วงกลม = ระยะส่ง (ใช้ระยะตรง = ระยะถนน ÷ 1.3 เท่าเว็บ)
 struct PinMap: View {
     @Binding var value: Coord?
+    /// จุดที่บันทึกไว้แล้ว ไว้บอกว่าขยับไปเท่าไร
+    var saved: Coord?
     var radiiKm: [Double] = []
-    var height: CGFloat = 260
-
-    @StateObject private var location = LocationProvider()
-    @State private var camera: MapCameraPosition = .automatic
-    @State private var waiting = false
+    var height: CGFloat = 200
+    @State private var picking = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            MapReader { proxy in
-                Map(position: $camera) {
-                    if let value {
-                        Marker("ร้าน", systemImage: "storefront", coordinate: value.point).tint(Theme.brand)
-                        ForEach(Array(radiiKm.enumerated()), id: \.offset) { i, km in
-                            MapCircle(center: value.point, radius: km * 1000 / 1.3)
-                                .foregroundStyle(Theme.brand.opacity(0.06))
-                                .stroke(Theme.brand.opacity(i == radiiKm.count - 1 ? 0.8 : 0.45), lineWidth: 1.5)
-                        }
-                    }
-                    UserAnnotation()
-                }
-                .onTapGesture { p in
-                    guard let c = proxy.convert(p, from: .local) else { return }
-                    Haptic.tap()
-                    value = Coord(lat: c.latitude, lng: c.longitude)
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            if let value {
+                Button { picking = true } label: { small(value) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("แผนที่ร้าน แตะเพื่อแก้ตำแหน่ง")
+                PinWhere(point: value, saved: saved) { self.value = saved }
+            } else {
+                Text("ยังไม่ได้ปักหมุด ลูกค้าจึงยังไม่เห็นระยะทางและทางมาร้าน").hint()
             }
-            .frame(height: height)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .accessibilityLabel("แผนที่ร้าน แตะเพื่อปักหมุด")
-            HStack {
-                Text(value == nil ? "แตะแผนที่เพื่อปักหมุดร้าน" : "แตะที่ใหม่เพื่อย้ายหมุด").hint()
-                Spacer()
-                Button(waiting ? "กำลังหา…" : "ใช้ตำแหน่งปัจจุบัน") {
-                    waiting = true
-                    location.request()
-                }
-                .font(.kSubheadline.weight(.semibold))
-                .disabled(waiting)
-            }
-            if location.isDenied { Text("เปิดสิทธิ์ตำแหน่งได้ในการตั้งค่าของเครื่อง หรือแตะแผนที่เพื่อปักหมุดเอง").hint() }
+            Button { picking = true } label: { Label(value == nil ? "ปักหมุดร้านบนแผนที่" : "แก้ตำแหน่งบนแผนที่", systemImage: "mappin.and.ellipse") }
+                .buttonStyle(SecondaryButtonStyle(height: 48))
         }
-        .onAppear { focus(value ?? .start) }
-        .onChange(of: radiiKm) { _, _ in if let value { focus(value) } }
-        .onReceive(location.$location) { l in
-            guard waiting, let l else { return }
-            waiting = false
-            let c = Coord(lat: l.coordinate.latitude, lng: l.coordinate.longitude)
-            value = c
-            focus(c)
-        }
-        .onReceive(location.$error) { e in if e != nil { waiting = false } }
+        .fullScreenCover(isPresented: $picking) { ShopPinPage(start: value) { value = $0 } }
     }
 
-    private func focus(_ c: Coord) {
-        let meters = max(700, (radiiKm.max() ?? 0) * 1000 / 1.3 * 2.4)
-        camera = .region(MKCoordinateRegion(center: c.point, latitudinalMeters: meters, longitudinalMeters: meters))
+    private func small(_ at: Coord) -> some View {
+        let meters = max(500, (radiiKm.max() ?? 0) * 1000 / 1.3 * 2.4)
+        return Map(initialPosition: .region(MKCoordinateRegion(center: at.point, latitudinalMeters: meters, longitudinalMeters: meters)), interactionModes: []) {
+            Marker("ร้าน", systemImage: "storefront", coordinate: at.point).tint(Theme.brand)
+            ForEach(Array(radiiKm.enumerated()), id: \.offset) { i, km in
+                MapCircle(center: at.point, radius: km * 1000 / 1.3)
+                    .foregroundStyle(Theme.brand.opacity(0.06))
+                    .stroke(Theme.brand.opacity(i == radiiKm.count - 1 ? 0.8 : 0.45), lineWidth: 1.5)
+            }
+        }
+        // ย้ายหมุดหรือเปลี่ยนระยะแล้ววาดใหม่
+        .id("\(at.lat),\(at.lng),\(radiiKm)")
+        .allowsHitTesting(false)
+        .frame(height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
-

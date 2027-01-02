@@ -63,6 +63,9 @@ struct PhoneJobs: View {
                     let active = jobs.filter(\.active).sorted { $0.rank < $1.rank }
                     let going = active.filter { $0.status == "delivering" }, waiting = active.filter { $0.status != "delivering" }
                     if active.isEmpty { PintoEmpty(title: "ยังไม่มีงานส่ง", sub: store.onDuty ? "ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่พร้อมเสียงเตือน" : "เปิดรับงานก่อน ร้านจึงจะมอบงานให้ได้") }
+                    if active.filter({ $0.spot != nil }).count > 1 {
+                        NavigationLink(value: Route.phone(.jobs)) { Label("ดูทุกงานในแผนที่เดียว", systemImage: "map") }.buttonStyle(PhoneButtonStyle(look: .line, height: 50))
+                    }
                     ForEach(going) { big($0) }
                     if !waiting.isEmpty {
                         Text("รอออกไปส่ง \(waiting.count)").font(.b(17, .bold)).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)

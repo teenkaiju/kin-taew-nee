@@ -49,6 +49,7 @@
 
 | งาน | แอป | ต้นแบบ iOS / เว็บ | API และข้อควรรู้ |
 |---|---|---|---|
+| **หน้าร้านที่ลูกค้าเห็น รีวิวแบบใหม่ และแผนที่ร้าน** | ร้านค้า | `FrontPage.swift` `ShopPin.swift` `JobsMap.swift` · `PhoneMore.swift` (PhoneReviews) | #311 · `GET /shop/front` ใหม่ · `GET /shop/reviews` ช่องใหม่ `summary` `menu` `menu_more` · ค้นหาและชื่อตรงหมุดใช้ `POST /places` `POST /places/near` |
 | **แถบเมนูล่างแบบกระจกลอย** | ทั้งสอง | `GlassBar.swift` ใน `ios/` และ `ios-shop/` | ไม่ใช้ API · ลากนิ้วบนแถบ เม็ดสีวิ่งตามแล้วดีดเข้าแท็บตอนปล่อย (`GlassTabRow`) · เนื้อหาเลื่อนใต้แถบ หน้าแรกของแท็บเว้นท้ายหน้า |
 | ดาวที่ให้ไว้ในที่ผ่านมา และรูปร้านในแจ้งเตือน | ลูกค้า | `PhoneLists.swift` | `GET /orders` ช่องใหม่ `my_rating` · `GET /notifications` ช่องใหม่ `shop_id` · ว่างได้ทั้งคู่ |
 | แถบเน็ตช้า และหน้ากำลังตรวจสลิป | ลูกค้า | `Splash.swift` (`SlowNetBar`) `PhoneOrder.swift` (`SlipWait`) | #295 · ไม่มี API ใหม่ |

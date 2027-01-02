@@ -74,6 +74,7 @@
   "GET /shop/deliveries",
   "GET /shop/discount-codes",
   "GET /shop/discount-codes/:id/stats",
+  "GET /shop/front",
   "GET /shop/inbox",
   "GET /shop/ingredient-names",
   "GET /shop/live/ws",

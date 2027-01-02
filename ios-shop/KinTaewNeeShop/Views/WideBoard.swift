@@ -548,7 +548,11 @@ struct OrderDetailSheet: View {
                 if let o = store.orders?.first(where: { $0.id == id }), !o.isClosed {
                     TimelineView(.periodic(from: .now, by: 30)) { ctx in
                         ScrollView {
-                            OrderCard(order: o, now: Int(ctx.date.timeIntervalSince1970), prep: store.shop?.prepMinutes ?? 15, couriers: store.couriers) { sheet = $0 }.padding(16)
+                            VStack(spacing: 14) {
+                                OrderCard(order: o, now: Int(ctx.date.timeIntervalSince1970), prep: store.shop?.prepMinutes ?? 15, couriers: store.couriers) { sheet = $0 }
+                                OrderSpot(order: o)
+                            }
+                            .padding(16)
                         }
                     }
                 } else {

@@ -116,6 +116,8 @@
     "no_photo[].first": "bool",
     "no_photo[].id": "string",
     "no_photo[].name": "string",
+    "rating": "null",
+    "rating_count": "int",
     "recommended": "array",
     "recommended[]": "object",
     "recommended[].id": "string",
