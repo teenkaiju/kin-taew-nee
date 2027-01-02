@@ -18,8 +18,11 @@ print(next((x for x in all if '11-inch' in x['name']), all[0])['udid'])" "$KIND"
 [ "${CI:-}" = true ] && [ "$KIND" = iPhone ] && { xcrun simctl shutdown "$DEVICE" 2> /dev/null; xcrun simctl erase "$DEVICE"; }
 xcrun simctl boot "$DEVICE" 2> /dev/null
 xcrun simctl bootstatus "$DEVICE" -b > /dev/null
-SUITE=TabletTests
-[ "$KIND" = iPhone ] && SUITE=PhoneTests
+# SUITE = เลือกชุดทดสอบเอง (เช่น HomeExtrasTests ที่ใช้ข้อมูลของตัวเอง)
+if [ -z "${SUITE:-}" ]; then
+  SUITE=TabletTests
+  [ "$KIND" = iPhone ] && SUITE=PhoneTests
+fi
 [ -n "${LOOK:-}" ] && xcrun simctl ui "$DEVICE" appearance "$LOOK"
 TEST_RUNNER_SHOTS="$OUT" TEST_RUNNER_SHOT_SUFFIX="${SHOT_SUFFIX:-}" xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -destination "id=$DEVICE" \
   -derivedDataPath ios/build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -only-testing:KinTaewNeeUITests/$SUITE test-without-building > "$KIND.log" 2>&1

@@ -291,8 +291,8 @@ final class PhoneTests: XCTestCase {
         sees("เปลี่ยนเป็น", "การ์ดเสนอเมนูแทนหลังตอบ")
         shot("17a-swap-done")
         // ร้านขอเก็บเงินเพิ่ม: QR ในการ์ด ไม่จ่ายได้ และการ์ดที่ร้านเช็กแล้วไม่พบเงิน
-        for _ in 0 ..< 5 where any("พร้อมเพย์ของ") == nil { app.swipeDown(velocity: 500) }
-        sees("พร้อมเพย์ของ", "การ์ดเก็บเงินเพิ่ม")
+        for _ in 0 ..< 5 where any("ชื่อบัญชี") == nil { app.swipeDown(velocity: 500) }
+        sees("ชื่อบัญชี", "การ์ดเก็บเงินเพิ่ม")
         sleep(2)
         shot("17t-charge")
         button("ไม่จ่าย")
