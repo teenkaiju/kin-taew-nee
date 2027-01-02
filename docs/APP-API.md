@@ -622,6 +622,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `PUT /shop/signup-code` | `ref_code` | `code{kind, code, title, months, tokens}` | 400 · 409 อนุมัติแล้ว |
 | `PATCH /shop` | เฉพาะช่องที่เปลี่ยน (ข้างล่าง) | `shop` | 400 · 409 เปิดร้านไม่ได้ตอนนี้ |
 | `POST /shop/image` | multipart `file` `thumb?` | `image_url` รูปปก | 400 |
+| `GET /shop/front` | | `listed` ลูกค้าเห็นร้านในรายการไหม · `top[]{id, name, price, image_url, sold}` 3 เมนูในการ์ดหน้าแรก (ขายได้ใน 30 วัน) · `recommended[]{id, name, price, image_url, reviews}` เมนูแนะนำ `reviews` 0 = ยังไม่มีรีวิว ใช้เมนูขายดี · `menus` · `no_photo[]{id, name, first}` เมนูที่ไม่มีรูป `first` = ลูกค้าเห็นก่อน · `has{cover, about, pin, hours}` | |
 | `GET /shop/setup` | | `steps{cover, menu, photos, hours, groups}` ทำอะไรไปแล้ว · `menus` `photos` `auto[]` | |
 | `POST /shop/busy` | `action` `extra` + `minutes` 10 20 · `pause_delivery` + `minutes` 15 30 · `clear` | `shop` | 400 · 409 ร้านไม่ได้เปิดส่ง |
 | `POST /shop/payshop-qr` | multipart `file` | `ok` | 400 |
@@ -745,7 +746,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shop/inbox` | `?lang=en` | `todo[]{kind, title, action, url}` เรื่องที่ต้องทำ · `notes[]{id, kind, category, title, body, url, thread, read, created_at}` · `categories[]` `prefs` `days` | 403 |
 | `PUT /shop/inbox/prefs` | เฉพาะหมวดที่เปลี่ยน `money` `chat` `problem` `promote` `shop` (`order` ปิดไม่ได้) | `prefs` | 403 |
 | `GET /shop/report` | | `today` `days[]{d, orders, revenue}` `month` `months[]` `methods[]` `top_items[]` `top_today[]` `hours_today[]` `rejected_today` `rejected_this_month` | |
-| `GET /shop/reviews` | | `rating` `rating_count` `can_reply` · `reviews[]{order_id, code, name, rating, body, tags[], reply, team_reply, created_at}` | |
+| `GET /shop/reviews` | | `rating` `rating_count` `can_reply` · `summary{stars[5] (ช่องแรก = 1 ดาว), tags{รหัสป้าย: จำนวน}}` · `reviews[]{order_id, code, name, rating, body, tags[], menu, menu_more, reply, team_reply, created_at}` | |
 | `POST /shop/reviews/:orderId/reply` | `reply` ไม่เกิน 300 ตัว | `ok` | 400 · 409 ปิดการตอบชั่วคราว |
 | `GET /shop/refunds` | | `refunds[]{id, order_id, code, amount, reason, status, channel, bank, account_no, account_name, deadline_at, has_slip, updated_at}` · เลขบัญชีลูกค้ามีเฉพาะช่วงที่ร้านต้องโอน | |
 | `POST /shop/refunds/:id/slip` | multipart `file` `qr?` `text?` | `ok` | 400 · 409 สลิปใช้ไม่ได้หรือยังไม่ถึงขั้น · `refund_short` |

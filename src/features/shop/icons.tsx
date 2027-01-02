@@ -101,6 +101,7 @@ export const XIcon = ({ size = 14, className }: P) => (
 const GLYPHS: Record<string, string> = {
   orders: "M5 4h14v16H5zM9 8h6M9 12h6M9 16h4",
   chat: "M4 5h16v11H9l-5 4z",
+  store: "M4 10l1.5-5h13L20 10M4 10v9h16v-9M4 10c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3",
   people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a6 6 0 0 0-4-5.6",
   bowl: "M3 11h18a9 9 0 0 1-18 0zM8 7c0-1.5 1-2 1-3M12 7c0-1.5 1-2 1-3M16 7c0-1.5 1-2 1-3",
   chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",

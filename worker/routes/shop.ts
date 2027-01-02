@@ -39,6 +39,7 @@ import { INBOX_DAYS, inboxScope, notify, refundSentNote, statusNote } from "../s
 import { openRoom, shopRoom } from "../services/live-room.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
+import { REVIEW_MENU_SQL, reviewCounts, reviewSummary, shopFront } from "../services/shop-front.ts";
 import { QUICK_MAX, SHOP_QUICK_DEFAULT, shopQuickReplies } from "../lib/chat-extras.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { QUEUE_LAST, bumpQueue, notifyNearQueue } from "../services/queue.ts";
@@ -1059,30 +1060,45 @@ shop.get("/problems", withShop, async (c) => {
 // ---------- รีวิวของร้าน ----------
 shop.get("/reviews", withShop, async (c) => {
   const s = c.var.shop;
-  const { results } = await c.env.DB.prepare(
-    `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.team_reply, r.created_at, u.name, o.code FROM reviews r
-     JOIN users u ON u.id = r.customer_id JOIN orders o ON o.id = r.order_id
-     WHERE r.shop_id = ? AND r.hidden_at IS NULL ORDER BY r.created_at DESC LIMIT 100`
-  )
-    .bind(s.id)
-    .all<{
-      order_id: string;
-      rating: number;
-      body: string;
-      tags: string | null;
-      reply: string | null;
-      team_reply: string | null;
-      created_at: number;
-      name: string;
-      code: string;
-    }>();
+  const [list, stars, tagRows] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.team_reply, r.created_at, u.name, o.code,
+         ${REVIEW_MENU_SQL}
+       FROM reviews r JOIN users u ON u.id = r.customer_id JOIN orders o ON o.id = r.order_id
+       WHERE r.shop_id = ? AND r.hidden_at IS NULL ORDER BY r.created_at DESC LIMIT 100`
+    ).bind(s.id),
+    ...reviewCounts(c.env.DB, s.id),
+  ]);
+  const rows = list.results as {
+    order_id: string;
+    rating: number;
+    body: string;
+    tags: string | null;
+    reply: string | null;
+    team_reply: string | null;
+    created_at: number;
+    name: string;
+    code: string;
+    menu: string | null;
+    menus: number;
+  }[];
   return c.json({
     can_reply: (await reviewRules(c.env)).shop_reply,
     rating: s.rating_count ? Math.round(((s.rating_sum ?? 0) / s.rating_count) * 10) / 10 : null,
     rating_count: s.rating_count ?? 0,
-    reviews: results.map(({ name, tags, ...r }) => ({ ...r, tags: parseReviewTags(tags), name: shortName(name) })),
+    summary: reviewSummary(stars.results, tagRows.results),
+    reviews: rows.map(({ name, tags, menu, menus, ...r }) => ({
+      ...r,
+      tags: parseReviewTags(tags),
+      name: shortName(name),
+      menu,
+      menu_more: Math.max(0, menus - 1),
+    })),
   });
 });
+
+/** หน้าร้านที่ลูกค้าเห็น: เมนูที่ขึ้นก่อน เมนูแนะนำ และสิ่งที่ยังขาด */
+shop.get("/front", withShop, async (c) => c.json(await shopFront(c.env, c.var.shop)));
 
 shop.post("/reviews/:orderId/reply", withShop, async (c) => {
   const s = c.var.shop;

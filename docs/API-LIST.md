@@ -247,6 +247,7 @@
 | PATCH | `/shop/discount-codes/:id` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/discount-codes/:id/stats` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/duty` | เจ้าของร้าน · หน้าร้าน · คนส่ง | `routes/staff.ts` | ✓ |
+| GET | `/shop/front` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/image` | เจ้าของร้าน · ทีมงานช่วยร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/inbox` | เจ้าของร้าน · หน้าร้าน · คนส่ง | `routes/shop-inbox.ts` | ✓ |
 | PUT | `/shop/inbox/prefs` | เจ้าของร้าน · หน้าร้าน · คนส่ง | `routes/shop-inbox.ts` | ✓ |

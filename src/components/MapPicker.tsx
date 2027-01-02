@@ -311,6 +311,8 @@ export function MapPicker({
   onName,
   onMoving,
   height = 320,
+  home = null,
+  round = 0,
 }: {
   value: LatLng | null;
   onChange: (p: LatLng) => void;
@@ -318,6 +320,9 @@ export function MapPicker({
   /** ผู้ใช้กำลังลากแผนที่เอง */
   onMoving?: (on: boolean) => void;
   height?: number;
+  /** จุดที่บันทึกไว้ · เปลี่ยน round = เลื่อนแผนที่กลับไปจุดนี้ */
+  home?: LatLng | null;
+  round?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const { map, failed } = useMap(box, value ?? KMUTNB, value ? 17 : 15);
@@ -350,6 +355,11 @@ export function MapPicker({
       map.off("moveend", done);
     };
   }, [map, onChange, onMoving]);
+
+  useEffect(() => {
+    if (map && round && home) map.jumpTo({ center: [home.lng, home.lat] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round]);
 
   function go(p: LatLng) {
     map?.flyTo({ center: [p.lng, p.lat], zoom: 17 });
@@ -544,6 +554,7 @@ export function PointsMap({
   height,
   label,
   children,
+  fit,
 }: {
   points: MapPoint[];
   picked: string | null;
@@ -552,6 +563,8 @@ export function PointsMap({
   label: string;
   /** การ์ดของจุดที่เลือก ลอยอยู่บนแผนที่ */
   children?: ReactNode;
+  /** เปิดมาเห็นครบทุกจุด */
+  fit?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const { map, failed } = useMap(box, KMUTNB, 14);
@@ -637,6 +650,18 @@ export function PointsMap({
       })),
     });
   }, [map, ready, points]);
+  useEffect(() => {
+    if (!map || !ready || !fit || !points.length) return;
+    const lats = points.map((p) => p.lat);
+    const lngs = points.map((p) => p.lng);
+    map.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: 56, maxZoom: 16.5, duration: 0 }
+    );
+  }, [map, ready, fit, points]);
   useEffect(() => {
     if (!map || !ready) return;
     map.setFilter("points-on", ["==", ["get", "id"], picked ?? ""]);

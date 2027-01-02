@@ -14,6 +14,7 @@ import ProblemsPage from "./pages/ProblemsPage.tsx";
 import PaybackPage from "./pages/PaybackPage.tsx";
 import TokensPage from "./pages/TokensPage.tsx";
 import ReportPage from "./pages/ReportPage.tsx";
+import FrontPage from "./pages/FrontPage.tsx";
 import ReviewsPage from "./pages/ReviewsPage.tsx";
 import ChatPage from "./pages/ChatPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
@@ -342,6 +343,8 @@ function ShopMain({ path }: { path: string }) {
         <PromosPage />
       ) : path === "/shop/discounts" ? (
         <DiscountPage shopId={shop.id} />
+      ) : path === "/shop/front" ? (
+        <FrontPage shop={shop} />
       ) : path === "/shop/reviews" ? (
         <ReviewsPage />
       ) : path === "/shop/tokens" ? (

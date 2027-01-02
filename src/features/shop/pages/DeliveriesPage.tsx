@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, baht, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { useShopPolling } from "@/features/shop/live.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { MapView } from "@/components/MapPicker.tsx";
+import { MapView, PointsMap, type MapPoint } from "@/components/MapPicker.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { Link } from "@/app/router.tsx";
 import { PhotoButton } from "@/components/PhotoViewer.tsx";
 import { fetchRecent, last } from "@/lib/recent.ts";
+import { Sheet, SheetRow } from "@/features/shop/components/Sheet.tsx";
 import { DeliverSheet } from "@/features/shop/components/DeliverSheet.tsx";
 import { JOBS_PATH, jobPhoto, type Job, type Jobs } from "@/features/shop/jobs.ts";
 import { BOARD_EVENT } from "@/features/shop/components/WalkinPanel.tsx";
@@ -75,11 +76,69 @@ const Tool = ({ icon, label }: { icon: ReactNode; label: string }) => (
   </>
 );
 
+/** ทุกงานที่ยังไม่จบในแผนที่เดียว: แตะหมุดเพื่อดูที่อยู่และนำทาง · เหมือน iOS Views/JobsMap.swift */
+function JobsMap({ jobs, shop, onClose }: { jobs: Job[]; shop: { lat: number; lng: number } | null; onClose: () => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const spots = jobs.filter((j) => j.delivery_lat != null && j.delivery_lng != null);
+  const points = useMemo<MapPoint[]>(
+    () => [
+      ...(shop ? [{ id: "shop", name: t("ร้าน"), color: "#7c2d12", ...shop }] : []),
+      ...spots.map((j) => ({
+        id: j.id,
+        name: `#${j.code}`,
+        color: j.status === "delivering" ? "#c2410c" : "#1c1917",
+        lat: j.delivery_lat!,
+        lng: j.delivery_lng!,
+      })),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [spots.map((j) => j.id + j.status).join(), shop?.lat, shop?.lng]
+  );
+  const cur = spots.find((j) => j.id === picked);
+  const rest = spots.filter((j) => j !== cur);
+  return (
+    <Sheet wide title={t("งานทั้งหมด {n} ที่", { n: spots.length })} sub={t("ส้ม = กำลังส่ง · ดำ = รอออกไปส่ง")} onClose={onClose}>
+      <PointsMap points={points} picked={cur ? cur.id : null} onPick={setPicked} height="min(52vh, 460px)" label={t("แผนที่งานส่งทั้งหมด")} fit />
+      {cur && (
+        <div className="sa-jobspot">
+          <span className="txt">
+            <strong>{cur.delivery_note || t("ส่งตามหมุดบนแผนที่")}</strong>
+            <span>
+              #{cur.code} {cur.customer_name}
+              {cur.distance_m != null && ` · ${t("{0} กม.", { 0: (cur.distance_m / 1000).toFixed(1) })}`}
+            </span>
+          </span>
+          <a className="sa-go dark" href={directions(cur.delivery_lat!, cur.delivery_lng!)} target="_blank" rel="noopener noreferrer">
+            {t("นำทาง")}
+          </a>
+        </div>
+      )}
+      {rest.length > 0 && (
+        <div className="sa-group">
+          {rest.map((j) => (
+            <SheetRow
+              key={j.id}
+              icon="pin"
+              label={j.delivery_note || t("ส่งตามหมุดบนแผนที่")}
+              sub={[`#${j.code} ${j.customer_name}`, j.distance_m != null ? t("{0} กม.", { 0: (j.distance_m / 1000).toFixed(1) }) : ""]
+                .filter(Boolean)
+                .join(" · ")}
+              onClick={() => setPicked(j.id)}
+            />
+          ))}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
 /** พนักงานส่ง: เห็นเฉพาะออเดอร์ที่ร้านมอบให้ · งานที่กำลังส่งอยู่บนสุด (เซิร์ฟเวอร์เรียงให้) */
 export default function DeliveriesPage({ duty, onJobs }: { duty: Duty; onJobs: (jobs: Job[]) => void }) {
   const [jobs, setJobs] = useState<Job[] | null>(() => last<Jobs>(JOBS_PATH, 30_000)?.jobs ?? null);
   const [error, setError] = useState<string | null>(null);
   const [mapFor, setMapFor] = useState<string | null>(null);
+  const [shopAt, setShopAt] = useState<{ lat: number; lng: number } | null>(null);
+  const [allMap, setAllMap] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ job: Job; again: boolean } | null>(null);
 
@@ -89,6 +148,7 @@ export default function DeliveriesPage({ duty, onJobs }: { duty: Duty; onJobs: (
       const asked = dutyStamp.n;
       const r = await fetchRecent<Jobs>(JOBS_PATH);
       setJobs(r.jobs);
+      setShopAt(r.shop?.lat != null && r.shop.lng != null ? { lat: r.shop.lat, lng: r.shop.lng } : null);
       onJobs(r.jobs);
       if (asked === dutyStamp.n) setDuty(r.on_duty);
       setError(null);
@@ -132,6 +192,11 @@ export default function DeliveriesPage({ duty, onJobs }: { duty: Duty; onJobs: (
       {active.length === 0 && push}
       {!jobs && <Loading />}
       {jobs && active.length === 0 && <div className="empty">{duty.on ? t("ยังไม่มีงานส่ง ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่") : t("เปิดรับงานก่อน ร้านจึงจะมอบงานให้ได้")}</div>}
+      {active.filter((j) => j.delivery_lat != null).length > 1 && (
+        <button type="button" className="btn" onClick={() => setAllMap(true)} aria-haspopup="dialog">
+          <Tool icon={<MapIcon />} label={t("ดูทุกงานในแผนที่เดียว")} />
+        </button>
+      )}
       {active.map((j) => {
         const point = j.delivery_lat != null && j.delivery_lng != null ? { lat: j.delivery_lat, lng: j.delivery_lng } : null;
         const going = j.status === "delivering";
@@ -252,6 +317,7 @@ export default function DeliveriesPage({ duty, onJobs }: { duty: Duty; onJobs: (
       <p className="small muted" style={{ margin: 0 }}>
         {t("เห็นเฉพาะออเดอร์ที่ร้านมอบให้คุณ")}
       </p>
+      {allMap && <JobsMap jobs={active} shop={shopAt} onClose={() => setAllMap(false)} />}
       {sheet && (
         <DeliverSheet
           job={sheet.job}

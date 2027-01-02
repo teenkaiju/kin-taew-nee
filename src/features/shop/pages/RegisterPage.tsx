@@ -1,6 +1,7 @@
 import { navigate } from "@/app/router.tsx";
 import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api.ts";
+import { PinPlace } from "@/features/shop/components/PinPlace.tsx";
 import { MapPicker } from "@/components/MapPicker.tsx";
 import { t } from "@/lib/i18n.ts";
 import { CodeStep, GiftChip, GiftRow } from "@/features/shop/components/SignupCode.tsx";
@@ -125,9 +126,13 @@ export default function RegisterPage({ onDone }: { onDone: () => void }) {
         {step === 2 && (
           <>
             <MapPicker value={pin} onChange={setPin} height={300} />
-            <p className="ak-under" role="status">
-              {pin ? t("บันทึกตำแหน่งร้านแล้ว") : t("ยังไม่ได้ปักหมุด ข้ามไปก่อนได้ แล้วตั้งในตั้งค่าร้านทีหลัง")}
-            </p>
+            {pin ? (
+              <PinPlace point={pin} />
+            ) : (
+              <p className="ak-under" role="status">
+                {t("ยังไม่ได้ปักหมุด ข้ามไปก่อนได้ แล้วตั้งในตั้งค่าร้านทีหลัง")}
+              </p>
+            )}
             {gift && <GiftRow gift={gift} note={t("ส่งไปพร้อมใบสมัคร")} onChange={() => go(-1)} />}
           </>
         )}

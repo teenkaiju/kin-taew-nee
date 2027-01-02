@@ -25,6 +25,6 @@ export type Job = {
   photo: string | null;
   items: { name: string; qty: number; options_text: string | null }[];
 };
-export type Jobs = { jobs: Job[]; on_duty: boolean };
+export type Jobs = { jobs: Job[]; on_duty: boolean; shop?: { lat: number | null; lng: number | null } };
 
 export const jobPhoto = (orderId: string, id: string) => `/api/orders/${orderId}/messages/${id}/photo`;

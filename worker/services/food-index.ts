@@ -38,6 +38,7 @@ type Index = {
   top: Map<string, TopItem[]>;
 };
 export type TopItem = { id: string; name: string; price: number; image_url: string | null };
+type TopRow = TopItem & { shop_id: string; available: boolean };
 /** เมนูในการ์ดร้านหน้าแรก */
 const TOP_ITEMS = 3;
 const CACHE = new WeakMap<object, Index>();
@@ -115,13 +116,13 @@ export async function foodIndex(env: Env): Promise<Index> {
 }
 
 /** เมนูขายดีของแต่ละร้าน เฉพาะที่ยังสั่งได้ · ขายเท่ากันหรือยังไม่เคยขาย = ตามลำดับที่ร้านจัด */
-function topItems(rows: Row[], dishes: Map<string, number>) {
-  const by = new Map<string, Row[]>();
+export function topItems(rows: TopRow[], dishes: Map<string, number>) {
+  const by = new Map<string, TopRow[]>();
   for (const r of rows) if (r.available) by.set(r.shop_id, [...(by.get(r.shop_id) ?? []), r]);
-  const n = (r: Row) => dishes.get(r.id) ?? 0;
-  const drink = (r: Row) => dishOf(r.name)?.group === "ชานม กาแฟ";
+  const n = (r: TopRow) => dishes.get(r.id) ?? 0;
+  const drink = (r: TopRow) => dishOf(r.name)?.group === "ชานม กาแฟ";
   // น้ำของร้านข้าวขายดีกว่าจานหลักได้ แต่ไม่ใช่สิ่งที่บอกว่าร้านขายอะไร จึงอยู่ท้าย
-  const side = (r: Row, list: Row[]) => Number(drink(r) && list.filter(drink).length * 2 <= list.length);
+  const side = (r: TopRow, list: TopRow[]) => Number(drink(r) && list.filter(drink).length * 2 <= list.length);
   return new Map(
     [...by].map(([shop, list]): [string, TopItem[]] => [
       shop,

@@ -7,6 +7,7 @@ import { authorViews, endedExtra, inTotal, liveOrderCards, liveProblemCards } fr
 import { readReplyTo, withReplies } from "../services/chat-reply.ts";
 import { mayUnsend, OWN_UNSEND_SEC } from "../services/unsend.ts";
 import { searchFood, suggestFood } from "../../shared/food-search.ts";
+import { likedMenus, REVIEW_MENU_SQL, reviewCounts, reviewSummary } from "../services/shop-front.ts";
 import { foodIndex } from "../services/food-index.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
 import { openChatRows, openMeta } from "../lib/chat-crypt.ts";
@@ -42,7 +43,7 @@ import { receiptOf, type ReceiptRefund } from "../services/receipt.ts";
 import { refundChatUntil } from "../services/refunds.ts";
 import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
 import { postSupport } from "./support.ts";
-import { REVIEW_TAG_LABEL, cleanReviewTags, parseReviewTags, reviewTagsValue, type ReviewTag } from "../../shared/review-tags.ts";
+import { REVIEW_TAG_LABEL, cleanReviewTags, parseReviewTags, reviewTagsValue } from "../../shared/review-tags.ts";
 
 const engage = new Hono<AppEnv>();
 
@@ -693,23 +694,13 @@ engage.get("/shops/:id/reviews", async (c) => {
   const [list, stars, tagRows, liked] = await c.env.DB.batch([
     c.env.DB.prepare(
       `SELECT r.order_id AS id, r.rating, r.body, r.tags, r.reply, r.team_reply, r.created_at, u.name,
-         (SELECT i.name FROM order_items i WHERE i.order_id = r.order_id ORDER BY i.rowid LIMIT 1) AS menu,
-         (SELECT COUNT(DISTINCT i.menu_item_id) FROM order_items i WHERE i.order_id = r.order_id) AS menus
+         ${REVIEW_MENU_SQL}
        FROM reviews r JOIN users u ON u.id = r.customer_id
        WHERE r.shop_id = ?1 AND r.hidden_at IS NULL AND (?2 IS NULL OR r.tags LIKE ?2) ORDER BY r.created_at DESC LIMIT 30`
     ).bind(shop, tag && `%"${tag}"%`),
-    c.env.DB.prepare("SELECT rating, COUNT(*) AS n FROM reviews WHERE shop_id = ? AND hidden_at IS NULL GROUP BY rating").bind(shop),
-    c.env.DB.prepare("SELECT tags, COUNT(*) AS n FROM reviews WHERE shop_id = ? AND hidden_at IS NULL AND tags IS NOT NULL GROUP BY tags").bind(shop),
-    // เมนูแนะนำ = เมนูในออเดอร์ที่ได้ 4–5 ดาว และยังขายอยู่
-    c.env.DB.prepare(
-      `SELECT i.menu_item_id AS id, COUNT(DISTINCT i.order_id) AS n FROM reviews r JOIN order_items i ON i.order_id = r.order_id
-       JOIN menu_items m ON m.id = i.menu_item_id AND m.deleted_at IS NULL AND m.available = 1
-       WHERE r.shop_id = ? AND r.hidden_at IS NULL AND r.rating >= 4 GROUP BY i.menu_item_id ORDER BY n DESC, m.sort LIMIT 6`
-    ).bind(shop),
+    ...reviewCounts(c.env.DB, shop),
+    likedMenus(c.env.DB, shop),
   ]);
-  const count = new Map((stars.results as { rating: number; n: number }[]).map((r) => [r.rating, r.n]));
-  const tags: Partial<Record<ReviewTag, number>> = {};
-  for (const r of tagRows.results as { tags: string; n: number }[]) for (const k of parseReviewTags(r.tags)) tags[k] = (tags[k] ?? 0) + r.n;
   const best = (liked.results as { id: string; n: number }[]).map((r) => ({ id: r.id, reviews: r.n }));
   const sold = best.length ? [] : ((await foodIndex(c.env)).top.get(shop) ?? []).map((m) => ({ id: m.id, reviews: 0 }));
   const rows = list.results as {
@@ -732,8 +723,7 @@ engage.get("/shops/:id/reviews", async (c) => {
       menu,
       menu_more: Math.max(0, menus - 1),
     })),
-    // stars[0] = 1 ดาว … stars[4] = 5 ดาว
-    summary: { stars: [1, 2, 3, 4, 5].map((n) => count.get(n) ?? 0), tags },
+    summary: reviewSummary(stars.results, tagRows.results),
     /** reviews = จำนวนออเดอร์ 4–5 ดาวที่สั่งเมนูนี้ · 0 = ร้านยังไม่มีรีวิว จึงใช้เมนูขายดีแทน */
     recommended: best.length ? best : sold,
   });

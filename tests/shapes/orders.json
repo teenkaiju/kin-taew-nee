@@ -37,6 +37,7 @@
     "orders[].item_count": "int",
     "orders[].item_summary": "string",
     "orders[].method": "string",
+    "orders[].my_rating": "int|null",
     "orders[].paid_at": "int|null",
     "orders[].paid_claimed_at": "int|null",
     "orders[].pay_method": "string",
@@ -99,6 +100,7 @@
     "items[].options_text": "string|null",
     "items[].price": "int",
     "items[].qty": "int",
+    "items[].shop_notes": "array",
     "live": "object",
     "live.ahead": "int|null",
     "live.left": "int|null",
@@ -226,7 +228,8 @@
     "shop.lng": "number",
     "shop.name": "string",
     "shop.phone": "string",
-    "shop.promptpay_name": "string"
+    "shop.promptpay_name": "string",
+    "shop_notes": "array"
   },
   "GET /orders/:id/dispute": {
     "dispute": "object",
