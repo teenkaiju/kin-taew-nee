@@ -25,6 +25,8 @@ struct FrontPage: View {
                 LoadingOrError(error: list.error) { await list.load() }
             }
         }
+        .toolbar { ToolbarItem(placement: .principal) { Text("หน้าร้านที่ลูกค้าเห็น").font(.b(17, .bold)).lineLimit(1).accessibilityAddTraits(.isHeader) } }
+        .toolbarRole(.editor)
         .foregroundStyle(Theme.ink)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         // กลับมาจากหน้าใส่รูปแล้วรายการต้องใหม่

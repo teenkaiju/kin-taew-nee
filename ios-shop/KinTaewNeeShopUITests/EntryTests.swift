@@ -19,6 +19,8 @@ final class EntryTests: XCTestCase {
         // เข้าเป็น shop5 แล้วออกจากระบบ ให้เหลือหน้าเข้าสู่ระบบจริง (token ของเทสต์ก่อนหน้าค้างใน Keychain)
         app.launchArguments = ["-ktn.apiBase", "http://localhost:8787/api", "-ktn.demoEmail", "shop5", "-ktn.demoPassword", "1234"]
         app.launch()
+        // หลังบ้านในเครื่องเพิ่งถูกแก้ข้อมูล คำขอแรกอาจไม่ผ่าน: เปิดใหม่อีกครั้งหนึ่ง
+        if !text("เริ่มแบบไหนดี").waitForExistence(timeout: 30) { app.terminate(); app.launch() }
         XCTAssertTrue(text("เริ่มแบบไหนดี").waitForExistence(timeout: 60), "ไม่เลือกอะไรไว้ต้องเจอหน้าเลือก · บนจอ: " + screen())
         tap(app.buttons["ออกจากระบบ"].firstMatch, "ออกจากระบบ")
         XCTAssertTrue(text("เข้าแล้วไปหน้าออเดอร์ทันที").waitForExistence(timeout: 30), "ไม่กลับมาหน้าเข้าสู่ระบบ · บนจอ: " + screen())

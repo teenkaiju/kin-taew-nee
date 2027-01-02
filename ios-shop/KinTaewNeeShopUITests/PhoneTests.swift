@@ -148,7 +148,11 @@ final class PhoneTests: XCTestCase {
         tap(button("ข้อมูลร้าน"), "ข้อมูลร้าน")
         see("บันทึก")
         shot("20-shop-form")
-        tap(app.buttons["แก้ตำแหน่งบนแผนที่"], "แก้ตำแหน่งบนแผนที่")
+        // ปุ่มอยู่ใต้แถบบันทึกก็ยังนับว่ากดได้ ต้องเลื่อนให้พ้นแถบก่อน
+        let pin = app.buttons["แก้ตำแหน่งบนแผนที่"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 20), "ไม่เห็นปุ่มแก้ตำแหน่ง · บนจอ: " + screen())
+        for _ in 0 ..< 8 where pin.frame.maxY > app.frame.height - 160 { app.swipeUp(velocity: .slow); usleep(400_000) }
+        tap(pin, "แก้ตำแหน่งบนแผนที่")
         see("ใช้ตำแหน่งนี้")
         sleep(3)
         shot("20b-shop-pin")

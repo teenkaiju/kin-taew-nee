@@ -19,6 +19,9 @@ struct JobsMap: View {
             }
         }
         .phonePage("งานทั้งหมด \(jobs.count) ที่", sub: "ส้ม = กำลังส่ง · ดำ = รอออกไปส่ง")
+        // แผนที่อยู่ใต้หัวพอดี ตัวหนังสือจึงไม่ทับชื่อถนน
+        .toolbarBackground(Theme.bgSoft, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .task { await list.load() }
         .onShopLive { await list.load() }
     }
@@ -32,6 +35,7 @@ struct JobsMap: View {
             UserAnnotation()
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        .clipped()
         .accessibilityLabel("แผนที่งานส่งทั้งหมด")
     }
 
