@@ -48,3 +48,19 @@ export function parseLineKey(key: string): { id: string; choices: string[]; note
   const [id, ch = "", note = ""] = key.split("#");
   return { id, choices: ch ? ch.split(",") : [], note: note ? decodeURIComponent(note) : "" };
 }
+
+/** โค้ดที่กด "ใช้" จากหน้าร้าน รอใส่ให้ในตะกร้า (จำในแท็บนี้ · แยกตามร้าน) */
+const codeKey = (shopId: string) => `ktn_code_${shopId}`;
+export function pickedCode(shopId: string): string | null {
+  try {
+    return sessionStorage.getItem(codeKey(shopId));
+  } catch {
+    return null;
+  }
+}
+export function pickCode(shopId: string, code: string | null) {
+  try {
+    if (code) sessionStorage.setItem(codeKey(shopId), code);
+    else sessionStorage.removeItem(codeKey(shopId));
+  } catch {}
+}

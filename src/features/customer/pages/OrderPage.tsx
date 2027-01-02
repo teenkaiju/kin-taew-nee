@@ -1,9 +1,11 @@
+import { PayTo, type PayToInfo } from "@/components/PayTo.tsx";
 import { DeliveredPhoto } from "@/features/customer/components/DeliveredPhoto.tsx";
 import { PayRest, type Rest } from "@/features/customer/components/PayRest.tsx";
 import type { LiveState } from "@shared/live.ts";
 import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PageGroups } from "@/features/customer/components/HomeGroups.tsx";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH, OFFLINE } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
@@ -110,6 +112,8 @@ export type OrderData = {
   receipt?: Receipt | null;
   shop: { id: string; name: string; phone: string; promptpay_name: string; lat?: number | null; lng?: number | null };
   promptpay_hint: string;
+  /** ช่องทางโอนที่ร้านเปิดไว้ (มีเฉพาะตอนยังมียอดต้องจ่าย) */
+  pay_to?: PayToInfo;
   refund: CustomerRefund | null;
   rounds?: Round[];
 };
@@ -316,6 +320,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
       {order.method === "dinein" && (data.rounds?.length ?? 0) > 0 && <TableRounds data={data} />}
       <DisputeConsent orderId={order.id} />
       {order.status === "completed" && <ReviewBlock orderId={order.id} />}
+      {order.status === "completed" && <PageGroups page="received" />}
       {terminal && (
         <div className="stack" style={{ gap: 6 }}>
           <button className="btn block lg" style={{ fontWeight: 500 }} onClick={() => reorder(data)}>
@@ -441,21 +446,16 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
         </div>
       )}
       {!qrLive && data.live?.renew && <NewQr orderId={order.id} onDone={onDone} />}
-      <div className="pay-card">
-        <span className="small muted">
-          {t("โอนเข้าพร้อมเพย์ของ")} {shop.name}
-        </span>
-        <span style={{ fontSize: 32, fontWeight: 600 }}>{baht(order.total)}</span>
-        {qrLive && (
-          <div className="qr-box">
-            <img src={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
-          </div>
-        )}
-        <span className="small muted">
-          {t("พร้อมเพย์")} {promptpay_hint} · {shop.promptpay_name}
-        </span>
-        {qrLive && <SaveQrButton url={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} name={`qr-${order.code}`} />}
-      </div>
+      <PayTo
+        to={data.pay_to}
+        qr={qrLive ? `/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}` : null}
+        amount={order.total}
+        name={shop.promptpay_name}
+        hint={promptpay_hint}
+        shopName={shop.name}
+        code={order.code}
+        file={`qr-${order.code}`}
+      />
       <ErrorBox message={error} />
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       <button className="drop" disabled={!!busy} onClick={() => fileRef.current?.click()}>
@@ -703,7 +703,15 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
         </div>
       )}
       {order.status === "slip_review" && order.slip_check?.rest && (
-        <PayRest orderId={order.id} rest={order.slip_check.rest} promptpayName={data.shop.promptpay_name} onDone={onChange} />
+        <PayRest
+          orderId={order.id}
+          rest={order.slip_check.rest}
+          promptpayName={data.shop.promptpay_name}
+          to={data.pay_to}
+          shopName={data.shop.name}
+          code={data.order.code}
+          onDone={onChange}
+        />
       )}
       {order.status === "slip_review" && !order.slip_check?.rest && order.slip_check?.amount_match === false && order.slip_check.amount_read != null && (
         <div className="slip-slow" role="status">

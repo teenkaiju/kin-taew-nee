@@ -5,6 +5,7 @@ import { toast } from "@/lib/motion.tsx";
 import { Link } from "@/app/router.tsx";
 import { Sheet, SheetRow } from "./Sheet.tsx";
 import { t, translated } from "@/lib/i18n.ts";
+import { TwoPinMap } from "@/components/MapPicker.tsx";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
 import { useUndo } from "@/features/shop/undo.ts";
@@ -43,6 +44,8 @@ export type ShopOrder = {
   cancel_reason?: string | null;
   pay_method?: "promptpay" | "payshop";
   delivery_note: string | null;
+  delivery_lat?: number | null;
+  delivery_lng?: number | null;
   table_label: string | null;
   phone: string | null;
   distance_m: number | null;
@@ -142,6 +145,7 @@ export function OrderCard({
   busy = false,
   couriers = [],
   anim = "",
+  shopAt = null,
 }: {
   o: ShopOrder;
   nowS: number;
@@ -154,7 +158,11 @@ export function OrderCard({
   couriers?: Courier[];
   /** คลาสอนิเมชันจากหน้าออเดอร์ เช่น flash / entered / an-out-right */
   anim?: string;
+  /** จุดของร้าน ไว้วางคู่กับจุดส่งบนแผนที่ */
+  shopAt?: { lat: number; lng: number } | null;
 }) {
+  const [map, setMap] = useState(false);
+  const spot = o.method === "delivery" && o.delivery_lat != null && o.delivery_lng != null ? { lat: o.delivery_lat, lng: o.delivery_lng } : null;
   const [more, setMore] = useState(false);
   const mins = Math.max(0, Math.floor((nowS - orderClockStart(o)) / 60));
   const review = o.status === "slip_review";
@@ -264,7 +272,17 @@ export function OrderCard({
         ))}
         {!!o.shop_notes?.length && <li className="tag">{noteText(o)}</li>}
         {o.diet_note && <li className="tag bad">{o.diet_note}</li>}
-        {o.delivery_note && <li className="tag">{o.delivery_note}</li>}
+        {spot ? (
+          <li className="tag map">
+            <button type="button" onClick={() => setMap(true)} aria-haspopup="dialog">
+              <Glyph name="pin" size={16} />
+              <span>{o.delivery_note || t("ส่งตามหมุดบนแผนที่")}</span>
+              <u>{t("ดูแผนที่")}</u>
+            </button>
+          </li>
+        ) : (
+          o.delivery_note && <li className="tag">{o.delivery_note}</li>
+        )}
         {o.pickup_at && (review || o.status === "preparing") ? <li className="tag">{t("นัด {0}", { 0: slotText(o.pickup_at) })}</li> : null}
       </ul>
       <div className="sa-oc-foot">
@@ -347,6 +365,26 @@ export function OrderCard({
           </button>
         </div>
       </div>
+      {map && spot && (
+        <Sheet
+          wide
+          title={o.delivery_note || t("จุดส่ง")}
+          sub={[`#${o.code} ${o.customer_name}`, o.distance_m != null ? t("{0} กม. จากร้าน", { 0: (o.distance_m / 1000).toFixed(1) }) : ""]
+            .filter(Boolean)
+            .join(" · ")}
+          onClose={() => setMap(false)}
+        >
+          <TwoPinMap shop={shopAt} home={spot} className="sa-spot" />
+          <a
+            className="sa-go dark"
+            href={`https://www.google.com/maps/dir/?api=1&destination=${spot.lat},${spot.lng}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t("นำทาง")}
+          </a>
+        </Sheet>
+      )}
       {more && (
         <Sheet
           title={`#${o.code}`}

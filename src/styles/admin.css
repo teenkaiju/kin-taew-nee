@@ -1,2 +1,598 @@
 /* เว็บแอดมิน (โหลดจาก AdminApp) */
 @import "./design-admin.css";
+
+/* ธนาคารและกรอบ QR */
+.bank-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bank-list li {
+  min-height: 60px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.bank-list li:first-child {
+  border-top: 0;
+}
+.bank-list .who {
+  flex: 1;
+  min-width: 120px;
+  display: grid;
+}
+.bank-list .who small {
+  color: var(--muted);
+}
+.bank-list form {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+}
+.bank-list .mark {
+  width: 110px;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.bank-list .mark.thaiqr {
+  background: #00427a;
+  color: #fff;
+}
+.bank-list .mark img {
+  max-width: 96px;
+  max-height: 36px;
+}
+.bank-acts {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- หน้าต่าง แถบปักหมุด ชุดการ์ด ---------- */
+.hx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.hx-head > :first-child:not(.btn),
+.hx-head h1 {
+  margin: 0;
+}
+.hx-head h1 {
+  font-size: 22px;
+}
+.hx-head h1,
+.hx-head .adm-help {
+  flex: 1 1 200px;
+}
+.hx-page {
+  margin: 8px 0 0;
+  font-size: 17px;
+}
+.hx-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.hx-switch > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.hx-switch small,
+.hx-list small,
+.hx-pic small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px;
+}
+.hx-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.hx-list li:last-child {
+  border: 0;
+}
+.hx-list .pic {
+  width: 72px;
+  height: 56px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f0f0f0;
+}
+.hx-list .pic img,
+.hx-pic .thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hx-list .who {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.hx-list .nums {
+  display: flex;
+  gap: 20px;
+}
+.hx-list .nums span {
+  display: flex;
+  flex-direction: column;
+  min-width: 52px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.hx-list .nums b {
+  font-size: 17px;
+  color: var(--ink);
+}
+.hx-list .acts {
+  display: flex;
+  gap: 8px;
+}
+.hx-list .acts .btn {
+  min-height: 44px;
+}
+.hx-list .mv {
+  display: flex;
+}
+.hx-list .mv button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.hx-list .mv button:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.hx-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hx-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 20px;
+  align-items: start;
+}
+.hx-cols > section {
+  gap: 18px;
+}
+.hx-cols .adm-seg {
+  display: flex;
+  flex-wrap: wrap;
+}
+.hx-cols .adm-seg button {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+.hx-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.hx-count {
+  display: flex;
+  justify-content: space-between;
+}
+.hx-count small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.hx-preview {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 18px;
+  background: #e7e5e4;
+}
+.hx-preview > * {
+  width: 100%;
+}
+.hx-preview > strong,
+.hx-preview .stack > strong {
+  text-align: center;
+  font-size: 14px;
+}
+.hx-preview.dark {
+  background: #78716c;
+  color: #fff;
+}
+.hx-preview.dark > div {
+  max-width: 330px;
+  color: #111;
+}
+.hx-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 72vh;
+  overflow: hidden auto;
+  padding: 16px;
+  border-radius: 24px;
+  background: #f6f6f6;
+  color: #111;
+}
+.hx-phone > * {
+  flex: none;
+}
+.hx-phone .bar,
+.hx-phone .part {
+  font-weight: 700;
+}
+.hx-phone .ghost {
+  border-radius: 14px;
+  background: #e4e4e7;
+  color: #55555a;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+}
+.hx-phone .search {
+  height: 40px;
+  background: #fff;
+}
+.hx-phone .mid {
+  height: 56px;
+}
+.hx-phone .big {
+  height: 96px;
+}
+.hx-phone .dots {
+  display: flex;
+  justify-content: flex-start;
+  gap: 14px;
+  background: none;
+}
+.hx-phone .dots i {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #e4e4e7;
+}
+.hx-here {
+  border-radius: 6px;
+  outline: 3px solid #c2410c;
+  outline-offset: 3px;
+}
+.hx-drop {
+  min-height: 44px;
+  border: 1.5px dashed #c2410c;
+  border-radius: 14px;
+  background: #fff7f2;
+  color: #9a3412;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hx-pic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-weight: 400;
+}
+.hx-pic .thumb {
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f0f0f0;
+}
+.hx-pic .who {
+  flex: 1 1 140px;
+  display: flex;
+  flex-direction: column;
+}
+.hx-pic .err,
+.hx-crop .err {
+  flex-basis: 100%;
+  color: var(--danger, #b91c1c);
+  font-size: 14px;
+}
+.hx-pic label.btn:focus-within {
+  outline: 2px solid #1c1917;
+  outline-offset: 2px;
+}
+.hx-crop .crop-body {
+  max-width: 760px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.hx-crop-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.hx-crop-head > div {
+  flex: 1 1 220px;
+}
+.hx-crop-head h2 {
+  margin: 0;
+}
+.hx-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 14px;
+  background: #292524;
+  color: #fff;
+}
+.hx-frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  outline: 2px solid #fff;
+  touch-action: none;
+  cursor: grab;
+}
+.hx-frame:focus-visible {
+  outline: 4px solid #fb923c;
+}
+.hx-frame img {
+  position: absolute;
+  max-width: none;
+  height: auto;
+  user-select: none;
+}
+i.no {
+  background: repeating-linear-gradient(135deg, rgb(185 28 28 / 0.55) 0 8px, rgb(255 255 255 / 0.55) 8px 14px);
+}
+.hx-frame .no {
+  position: absolute;
+  pointer-events: none;
+}
+.hx-frame .no.top {
+  right: 0;
+  top: 0;
+  width: 18%;
+  aspect-ratio: 1;
+}
+.hx-frame .no.low {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28%;
+}
+.hx-no {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+}
+.hx-no i {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+}
+.hx-zoom {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: min(420px, 100%);
+}
+.hx-zoom input {
+  flex: 1;
+  height: 44px;
+  accent-color: #fb923c;
+}
+.hx-color {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-weight: 400;
+}
+.hx-color .ready {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hx-color .ready button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(0 0 0 / 0.14);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.hx-color .ready button.on {
+  outline: 3px solid #1c1917;
+  outline-offset: 2px;
+}
+.hx-color .ready input {
+  width: 120px;
+}
+.hx-color .sv {
+  position: relative;
+  height: 150px;
+  border-radius: 12px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.hx-color .hue {
+  position: relative;
+  height: 28px;
+  border-radius: 14px;
+  touch-action: none;
+  cursor: pointer;
+  background: linear-gradient(to right, red, #ff0, lime, cyan, blue, #f0f, red);
+}
+.hx-color i {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+}
+.hx-color .hue i {
+  top: 50%;
+}
+.hx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hx-chips li {
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  border-radius: 22px;
+  background: #f0f0f0;
+}
+.hx-chips button {
+  min-width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.hx-chips .add {
+  padding: 0;
+  background: none;
+  border: 1.5px dashed #78716c;
+}
+.hx-chips .add button {
+  padding: 0 16px;
+  font-weight: 600;
+}
+.hx-tiles {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.hx-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.hx-tile > .btn.sm {
+  align-self: flex-start;
+  min-height: 44px;
+}
+.hx-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hx-icons button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.hx-icons button.on {
+  background: #1c1917;
+  color: #fff;
+}
+.hx-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hx-where strong {
+  flex: 1;
+}
+.hx-where .btn {
+  min-height: 44px;
+}
+@media (max-width: 1100px) {
+  .hx-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hx-preview {
+    position: static;
+    box-sizing: border-box;
+  }
+  .hx-preview > * {
+    max-width: 402px;
+  }
+}
+@media (max-width: 560px) {
+  .hx-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hx-switch .toggle {
+  flex: none;
+  appearance: none;
+  width: 56px;
+  height: 32px;
+  margin: 6px 0;
+  border-radius: 16px;
+  background: #a8a29e;
+  cursor: pointer;
+  transition: background 150ms;
+}
+.hx-switch .toggle::before {
+  content: "";
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 3px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 150ms;
+}
+.hx-switch .toggle:checked {
+  background: #15803d;
+}
+.hx-switch .toggle:checked::before {
+  transform: translateX(24px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-switch .toggle,
+  .hx-switch .toggle::before {
+    transition: none;
+  }
+}

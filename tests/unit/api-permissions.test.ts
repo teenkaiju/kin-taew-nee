@@ -11,6 +11,7 @@ import { listCommands } from "../../scripts/api-tests/routes.ts";
 const PUBLIC = [
   /^POST \/auth\//, // เข้าสู่ระบบ สมัคร ลืมรหัสผ่าน ออกจากระบบ
   /^POST \/funnel$/, // สถิติแบบไม่ระบุตัวตน
+  /^POST \/home\/seen$/, // คนเห็น/คนกดหน้าต่างและชุดการ์ด มีเพดานต่อชั่วโมง
   /^POST \/places(\/near)?$/, // ค้นหาที่ส่งก่อนเข้าสู่ระบบ
   /^POST \/ads\//, // นับการเห็นและกดโฆษณา
   /^POST \/quote$/, // คิดราคาตะกร้า

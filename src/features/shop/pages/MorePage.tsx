@@ -32,6 +32,7 @@ const GROUPS: { label: string; links: [href: string, icon: string, label: string
   {
     label: "ร้าน",
     links: [
+      ["/shop/front", "store", "หน้าร้านที่ลูกค้าเห็น"],
       ["/shop/reviews", "star", "รีวิว"],
       ["/shop/staff", "people", "พนักงานและรหัสเชิญ"],
       ["/shop/settings", "sliders", "ตั้งค่าร้าน"],

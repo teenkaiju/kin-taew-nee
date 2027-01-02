@@ -106,6 +106,9 @@ struct ProfileEditView: View {
     @State private var name = ""
     @State private var nickname = ""
     @State private var homeNote = ""
+    /// เบอร์ที่จำไว้ใช้ตอนสั่ง (nil = ยังโหลดไม่เสร็จ ไม่ส่งไปทับ)
+    @State private var phone: String?
+    @State private var oldPhone = ""
     @State private var busy = false
     @State private var error: String?
 
@@ -115,7 +118,18 @@ struct ProfileEditView: View {
                 Section("ชื่อ-นามสกุล") { TextField("ชื่อ-นามสกุล", text: $name).textContentType(.name) }
                 Section("ชื่อเล่น") { TextField("ชื่อเล่น", text: $nickname).textContentType(.nickname) }
                 Section("ที่ส่งประจำ (ไม่บังคับ)") { TextField("เช่น หอพัก ห้อง 305", text: $homeNote) }
+                if phone != nil {
+                    Section {
+                        TextField("เบอร์มือถือ", text: Binding(get: { phone ?? "" }, set: { phone = $0 })).keyboardType(.phonePad).textContentType(.telephoneNumber)
+                        if phone?.isEmpty == false { Button("ลบเบอร์", role: .destructive) { phone = "" } }
+                    } header: { Text("เบอร์มือถือ (ไม่บังคับ)") } footer: { Text("ใส่ให้เองตอนสั่งแบบร้านส่ง · เข้ารหัสก่อนจัดเก็บ") }
+                }
                 if let error { Section { ErrorBanner(message: error) } }
+            }
+            .task {
+                let p = await SavedPhone.load() ?? ""
+                phone = p
+                oldPhone = p
             }
             .navigationTitle("โปรไฟล์")
             .navigationBarTitleDisplayMode(.inline)
@@ -127,6 +141,7 @@ struct ProfileEditView: View {
                             busy = true
                             defer { busy = false }
                             do {
+                                if let phone, phone != oldPhone { try await SavedPhone.save(phone.trimmingCharacters(in: .whitespaces)) }
                                 try await session.saveProfile(name: name, nickname: nickname, homeNote: homeNote)
                                 dismiss()
                             } catch { self.error = error.localizedDescription }

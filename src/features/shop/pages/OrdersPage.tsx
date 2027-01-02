@@ -249,6 +249,7 @@ export default function OrdersPage({
         act={act}
         busy={busyIds.has(o.id)}
         couriers={couriers}
+        shopAt={shop.lat != null && shop.lng != null ? { lat: shop.lat, lng: shop.lng } : null}
         anim={leaving[o.id] ?? (fresh.has(o.id) ? "flash" : moved.has(o.id) ? "entered" : "")}
       />
     ) : null;

@@ -1,3 +1,5 @@
+import { PinBar } from "@/components/PinBar.tsx";
+import { useShopPin } from "@/lib/home-extras.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -83,6 +85,7 @@ export function ShopLayout({
   children: ReactNode;
 }) {
   const wide = useWide();
+  const shopPin = useShopPin(role !== "help");
   const { me, reload } = useSession();
   const sound = useSoundReady();
   const [sheet, setSheet] = useState<"walkin" | "me" | null>(null);
@@ -139,8 +142,11 @@ export function ShopLayout({
         <span>{t("แตะเพื่อเปิดเสียงเตือน")}</span>
       </button>
     ) : null;
+  // ประกาศจากทีมงาน: หน้าแรกของทุกบทบาท (คนส่งเห็นในหน้างานส่ง) · มือถืออยู่ใต้ชื่อร้าน
+  const pin = <PinBar pin={shopPin} slim />;
   const notes = (
     <>
+      {wide && path === home && pin}
       {demo}
       {bill}
       {hold}
@@ -222,6 +228,7 @@ export function ShopLayout({
             </span>
             {walkinBtn}
             {!working && meBtn}
+            {shopPin && <div className="sa-notice">{pin}</div>}
             {status && (
               <span className="line2">
                 {status}

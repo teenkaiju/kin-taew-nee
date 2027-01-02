@@ -8,6 +8,7 @@ import { NearChips } from "@/features/customer/components/NearChips.tsx";
 import { tidyNote } from "@shared/drop-note.ts";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 import type { Checkout } from "@/features/customer/pages/CheckoutPage.tsx";
+import { KeepPhone } from "@/features/customer/pages/CheckoutPage.tsx";
 import { queueText, slotText } from "@/lib/queue-text.ts";
 import { FoldRow, Photo, PressLabel, SoftPrice } from "@/lib/transitions.tsx";
 import { t } from "@/lib/i18n.ts";
@@ -460,6 +461,7 @@ function AddressPage({ f, onClose }: { f: Checkout; onClose: () => void }) {
             <input type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => f.setPhone(e.target.value)} />
           </label>
         </div>
+        <KeepPhone f={f} />
         <button type="button" className="ph-btn primary" disabled={!f.pin || short || !!f.quoteError} onClick={onClose}>
           {f.pin && short ? t("ใส่เบอร์โทรก่อน") : t("ใช้ที่อยู่นี้")}
         </button>

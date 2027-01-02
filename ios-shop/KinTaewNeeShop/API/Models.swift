@@ -136,6 +136,11 @@ struct MyShop: Decodable, Hashable {
     let lng: Double?
     let promptpayId: String?
     let promptpayName: String?
+    /// วิธีรับเงินที่เปิดไว้ qr,number,bank (shared/banks.ts) · เจ้าของเท่านั้น
+    let payWays: String?
+    let bankCode: String?
+    let bankAccount: String?
+    let bankHolder: String?
     let status: String
     let adminNote: String?
     @Flag var isOpen: Bool
@@ -184,6 +189,25 @@ struct MyShop: Decodable, Hashable {
 }
 
 /// ความคืบหน้าการตั้งร้าน (GET /shop/setup)
+/// หน้าร้านที่ลูกค้าเห็น (GET /shop/front)
+struct ShopFront: Decodable {
+    struct Dish: Decodable, Identifiable { let id: String; let name: String; let price: Int; let imageUrl: String?; var sold: Int? = nil; var reviews: Int? = nil }
+    struct Bare: Decodable, Identifiable { let id: String; let name: String; let first: Bool }
+    struct Has: Decodable { let cover: Bool; let about: Bool; let pin: Bool; let hours: Bool
+        var all: Bool { cover && about && pin && hours }
+    }
+    let listed: Bool
+    var rating: Double? = nil
+    var ratingCount: Int? = nil
+    /// 3 เมนูในการ์ดหน้าแรก
+    let top: [Dish]
+    /// reviews 0 = ยังไม่มีรีวิว ใช้เมนูขายดีแทน
+    let recommended: [Dish]
+    let menus: Int
+    let noPhoto: [Bare]
+    let has: Has
+}
+
 struct ShopSetup: Decodable {
     struct Steps: Decodable { let cover: Bool; let menu: Bool; let photos: Bool; let hours: Bool; let groups: Bool }
     let menus: Int
@@ -818,7 +842,7 @@ struct PayoutHistoryResponse: Decodable {
                 let s = [name, tail.map { "ลงท้าย \($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
                 return s.isEmpty ? "—" : s
             }
-            return "\(side(oldName, oldTail)) → \(side(newName, newTail))"
+            return (kind == "bank" ? "บัญชีธนาคาร " : "") + "\(side(oldName, oldTail)) → \(side(newName, newTail))"
         }
     }
     let changes: [Change]
@@ -859,8 +883,18 @@ struct ReviewsResponse: Decodable {
         let orderId: String; let code: String?; let rating: Int; let body: String?; let reply: String?; var teamReply: String? = nil; let createdAt: Int; let name: String?
         let tags: [String]?
         /// ป้ายที่ลูกค้าแตะตอนรีวิว (ตรงกับ shared/review-tags.ts) · ป้ายที่แอปรุ่นนี้ไม่รู้จักไม่แสดง
-        var tagLabels: [String] { (tags ?? []).compactMap { ["tasty": "อร่อย", "generous": "ได้เยอะ", "fast": "เร็ว", "kind": "ใจดี"][$0] } }
+        var tagLabels: [String] { (tags ?? []).compactMap { k in ReviewsResponse.tagNames.first { $0.0 == k }?.1 } }
+        /// เมนูแรกในออเดอร์ และมีเมนูอื่นอีกกี่อย่าง
+        var menu: String? = nil
+        var menuMore: Int? = nil
+        var ordered: String? { menu.map { (menuMore ?? 0) > 0 ? "สั่ง \($0) และอีก \(menuMore ?? 0) เมนู" : "สั่ง \($0)" } }
     }
+    /// stars[0] = 1 ดาว … stars[4] = 5 ดาว · นับจากรีวิวทั้งหมดที่แสดงอยู่
+    struct Summary: Decodable { let stars: [Int]; let tags: [String: Int] }
+    static let tagNames: [(String, String)] = [("tasty", "อร่อย"), ("generous", "ได้เยอะ"), ("fast", "เร็ว"), ("kind", "ใจดี")]
+    var summary: Summary? = nil
+    /// รีวิวนี้ร้านยังตอบได้และยังไม่ได้ตอบ
+    func waits(_ r: Review) -> Bool { canReply != false && (r.reply ?? "").isEmpty }
     let rating: Double?
     let ratingCount: Int?
     let reviews: [Review]

@@ -4,7 +4,12 @@ set -uo pipefail
 OUT="$PWD/shots/tablet"
 mkdir -p "$OUT"
 # ออเดอร์หลายใบพร้อมกัน (เทสต์ iPhone ก่อนหน้านี้กดออเดอร์เดิมไปแล้ว)
-CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-tablet.sql > seed-tablet.log 2>&1 || { tail -20 seed-tablet.log; exit 1; }
+for n in 1 2 3; do
+  CI=1 WRANGLER_SEND_METRICS=false npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-tablet.sql > seed-tablet.log 2>&1 && break
+  tail -20 seed-tablet.log
+  [ "$n" -lt 3 ] || exit 1
+  sleep 5
+done
 # SIM_ID = เครื่องจำลองที่ scripts/mac-test.sh สร้างไว้
 DEVICE=${SIM_ID:-}
 [ -n "$DEVICE" ] || DEVICE=$(xcrun simctl list devices available -j | python3 -c "

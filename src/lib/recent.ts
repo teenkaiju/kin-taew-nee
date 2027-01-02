@@ -9,7 +9,7 @@ import { api, helpShop } from "@/lib/api.ts";
 
 const MEMORY_MS = 30 * 60_000;
 const DISK_MS = 24 * 3600_000;
-const ON_DISK = ["/shops", "/banners"];
+const ON_DISK = ["/shops", "/banners", "/home/extras"];
 /** ไฟล์เว็บรุ่นไหนเป็นคนเก็บ (ชื่อไฟล์เปลี่ยนทุกครั้งที่ build) → รุ่นใหม่ไม่อ่านข้อมูลรูปแบบเก่า */
 const BUILD = import.meta.url;
 

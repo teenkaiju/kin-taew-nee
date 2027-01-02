@@ -157,7 +157,9 @@ struct ReviewBoard: View {
     }
 }
 
-/// แผ่นรีวิว: ลากขึ้นสุด = onFull (ไปหน้ารายละเอียดร้านตรงช่วงรีวิว) · ลากลงหรือกด X = ปิด
+/// แผ่นรีวิว: ลากขึ้นสุด = กลายเป็นหน้ารายละเอียดร้าน · ปล่อยก่อนถึง = เด้งกลับ · ลากลงหรือกด X = ปิด
+/// ขยายตามนิ้วจนเต็มจอ (ระบบทำให้) → หัวข้อค่อย ๆ เปลี่ยน → หน้ารายละเอียดเปิดรออยู่ข้างหลังตรงช่วงรีวิวเดียวกัน → แผ่นจางออก
+/// เดิมแผ่นเลื่อนลงพร้อมกับหน้าใหม่เลื่อนเข้าจากข้าง แล้วกระโดดไปช่วงรีวิว เป็นสามการเคลื่อนไหวคนละทิศ
 struct ShopReviewsSheet: View {
     let shopId: String
     let rating: Double?
@@ -166,33 +168,57 @@ struct ShopReviewsSheet: View {
     @Environment(\.dismiss) private var dismiss
     private static let half = PresentationDetent.fraction(0.86)
     @State private var size = ShopReviewsSheet.half
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    /// กำลังกลายเป็นหน้ารายละเอียด
+    @State private var turning = false
+    @State private var faded = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("รีวิว").font(.noto(22, .title2, .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text("รีวิว").font(.noto(22, .title2, .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader).opacity(turning ? 0 : 1)
                 Spacer()
                 Button { dismiss() } label: { RoundIcon(name: "xmark", glyph: 15, fill: Theme.fill) }
                     .buttonStyle(PressDown())
                     .accessibilityLabel("ปิด")
+                    .opacity(turning ? 0 : 1)
             }
+            .overlay { Text("รายละเอียดร้าน").font(.noto(17, .headline, .semibold)).foregroundStyle(Theme.ink).opacity(turning ? 1 : 0).accessibilityHidden(true) }
             .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 8)
             ScrollView {
                 ReviewBoard(reviews: .of(shopId), rating: rating, count: count).padding(.horizontal, 16).padding(.bottom, 24)
             }
         }
-        .background(Theme.surface)
+        .background(Theme.surface.ignoresSafeArea())
+        .opacity(faded ? 0 : 1)
+        .allowsHitTesting(!turning)
         .presentationDetents([Self.half, .large], selection: $size)
+        // ไม่มีเงาทับหน้าที่รออยู่ข้างหลังตอนแผ่นจางออก
+        .presentationBackgroundInteraction(turning ? .enabled(upThrough: .large) : .automatic)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(26)
-        .presentationBackground(Theme.surface)
+        .presentationBackground(.clear)
         .accessibilityAction(named: "เปิดหน้ารายละเอียดร้าน") { full() }
         .onChange(of: size) { _, now in if now == .large { full() } }
     }
 
     private func full() {
-        onFull()
-        dismiss()
+        guard !turning else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        if reduce {
+            withTransaction(still) { onFull(); dismiss() }
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.25)) { turning = true }
+        withTransaction(still) { onFull() }
+        Task {
+            // รอแผ่นเข้าที่ และหน้าข้างหลังเลื่อนไปช่วงรีวิวแล้ว
+            try? await Task.sleep(nanoseconds: 380_000_000)
+            withAnimation(.easeInOut(duration: 0.22)) { faded = true }
+            try? await Task.sleep(nanoseconds: 240_000_000)
+            withTransaction(still) { dismiss() }
+        }
     }
 }
 
@@ -213,6 +239,7 @@ struct ShopInfoView: View {
     @State private var error: String?
     @State private var note: String?
     @State private var confirmBlock = false
+    @State private var tall: CGFloat = 0
 
     init(shopId: String, atReviews: Bool = false, onPick: @escaping (MenuItem) -> Void) {
         self.shopId = shopId
@@ -233,6 +260,7 @@ struct ShopInfoView: View {
                 try? await Task.sleep(nanoseconds: 60_000_000)
                 proxy.scrollTo("reviews", anchor: .top)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
         }
         .background(Theme.bgSoft)
         .phoneBar("รายละเอียดร้าน")
@@ -276,6 +304,8 @@ struct ShopInfoView: View {
                 ReviewBoard(reviews: reviews, rating: shop.rating, count: shop.ratingCount ?? 0)
             }
             .id("reviews")
+            // รีวิวน้อย หน้าสั้น: เผื่อที่ให้เลื่อนช่วงรีวิวขึ้นถึงขอบบน ตรงกับแผ่นที่กำลังจางออก
+            .frame(minHeight: atReviews ? tall : nil, alignment: .top)
             if session.isLoggedIn {
                 Button("บล็อกร้านนี้") { confirmBlock = true }
                     .font(.kSubheadline).foregroundStyle(Theme.muted)

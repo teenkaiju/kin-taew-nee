@@ -112,6 +112,7 @@
     "orders[].items[].options_text": "string|null",
     "orders[].items[].price": "int|missing",
     "orders[].items[].qty": "int",
+    "orders[].items[].shop_notes": "array",
     "orders[].method": "string",
     "orders[].not_paid_report": "null",
     "orders[].paid_at": "int|null",
@@ -131,6 +132,7 @@
     "orders[].ready_at": "int|null",
     "orders[].reject_reason": "string|null",
     "orders[].shop_id": "string",
+    "orders[].shop_notes": "array",
     "orders[].slip_bank": "string|null",
     "orders[].slip_check": "object",
     "orders[].slip_check.amount_expected": "int|missing",
@@ -241,6 +243,7 @@
     "orders[].items[].options_text": "string|null",
     "orders[].items[].price": "int|missing",
     "orders[].items[].qty": "int",
+    "orders[].items[].shop_notes": "array",
     "orders[].method": "string",
     "orders[].not_paid_report": "null",
     "orders[].paid_at": "int",
@@ -260,6 +263,7 @@
     "orders[].ready_at": "int|null",
     "orders[].reject_reason": "string|null",
     "orders[].shop_id": "string",
+    "orders[].shop_notes": "array",
     "orders[].slip_bank": "string",
     "orders[].slip_check": "object",
     "orders[].slip_check.amount_expected": "int",
@@ -450,7 +454,8 @@
     "ok": "bool"
   },
   "POST /shop/orders/:id/confirm-payment": {
-    "ok": "bool"
+    "ok": "bool",
+    "status": "string"
   },
   "POST /shop/orders/:id/reject": {
     "ok": "bool"

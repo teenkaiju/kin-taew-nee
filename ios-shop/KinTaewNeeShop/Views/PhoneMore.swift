@@ -43,6 +43,8 @@ struct PhoneMore: View {
             row(.payback, "building.columns", "ยอดโอนคืนจากแอป", "รอบ 11:00")
         }
         PhoneGroup {
+            row(.front, "storefront", "หน้าร้านที่ลูกค้าเห็น")
+            PhoneLine()
             row(.reviews, "star", "รีวิว", desk.rating.map { String(format: "%.1f", $0) })
             PhoneLine()
             row(.staff, "person.2", "พนักงาน", desk.staff.map { "\($0) คน" })
@@ -616,6 +618,7 @@ struct ReviewTags: View {
 
 struct PhoneReviews: View {
     @StateObject private var list = Loader<ReviewsResponse>("/shop/reviews")
+    @State private var show = ReviewFilter.Show.all
     @State private var writing: String?
     @State private var draft: [String: String] = [:]
     @FocusState private var focus: Bool
@@ -623,22 +626,11 @@ struct PhoneReviews: View {
     var body: some View {
         PhoneScroll(refresh: { await list.load() }) {
             if let d = list.data {
-                let left = d.reviews.filter { ($0.reply ?? "").isEmpty }.count
-                if let r = d.rating {
-                    PhoneCard {
-                        HStack(spacing: 14) {
-                            Text(String(format: "%.1f", r)).font(.b(44, .bold))
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text("\(d.ratingCount ?? 0) รีวิว").font(.b(15, .medium))
-                                if left > 0 { Text("รอร้านตอบ \(left)").font(.b(14, .bold)).foregroundStyle(Theme.brandDark) }
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
+                ReviewSummary(data: d)
+                ReviewFilter(data: d, show: $show)
                 ErrorBanner(message: list.error)
                 if d.reviews.isEmpty { PintoEmpty(title: "ยังไม่มีรีวิว", sub: "ลูกค้ารีวิวได้หลังได้รับอาหาร") }
-                ForEach(d.reviews, id: \.orderId) { card($0) }
+                ForEach(ReviewFilter.pick(d, show), id: \.orderId) { card($0) }
                 if !d.reviews.isEmpty { Text("ร้านตอบได้ 1 ครั้งต่อรีวิว ทุกคนเห็นคำตอบ").font(.b(13)).foregroundStyle(Theme.muted).padding(.horizontal, 4) }
             } else { LoadingOrError(error: list.error) { await list.load() } }
         }
@@ -656,6 +648,7 @@ struct PhoneReviews: View {
                 Spacer()
                 Text(BKK.isToday(r.createdAt) ? "วันนี้" : BKK.relative(r.createdAt)).font(.b(14)).foregroundStyle(Theme.muted)
             }
+            if let m = r.ordered { Text(m).font(.b(14)).foregroundStyle(Theme.muted) }
             ReviewTags(tags: r.tagLabels)
             if let b = r.body, !b.isEmpty { Text(b).font(.b(15)) }
             if let a = r.reply, !a.isEmpty {

@@ -50,7 +50,7 @@ struct AccountView: View {
                         }
                     }
                     Section("ช่วยเหลือและความปลอดภัย") {
-                        PaneLink(id: "problem") { AcctProblemView() } label: { row("แจ้งปัญหาออเดอร์", icon: "exclamationmark.bubble") }
+                        PaneLink(id: "problem") { ReportPickView() } label: { row("แจ้งปัญหา", icon: "exclamationmark.bubble") }
                         PaneLink(id: "support") { SupportView() } label: { row("ติดต่อและช่วยเหลือ", icon: "questionmark.circle") }
                     }
                     Section {

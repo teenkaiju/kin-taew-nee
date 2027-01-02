@@ -194,7 +194,7 @@ export default function TeamChatPage() {
             <div className="ch-wrap" ref={helpRef}>
               {kase && !kase.open && !!msgs?.length && <ClosedChat key={`c${kase.no}`} k={kase} path="/team-chat/chat" onDone={load} />}
               {kase && !kase.open && <RateCase key={kase.no} k={kase} path="/team-chat/cases" onDone={load} />}
-              {asking && <HelpMenu topics={help!} onAdmin={setTopic} />}
+              {asking && <HelpMenu topics={help!} onAdmin={(id) => (id === "app" ? navigate("/report/app") : setTopic(id))} />}
             </div>
           )}
         </div>

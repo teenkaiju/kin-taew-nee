@@ -240,13 +240,9 @@ struct PayExtraSheet: View {
     let extra: OrderExtra
     let onDone: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var qr: UIImage?
-    @State private var name: String?
     @State private var pick: PhotosPickerItem?
     @State private var busy: String?
     @State private var error: String?
-    @State private var saved = false
-    @State private var photoDenied = false
 
     /// ออเดอร์จบแล้ว: ไม่มี QR ให้จ่าย มีแต่แนบสลิปของที่โอนไปแล้ว
     private var late: Bool { extra.canSlip == true }
@@ -255,26 +251,11 @@ struct PayExtraSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    Text(baht(extra.amount)).font(.kLargeTitle.monospacedDigit())
                     if late {
+                        Text(baht(extra.amount)).font(.kLargeTitle.monospacedDigit())
                         NoteBox(text: "ออเดอร์จบแล้ว แนบสลิปเฉพาะที่โอนไปแล้ว ถ้ายังไม่ได้โอน ไม่ต้องจ่ายเพิ่ม")
                     } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(.white)
-                        if let qr {
-                            Image(uiImage: qr).interpolation(.none).resizable().scaledToFit().padding(16)
-                                .accessibilityLabel("QR พร้อมเพย์ของร้าน ยอด \(baht(extra.amount))")
-                        } else if error == nil {
-                            ProgressView()
-                        }
-                    }
-                    .frame(width: 250, height: 250)
-                    if let name { Text("ชื่อบัญชี: \(name)").font(.kSubheadline) }
-                    }
-                    if saved { Label("บันทึก QR ลงคลังรูปแล้ว", systemImage: "checkmark.circle.fill").font(.kFootnote).foregroundStyle(Theme.ok) }
-                    if photoDenied {
-                        NoteBox(text: "แอปยังไม่ได้รับอนุญาตให้บันทึกรูป เปิดได้ที่ การตั้งค่า > กินแถวนี้ > รูปภาพ หรือแคปหน้าจอแทนได้", tone: .warn)
-                        SettingsLinkButton()
+                        OrderPayBox(orderId: orderId, qrPath: "/orders/\(orderId)/extras/\(extra.id)/qr", amount: extra.amount, shopName: "")
                     }
                     ErrorBanner(message: error)
                 }
@@ -286,11 +267,6 @@ struct PayExtraSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 10) {
-                    if !late {
-                        Button { Task { await saveQR() } } label: { Label("บันทึก QR", systemImage: "square.and.arrow.down") }
-                            .buttonStyle(PrimaryButtonStyle())
-                            .disabled(qr == nil)
-                    }
                     PhotosPicker(selection: $pick, matching: .images) {
                         Label(busy ?? "แนบสลิป", systemImage: "paperclip").frame(maxWidth: .infinity)
                     }
@@ -300,33 +276,12 @@ struct PayExtraSheet: View {
                 .padding()
                 .background(.bar)
             }
-            .sensoryFeedback(.success, trigger: saved) { _, now in now }
             .onChange(of: pick) { _, item in
                 guard let item else { return }
                 Task { await upload(item) }
             }
-            .task { if !late { await loadQR() } }
         }
         .solidSheet()
-    }
-
-    private func loadQR() async {
-        do {
-            let r = try await PayQR.load(orderId, extra.id)
-            name = r.name
-            qr = r.image
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func saveQR() async {
-        guard let qr else { return }
-        switch await PayQR.save(qr) {
-        case .saved: (saved, photoDenied) = (true, false)
-        case .denied: photoDenied = true
-        case .failed: error = "บันทึกรูปไม่สำเร็จ ลองแคปหน้าจอแทน"
-        }
     }
 
     private func upload(_ item: PhotosPickerItem) async {
@@ -360,14 +315,7 @@ enum ExtraSlip {
 
 /// วาด QR พร้อมเพย์จากข้อความที่เซิร์ฟเวอร์ส่งมา (ส่วนเพิ่มในแชท และส่วนที่โอนขาด)
 enum PayQR {
-    private struct Response: Decodable { let payload: String; let promptpayName: String? }
     enum Saved { case saved, denied, failed }
-
-    /// QR ยอดส่วนเพิ่ม เข้าพร้อมเพย์ปัจจุบันของร้าน
-    static func load(_ orderId: String, _ extraId: String) async throws -> (image: UIImage?, name: String?) {
-        let r = try await APIClient.shared.get("/orders/\(orderId)/extras/\(extraId)/qr", as: Response.self)
-        return (image(r.payload), r.promptpayName)
-    }
 
     /// บันทึก QR ลงคลังรูป (ขอสิทธิ์แบบเพิ่มรูปอย่างเดียว ไม่อ่านรูปอื่นในเครื่อง)
     static func save(_ qr: UIImage) async -> Saved {

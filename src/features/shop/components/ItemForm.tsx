@@ -12,6 +12,7 @@ import { Switch } from "@/features/shop/components/Sheet.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
+import { ShortAbout } from "@/components/ShortAbout.tsx";
 
 export type MenuItem = {
   id: string;
@@ -350,8 +351,14 @@ export function ItemForm({
       </section>
 
       <label className="field">
-        {t("คำอธิบาย (ไม่บังคับ)")}
+        <span className="row between">
+          {t("คำอธิบาย (ไม่บังคับ)")}
+          <small className="muted" aria-live="polite">
+            {d.description.length}/200
+          </small>
+        </span>
         <textarea className="input" rows={2} maxLength={200} value={d.description} onChange={(e) => set({ description: e.target.value })} />
+        <small className="muted">{t("หน้าร้านแสดงไม่เกิน 2 บรรทัด ที่เหลือลูกค้ากดอ่านต่อได้")}</small>
       </label>
 
       <div className="mi-line between">
@@ -366,7 +373,7 @@ export function ItemForm({
             {src ? <img src={src} alt="" /> : <span className="none" />}
             <span>
               <strong>{name}</strong>
-              {d.description && <small>{d.description}</small>}
+              {d.description.trim() && <ShortAbout text={d.description.trim()} />}
               <b>{baht(satang)}</b>
             </span>
             {!d.available && <em>{t("หมด")}</em>}

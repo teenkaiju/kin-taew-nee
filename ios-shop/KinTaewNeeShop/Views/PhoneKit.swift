@@ -27,6 +27,8 @@ enum PhoneRoute: Hashable {
     case item(String?)
     case shopForm(ShopSection)
     case job(String)
+    /// ทุกงานที่ยังไม่จบในแผนที่เดียว
+    case jobs
 }
 
 /// ช่องของออเดอร์บนมือถือ: จำไว้ข้างนอกหน้า เพราะรับออเดอร์จากหน้าเต็มจอแล้วต้องพาไปช่องกำลังทำ

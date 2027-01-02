@@ -61,7 +61,7 @@ final class TabletTests: XCTestCase {
         both("03-chatroom", "?chat=ci-o2")
         both("04-menu", "menu")
         both("05-more", "more")
-        for (i, p) in ["notifications", "refunds", "problems", "reviews", "promos", "discounts", "report", "payback", "tokens", "staff", "settings", "holidays", "tables", "support", "blocked", "delete"].enumerated() {
+        for (i, p) in ["notifications", "refunds", "problems", "reviews", "promos", "discounts", "report", "payback", "tokens", "staff", "settings", "holidays", "tables", "support", "blocked", "delete", "front"].enumerated() {
             both(String(format: "%02d-%@", i + 6, p), p)
         }
     }
@@ -123,6 +123,8 @@ final class TabletTests: XCTestCase {
         open("orders")
         let accept = app.buttons["รับออเดอร์"].firstMatch
         see(accept, "ปุ่มรับออเดอร์")
+        // จอเพิ่งหมุนและบอร์ดเพิ่งเรียงใบ: แตะทันทีบนเครื่องจำลองที่ช้าจะไม่โดนปุ่ม
+        sleep(3)
         let before = app.buttons.matching(identifier: "รับออเดอร์").count
         accept.tap()
         sleep(4)

@@ -142,6 +142,35 @@ export function ReviewBoard({ rating, count, state }: { rating: number | null; c
 
 const UP = 90;
 const DOWN = 110;
+/** แผ่นเปิดครึ่งจอ: ขอบบนห่างจากบนจอเท่านี้ (ตรงกับ --rev-gap ใน phone.css) */
+const GAP = 120;
+
+/** ตำแหน่งรีวิวบนจอตอนแผ่นเต็มจอ: หน้ารายละเอียดเปิดมาแล้ววางรีวิวไว้ที่เดียวกันพอดี */
+let landing: number | null = null;
+export const takeLanding = () => {
+  const y = landing;
+  landing = null;
+  return y;
+};
+
+/** แผ่นค้างเป็นภาพทับหน้าใหม่แล้วจางออก จึงเห็นเป็นการเคลื่อนไหวเดียว */
+function leaveGhost(el: HTMLElement) {
+  const ghost = el.cloneNode(true) as HTMLElement;
+  const body = el.querySelector<HTMLElement>(".body");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.removeAttribute("role");
+  ghost.inert = true;
+  ghost.style.animation = "none";
+  const wrap = document.createElement("div");
+  wrap.className = "cust";
+  wrap.appendChild(Object.assign(document.createElement("div"), { className: "ph ph-revwrap" }));
+  wrap.firstElementChild!.appendChild(ghost);
+  document.body.appendChild(wrap);
+  ghost.querySelector(".body")?.scrollTo(0, body?.scrollTop ?? 0);
+  const gone = () => wrap.remove();
+  ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: 60, easing: "ease-in-out", fill: "both" }).onfinish = gone;
+  setTimeout(gone, 1000);
+}
 
 /** แผ่นรีวิว: ลากขึ้นสุด = onFull (กลายเป็นหน้ารายละเอียดร้าน) · ลากลง กด X หรือ Esc = ปิด */
 export function ReviewSheet({
@@ -166,7 +195,16 @@ export function ReviewSheet({
     if (ended.current) return;
     ended.current = true;
     setEnd(how);
-    setTimeout(how === "full" ? onFull : onClose, reducedMotion() ? 0 : 240);
+    sheet.current?.style.removeProperty("--p");
+    setTimeout(
+      () => {
+        if (how === "close") return onClose();
+        landing = sheet.current?.querySelector(".ph-reviews")?.getBoundingClientRect().top ?? null;
+        if (sheet.current && !reducedMotion()) leaveGhost(sheet.current);
+        onFull();
+      },
+      reducedMotion() ? 0 : 240
+    );
   };
   const act = useRef(finish);
   act.current = finish;
@@ -199,7 +237,10 @@ export function ReviewSheet({
     const el = sheet.current;
     if (!el) return;
     el.style.transition = dy == null ? "" : "none";
-    el.style.transform = dy == null ? "" : `translateY(${Math.max(dy, -(window.innerHeight - el.offsetHeight))}px)`;
+    el.style.transform = dy == null ? "" : `translateY(${Math.max(0, GAP + dy)}px)`;
+    // 0 = ครึ่งจอ 1 = เต็มจอ: หัวข้อและมุมโค้งเปลี่ยนตามนิ้ว
+    if (dy == null) el.style.removeProperty("--p");
+    else el.style.setProperty("--p", String(Math.min(1, Math.max(0, -dy / GAP))));
   };
   // ฟังที่ window เพราะนิ้วเลื่อนพ้นขอบแผ่นได้ตั้งแต่ขยับแรก
   const down = (e: ReactPointerEvent) => {
@@ -246,6 +287,9 @@ export function ReviewSheet({
           <button type="button" className="grab" aria-label={t("ขยายเป็นหน้ารายละเอียดร้าน")} onClick={() => finish("full")} />
           <div className="head">
             <h2>{t("รีวิว")}</h2>
+            <span className="next" aria-hidden="true">
+              {t("รายละเอียดร้าน")}
+            </span>
             <button ref={closer} type="button" className="ph-round" aria-label={t("ปิด")} onClick={() => finish("close")}>
               <PhIcon name="close" size={20} />
             </button>

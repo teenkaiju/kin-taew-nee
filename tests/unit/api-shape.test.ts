@@ -239,6 +239,7 @@ async function story() {
   await call("owner", "GET /shop/staff");
   await call("front", "GET /shop/staff/couriers");
   await call("owner", "GET /shop/setup");
+  await call("owner", "GET /shop/front");
   for (const who of ["owner", "front", "rider"] as const) for (const r of ["GET /shop", "GET /me", "GET /shop/inbox"]) await call(who, r);
   await call("owner", "GET /shop/menu");
 

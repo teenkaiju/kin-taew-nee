@@ -85,7 +85,21 @@ final class CartStore: ObservableObject {
         set(shopId, list)
     }
 
-    func clear(_ shopId: String) { set(shopId, []) }
+    /// ปรับหลายแถวพร้อมกัน (กล่อง "มีในตะกร้าแล้ว") · 0 = เอาออก
+    func setQtys(shopId: String, _ next: [String: Int]) {
+        set(shopId, lines(shopId).map { l in
+            var l = l
+            if let n = next[l.key] { l.qty = max(0, min(50, n)) }
+            return l
+        })
+    }
+
+    /// โค้ดที่กด "ใช้" จากหน้าร้าน รอใส่ให้ในตะกร้า (จำเฉพาะตอนเปิดแอปอยู่)
+    @Published private var codes: [String: String] = [:]
+    func code(_ shopId: String) -> String? { codes[shopId] }
+    func useCode(_ shopId: String, _ code: String?) { if codes[shopId] != code { codes[shopId] = code } }
+
+    func clear(_ shopId: String) { set(shopId, []); useCode(shopId, nil) }
 
     /// รายการที่ส่งให้ /quote และ /orders
     func payload(_ shopId: String) -> [[String: Any]] {

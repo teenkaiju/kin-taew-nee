@@ -159,6 +159,7 @@ struct PhoneOrders: View {
                     .buttonStyle(RowButtonStyle())
                     .accessibilityLabel("ขายหน้าร้าน ออกคิว")
             }
+            TeamPinBar()
             HStack(spacing: 10) {
                 PhoneStatus(now: now)
                 Spacer(minLength: 0)

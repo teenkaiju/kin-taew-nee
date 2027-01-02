@@ -33,6 +33,7 @@ import adminRolesRoutes from "./routes/admin-roles.ts";
 import adminSystemRoutes from "./routes/admin-system.ts";
 import adminBroadcastRoutes from "./routes/admin-broadcast.ts";
 import adminPostsRoutes from "./routes/admin-posts.ts";
+import adminBanksRoutes from "./routes/admin-banks.ts";
 import adminInsightRoutes from "./routes/admin-insights.ts";
 import adminDetailRoutes from "./routes/admin-details.ts";
 import adminReviewRoutes from "./routes/admin-reviews.ts";
@@ -58,6 +59,10 @@ import { runDailyCleanup } from "./services/cleanup.ts";
 import { rateLimit } from "./services/ratelimit.ts";
 import { isShopOpen } from "../shared/hours.ts";
 import { now } from "./services/auth.ts";
+import homeExtras from "./routes/home-extras.ts";
+import adminHomeExtras from "./routes/admin-home-extras.ts";
+import { shopPin } from "./services/home-extras.ts";
+import { sweepImages } from "./services/stale-images.ts";
 import { edgeCache } from "./services/edge-cache.ts";
 import { adminAudit, bodyLimit, cors, csrfGuard, securityHeaders } from "./services/security.ts";
 import { runDailyBilling } from "./services/billing.ts";
@@ -148,7 +153,14 @@ app.use("/shop/*", shopEdited);
 app.use("/admin/orders/*", chatChanged);
 
 /** สถานะระบบสำหรับทุกเว็บ (แถบแจ้งปิดปรับปรุง) — ไม่ขึ้นกับผู้ใช้ */
-app.get("/status", async (c) => c.json({ maintenance: await currentMaintenance(c.env) }));
+app.get("/status", async (c) => {
+  // ?app=shop: แถบปักหมุดของแอปร้าน (เจ้าของ พนักงาน และคนส่งเห็นเหมือนกัน)
+  const [maintenance, pin] = await Promise.all([
+    currentMaintenance(c.env),
+    c.req.query("app") === "shop" ? shopPin(c.env, Math.floor(Date.now() / 1000)) : undefined,
+  ]);
+  return c.json({ maintenance, pin });
+});
 
 /** แอปมือถือ: เวอร์ชันขั้นต่ำ + ลิงก์สโตร์ของแต่ละแพลตฟอร์ม (แอปเช็กตอนเปิด · แคช 60 วิใน edgeCache) — ดู shared/app-version.ts */
 app.get("/app/version", async (c) => c.json(await readAppVersions(c.env, "customer")));
@@ -259,6 +271,7 @@ app.route("/", accountExtras);
 app.route("/", customerRoutes);
 app.route("/", placesRoutes);
 app.route("/", adsRoutes);
+app.route("/", homeExtras);
 app.route("/", engageRoutes);
 app.route("/", chatUnsend);
 app.route("/", orderNotes);
@@ -295,6 +308,8 @@ app.route("/admin", adminRolesRoutes);
 app.route("/admin", adminSystemRoutes);
 app.route("/admin", adminBroadcastRoutes);
 app.route("/admin", adminPostsRoutes);
+app.route("/admin", adminBanksRoutes);
+app.route("/admin", adminHomeExtras);
 app.route("/admin", adminHomeRoutes);
 app.route("/admin", adminInsightRoutes);
 app.route("/admin", adminReviewRoutes);
@@ -360,6 +375,13 @@ export default {
     }
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));
     ctx.waitUntil(runDailyCleanup(env).then((r) => console.log("cleanup", JSON.stringify(r))));
+    // รูปที่ไม่มีใครใช้ครบ 7 วัน · อ่านไม่ครบ = ไม่ลบอะไรเลย
+    ctx.waitUntil(
+      sweepImages(env, Math.floor(Date.now() / 1000)).then(
+        (r) => console.log("image-sweep", JSON.stringify(r)),
+        (e) => console.error("image-sweep", String(e))
+      )
+    );
     ctx.waitUntil(learnPlaces(env).then((r) => console.log("places", JSON.stringify(r))));
     ctx.waitUntil(closeIdleCases(env).then((n) => n && console.log("cases closed", n)));
   },

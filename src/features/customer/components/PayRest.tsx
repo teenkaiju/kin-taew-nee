@@ -2,25 +2,32 @@ import { useRef, useState } from "react";
 import { baht } from "@/lib/api.ts";
 import { uploadSlip } from "@/lib/image.ts";
 import { t } from "@/lib/i18n.ts";
-import { toast } from "@/lib/motion.tsx";
-import { saveImageFile, useSavableImage } from "@/lib/save-image.ts";
+import { PayTo, type PayToInfo } from "@/components/PayTo.tsx";
 
 export type Rest = { paid: number; due: number; sent?: boolean; done?: boolean };
 
 /** โอนขาด: จ่ายเฉพาะส่วนที่ขาดแล้วแนบสลิปใบที่สอง (ธนาคารยืนยันก้อนแรกแล้วเท่านั้น เซิร์ฟเวอร์จึงส่ง rest มา) */
-export function PayRest({ orderId, rest, promptpayName, onDone }: { orderId: string; rest: Rest; promptpayName?: string | null; onDone: () => unknown }) {
+export function PayRest({
+  orderId,
+  rest,
+  promptpayName,
+  to,
+  shopName,
+  code,
+  onDone,
+}: {
+  orderId: string;
+  rest: Rest;
+  promptpayName?: string | null;
+  to?: PayToInfo;
+  shopName?: string;
+  code?: string;
+  onDone: () => unknown;
+}) {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const qr = rest.sent || rest.done ? null : `/api/orders/${orderId}/rest-qr.svg`;
-  const { file: png, prepare } = useSavableImage(qr, "qr-rest");
-  async function save() {
-    try {
-      if ((await saveImageFile(png ?? (await prepare()))) === "downloaded") toast(t("บันทึกรูป QR แล้ว เปิดแอปธนาคารแล้วสแกนจากรูปได้เลย"));
-    } catch {
-      toast(t("บันทึกรูป QR ไม่สำเร็จ แคปหน้าจอแทนได้"));
-    }
-  }
   async function send(f: File) {
     setBusy(true);
     setError(null);
@@ -39,12 +46,7 @@ export function PayRest({ orderId, rest, promptpayName, onDone }: { orderId: str
     <section className="pay-rest" aria-label={t("จ่ายส่วนที่ขาด")}>
       <strong>{rest.sent ? t("ส่งสลิปส่วนที่ขาดแล้ว") : t("โอนมา {0} ยังขาดอีก {1}", { 0: baht(rest.paid), 1: baht(rest.due) })}</strong>
       <span>{rest.sent ? t("ร้านกำลังเช็กยอดที่เหลือ ถ้าส่งผิดใบแนบใหม่ได้") : t("สแกนจ่ายเฉพาะส่วนที่ขาด แล้วแนบสลิปใบใหม่")}</span>
-      {qr && <img src={qr} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(rest.due) })} width="200" height="200" />}
-      {qr && (
-        <button type="button" className="btn" onClick={save}>
-          {t("บันทึก QR")}
-        </button>
-      )}
+      {qr && <PayTo to={to} qr={qr} amount={rest.due} name={promptpayName} shopName={shopName} code={code} file="qr-rest" small />}
       {!rest.sent && promptpayName && <span>{t("ชื่อในแอปธนาคารต้องเป็น {0} ไม่ตรงอย่าโอน", { 0: promptpayName })}</span>}
       <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && send(e.target.files[0])} />
       <button type="button" className="btn primary block" disabled={busy} aria-busy={busy} onClick={() => file.current?.click()}>

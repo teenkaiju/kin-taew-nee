@@ -239,6 +239,11 @@ struct ItemForm: View {
                 TextField("เช่น ไก่บ้านต้ม น้ำจิ้มเต้าเจี้ยว", text: $d.about, axis: .vertical).lineLimit(1...4)
                     .onChange(of: d.about) { _, v in if v.count > 200 { d.about = String(v.prefix(200)) } }
             }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("หน้าร้านแสดงไม่เกิน 2 บรรทัด ที่เหลือลูกค้ากดอ่านต่อได้").frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(d.about.count)/200").monospacedDigit().accessibilityLabel("พิมพ์ไป \(d.about.count) จาก 200 ตัวอักษร")
+            }
+            .font(.b(13)).foregroundStyle(Theme.muted)
             PhoneSwitch(title: item == nil ? "เปิดขายทันที" : "เปิดขาย", sub: item.flatMap { $0.available && !$0.sellable ? $0.why(own) : nil }, on: $d.available)
         }
         if !d.cleanName.isEmpty, price >= 0 { preview }
@@ -288,7 +293,7 @@ struct ItemForm: View {
                 .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(d.cleanName).font(.b(16, .semibold))
-                    if !d.cleanAbout.isEmpty { Text(d.cleanAbout).font(.b(13)).foregroundStyle(Theme.muted).lineLimit(2) }
+                    if !d.cleanAbout.isEmpty { ShortAbout(text: d.cleanAbout) }
                     Text(baht(price)).font(.b(15, .semibold)).foregroundStyle(Theme.brandDark)
                 }
                 Spacer(minLength: 0)

@@ -5,6 +5,7 @@
  * ขอเพิ่มเมนู: ลูกค้าขอ → ร้านรับ/ไม่รับ → ลูกค้าสแกน QR พร้อมเพย์ของร้าน (ยอดส่วนเพิ่มเท่านั้น) + แนบสลิป → ร้านยืนยันรับเงิน
  * เงินเข้าบัญชีพร้อมเพย์ของร้านโดยตรง แอปแค่สร้าง QR · ไม่แก้ orders.total (ยอดใหม่ = total + ส่วนเพิ่มที่ร้านรับ)
  */
+import { payeeNames } from "../services/pay-ways.ts";
 import { openMeta, sealChat } from "../lib/chat-crypt.ts";
 import { problemChatState } from "../services/problems.ts";
 import { Hono } from "hono";
@@ -305,7 +306,7 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
 
   if (!(await claimSlipRef(c.env, refKeys, owner, t))) return c.json({ error: "สลิปนี้ถูกใช้แล้ว" }, 409);
   // เทียบเหมือนสลิปออเดอร์ · มีข้อขัดกันหรือยอดไม่ตรง = เตือนร้านในแจ้งเตือน (ไม่บอกลูกค้าว่าข้อไหน)
-  const read = slip.text ? readSlipText(slip.text, { qr: slipQr, payee: shop.promptpay_name, shopName: shop.name }) : null;
+  const read = slip.text ? readSlipText(slip.text, { qr: slipQr, payee: payeeNames(shop), shopName: shop.name }) : null;
   const transfer = transferTime(read?.text ?? { date: null, time: null }, { orderedAt: ex.updated_at, sentAt: t });
   const ownOdd =
     (read?.amount != null && !amountMatches(read.amount, ex.amount)) ||
@@ -313,7 +314,7 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
       crossCheck(read?.text ?? { ref: null, to: null, date: null, time: null }, {
         qr: slipQr,
         image: slip.image,
-        payee: shop.promptpay_name,
+        payee: payeeNames(shop),
         shopName: shop.name,
         transfer,
       })

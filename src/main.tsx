@@ -1,3 +1,4 @@
+import { notePage } from "@/lib/last-page.ts";
 import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
@@ -50,6 +51,7 @@ const pages = {
   AccountPage: () => import("@/features/customer/pages/AccountPage.tsx"),
   LegalPage: () => import("@/features/customer/pages/LegalPage.tsx"),
   SearchPage: () => import("@/features/customer/pages/SearchPage.tsx"),
+  GroupPage: () => import("@/features/customer/pages/GroupPage.tsx"),
   SpinPage: () => import("@/features/customer/pages/SpinPage.tsx"),
   ChatsPage: () => import("@/features/customer/pages/ChatsPage.tsx"),
   ChatRoomPage: () => import("@/features/customer/pages/ChatRoomPage.tsx"),
@@ -70,6 +72,7 @@ const pages = {
   AccountNotifyPage: () => import("@/features/customer/pages/AccountNotifyPage.tsx"),
   AccountLinkedPage: () => import("@/features/customer/pages/AccountLinkedPage.tsx"),
   AccountBlockedPage: () => import("@/features/customer/pages/AccountBlockedPage.tsx"),
+  ReportPage: () => import("@/features/customer/pages/ReportPage.tsx"),
   ProblemPage: () => import("@/features/customer/pages/ProblemPage.tsx"),
   PaymentsPage: () => import("@/features/customer/pages/PaymentsPage.tsx"),
   ReceiptPage: () => import("@/features/customer/pages/ReceiptPage.tsx"),
@@ -78,6 +81,7 @@ const pages = {
 const WideOrders = lazy(() => import("@/features/customer/wide/WideOrders.tsx"));
 const WideReceipts = lazy(() => import("@/features/customer/wide/WideReceipts.tsx"));
 const LoginPage = lazy(pages.LoginPage);
+const ReportPage = lazy(pages.ReportPage);
 const CheckoutPage = lazy(pages.CheckoutPage);
 const PromosPage = lazy(pages.PromosPage);
 const ShopInfoPage = lazy(pages.ShopInfoPage);
@@ -88,6 +92,7 @@ const MyOrdersPage = lazy(pages.MyOrdersPage);
 const AccountPage = lazy(pages.AccountPage);
 const LegalPage = lazy(pages.LegalPage);
 const SearchPage = lazy(pages.SearchPage);
+const GroupPage = lazy(pages.GroupPage);
 const SpinPage = lazy(pages.SpinPage);
 const ChatsPage = lazy(pages.ChatsPage);
 const ChatRoomPage = lazy(pages.ChatRoomPage);
@@ -248,10 +253,11 @@ function Gate({ path }: { path: string }) {
 }
 
 /** หน้าที่ดูได้โดยไม่ต้องรู้ว่าใครเข้าสู่ระบบ (มีข้อมูลที่จำไว้ หรือบอกเรื่องเน็ตเอง) */
-const OPEN_PAGES = /^\/($|s\/|search|spin|privacy|terms)/;
+const OPEN_PAGES = /^\/($|s\/|g\/|search|spin|privacy|terms)/;
 
 function Routes({ path }: { path: string }) {
   const { me, offline, reload } = useSession();
+  notePage(path);
   const gate = Gate({ path });
   if (gate) return gate;
   if (!me && offline && !OPEN_PAGES.test(path)) return <LoadError message={OFFLINE} onRetry={reload} />;
@@ -281,7 +287,10 @@ function Routes({ path }: { path: string }) {
   if (path === "/chats") return <ChatsPage />;
   if (path === "/chat/team") return <TeamChatPage />;
   if ((m = match("/chat/:id", path))) return <ChatRoomPage orderId={m.id} />;
+  if (path === "/report") return <ReportPage />;
+  if (path === "/report/app") return <ReportPage app />;
   if (path === "/search") return <SearchPage />;
+  if ((m = match("/g/:id", path))) return <GroupPage key={m.id} id={m.id} />;
   if (path === "/spin") return <SpinPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
   if ((m = match("/s/:id/ask", path))) return <AskPage shopId={m.id} />;

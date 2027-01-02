@@ -5,6 +5,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { destroySession, now, requireUser } from "../services/auth.ts";
+import { mobileOf, savedPhone, savePhone } from "../services/saved-phone.ts";
 import { accountDeleteBlock, deleteAccount } from "../services/account-delete.ts";
 import { accountShop } from "../services/shop-close.ts";
 import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION } from "../../shared/terms.ts";
@@ -58,6 +59,19 @@ account.delete("/refund-account", async (c) => {
 });
 
 // เช็กก่อนลบบัญชี: ลบได้ไหม (หน้า "ลบบัญชี" ใช้แสดงเงื่อนไขก่อนให้กดยืนยัน)
+// ---------- เบอร์ที่ลูกค้าให้จำไว้ใช้ครั้งหน้า (users.phone เข้ารหัสก่อนจัดเก็บ) ----------
+account.get("/phone", async (c) => c.json({ phone: await savedPhone(c.env, c.var.user!.id) }));
+account.put("/phone", async (c) => {
+  const phone = mobileOf((await c.req.json<{ phone?: unknown }>().catch(() => ({ phone: null }))).phone);
+  if (!phone) return c.json({ error: "ใส่เบอร์มือถือ 10 หลัก ขึ้นต้นด้วย 06 08 หรือ 09" }, 400);
+  await savePhone(c.env, c.var.user!.id, phone);
+  return c.json({ phone });
+});
+account.delete("/phone", async (c) => {
+  await savePhone(c.env, c.var.user!.id, null);
+  return c.json({ ok: true });
+});
+
 account.get("/delete-check", async (c) => {
   const id = c.var.user!.id;
   const withShop = c.req.query("with_shop") === "1";

@@ -71,7 +71,7 @@ test("เมนูช่วยเหลือมาเฉพาะตอนไ�
   assert.equal(a.case, null);
   assert.deepEqual(
     a.help.map((x: any) => x.id),
-    ["money", "orders", "menu", "hours", "alerts", "other"]
+    ["money", "orders", "menu", "hours", "alerts", "app", "other"]
   );
   await call(SHOP, "own", "POST", "/shop/support/messages", { body: "ช่วยด้วย", topic: "money" });
   await call(SHOP, "own", "POST", "/shop/support/messages", { body: "อีกข้อความ" });

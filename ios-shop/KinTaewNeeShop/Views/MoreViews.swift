@@ -296,27 +296,24 @@ struct ProblemsPage: View {
 
 struct ReviewsPage: View {
     @StateObject private var list = Loader<ReviewsResponse>("/shop/reviews")
+    @State private var show = ReviewFilter.Show.all
     @State private var draft: [String: String] = [:]
 
     var body: some View {
         Page(title: "รีวิวจากลูกค้า", refresh: { await list.load() }) {
             if let d = list.data {
-                if let r = d.rating {
-                    HStack(spacing: 8) {
-                        Text(String(format: "%.1f", r)).font(.kTitle)
-                        Stars(value: r, size: 20)
-                        Text("\(d.ratingCount ?? 0) รีวิว").hint()
-                    }
-                }
+                ReviewSummary(data: d)
+                ReviewFilter(data: d, show: $show)
                 ErrorBanner(message: list.error)
                 if d.reviews.isEmpty { EmptyNote(text: "ยังไม่มีรีวิว ลูกค้ารีวิวได้หลังได้รับอาหาร") }
-                ForEach(d.reviews, id: \.orderId) { r in
+                ForEach(ReviewFilter.pick(d, show), id: \.orderId) { r in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Stars(value: Double(r.rating))
                             Spacer()
                             Text("\(r.name ?? "ลูกค้า") · #\(r.code ?? "") · \(BKK.day(r.createdAt))").font(.kCaption).foregroundStyle(Theme.muted)
                         }
+                        if let m = r.ordered { Text(m).hint() }
                         ReviewTags(tags: r.tagLabels)
                         if let b = r.body, !b.isEmpty { Text(b).font(.kBody) } else if r.tagLabels.isEmpty { Text("ไม่มีข้อความ").hint() }
                         if let a = r.reply, !a.isEmpty {

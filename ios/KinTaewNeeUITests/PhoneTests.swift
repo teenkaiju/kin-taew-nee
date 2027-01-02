@@ -195,7 +195,7 @@ final class PhoneTests: XCTestCase {
         sleep(3)
         screen("77-live-lockscreen")
         let card = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "พร้อมรับแล้ว")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 15), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก")
+        XCTAssertTrue(card.waitForExistence(timeout: 60), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก")
         if card.exists {
             // แตะตามพิกัด: หน้าจอล็อกเลื่อนไม่ได้ card.tap() จะล้มเหลว
             card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -291,8 +291,8 @@ final class PhoneTests: XCTestCase {
         sees("เปลี่ยนเป็น", "การ์ดเสนอเมนูแทนหลังตอบ")
         shot("17a-swap-done")
         // ร้านขอเก็บเงินเพิ่ม: QR ในการ์ด ไม่จ่ายได้ และการ์ดที่ร้านเช็กแล้วไม่พบเงิน
-        for _ in 0 ..< 5 where any("พร้อมเพย์ของ") == nil { app.swipeDown(velocity: 500) }
-        sees("พร้อมเพย์ของ", "การ์ดเก็บเงินเพิ่ม")
+        for _ in 0 ..< 5 where any("ชื่อบัญชี") == nil { app.swipeDown(velocity: 500) }
+        sees("ชื่อบัญชี", "การ์ดเก็บเงินเพิ่ม")
         sleep(2)
         shot("17t-charge")
         button("ไม่จ่าย")

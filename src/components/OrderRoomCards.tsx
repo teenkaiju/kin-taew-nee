@@ -1,4 +1,5 @@
 /** การ์ดในห้องแชทออเดอร์ (ลูกค้า ร้าน คนส่ง) · หน้าตารวมอยู่ใน ChatCards.tsx */
+import { PayTo, useOrderPayTo } from "@/components/PayTo.tsx";
 import { useRef, useState } from "react";
 import { Link } from "@/app/router.tsx";
 import { CardAmount, CardCode, CardLines, CardSteps, ChatCard, DoneCard, type Tone } from "@/components/ChatCards.tsx";
@@ -318,40 +319,21 @@ export function ExtraCard({ c, ex }: { c: RoomCtx; ex: Extra }) {
       }
     >
       <CardLines items={ex.items.map((i, n) => ({ ...i, note: n === ex.items.length - 1 ? ex.note : null }))} />
-      {pay ? <PayBox src={`/api/orders/${c.orderId}/extras/${ex.id}/qr.svg`} amount={ex.amount} /> : <CardAmount label={t("ส่วนเพิ่ม")} value={money} />}
+      {pay ? (
+        <PayBox orderId={c.orderId} src={`/api/orders/${c.orderId}/extras/${ex.id}/qr.svg`} amount={ex.amount} shopName={c.shopName} />
+      ) : (
+        <CardAmount label={t("ส่วนเพิ่ม")} value={money} />
+      )}
       {late && <span className="mut">{t("ถ้ายังไม่ได้โอน ไม่ต้องจ่าย")}</span>}
       {check && <SlipRow src={`/api/orders/${c.orderId}/extras/${ex.id}/slip`} />}
     </ChatCard>
   );
 }
 
-/** QR พร้อมเพย์ของร้านตามยอด · โหลดไม่ได้มีปุ่มลองใหม่ */
-export function PayBox({ src, amount }: { src: string; amount: number }) {
-  const [state, setState] = useState<"load" | "ok" | "fail">("load");
-  const [n, setN] = useState(0);
-  return (
-    <div className="kc-pay">
-      {state === "fail" ? (
-        <div className="kc-pay-ph" role="alert">
-          {t("โหลด QR ไม่ได้")}
-          <button type="button" className="kc-btn" onClick={() => (setState("load"), setN(n + 1))}>
-            {t("ลองใหม่")}
-          </button>
-        </div>
-      ) : (
-        <img
-          key={n}
-          src={n ? `${src}?r=${n}` : src}
-          alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(amount) })}
-          width={188}
-          height={188}
-          onLoad={() => setState("ok")}
-          onError={() => setState("fail")}
-        />
-      )}
-      <strong>{baht(amount)}</strong>
-    </div>
-  );
+/** จ่ายให้ร้านตามยอดในการ์ดแชท: QR หรือเลขบัญชีตามที่ร้านเปิดไว้ */
+export function PayBox({ orderId, src, amount, shopName }: { orderId: string; src: string; amount: number; shopName?: string }) {
+  const to = useOrderPayTo(orderId);
+  return <PayTo to={to} qr={src} amount={amount} name={to?.qr_name} shopName={shopName} file="qr-extra" small />;
 }
 
 /** สลิปของลูกค้าในการ์ดที่ร้านต้องเช็กเงิน */
