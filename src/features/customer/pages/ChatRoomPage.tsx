@@ -2,11 +2,13 @@
  * ห้องแชทเต็มจอของลูกค้า (/chat/:orderId) ตามแคนวาส "ระบบแชท"
  * หัว: ย้อนกลับ · ชื่อร้าน · ⋯ (ดูออเดอร์ · ปิดเสียงแจ้งเตือน · รายงานข้อความ · บล็อก/เลิกบล็อกร้าน) — เนื้อหาห้องใช้ ChatPanel ร่วมกับฝั่งร้าน
  */
-import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, STATUS_TH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { ChatPanel, kcIcon, type ChatResp } from "@/components/ChatPanel.tsx";
+import { ChatPanel } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
+import type { ChatResp } from "@/components/chat/types.ts";
 import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
 import { useWide } from "@/lib/use-wide.ts";
@@ -42,6 +44,7 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
   const heard = useReplySound(orderId);
   const onData = useCallback((r: ChatResp) => (heard(r), setInfo(r)), [heard]);
 
+  const photosRef = useRef<(() => void) | null>(null);
   const back = () => (history.length > 1 ? history.back() : navigate("/chats"));
   const shop = info?.shop;
   const close = () => {
@@ -107,7 +110,7 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
         <div className="kc-head-txt">
           <h1>{shop?.name ?? t("แชท")}</h1>
           <span>
-            {info?.order ? t("ออเดอร์ #{code}", { code: info.order.code }) : " "}
+            {info?.order ? `${t("ออเดอร์ #{code}", { code: info.order.code })} · ${STATUS_TH[info.order.status] ?? info.order.status}` : " "}
             {info?.muted ? ` · ${t("ปิดเสียงอยู่")}` : ""}
           </span>
         </div>
@@ -125,7 +128,16 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
           {t("คุณบล็อกร้านนี้อยู่ จึงไม่เห็นข้อความของร้าน")}
         </div>
       )}
-      <ChatPanel key={round} orderId={orderId} peerName={shop?.name ?? ""} shopId={shop?.id} fill orderHref={`/o/${orderId}`} onData={onData} />
+      <ChatPanel
+        key={round}
+        orderId={orderId}
+        peerName={shop?.name ?? ""}
+        shopId={shop?.id}
+        fill
+        orderHref={`/o/${orderId}`}
+        onData={onData}
+        photosRef={photosRef}
+      />
 
       {menu && (
         <div className="kc-scrim" onClick={close}>
@@ -137,6 +149,10 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
                   {kcIcon("receipt")}
                   <span>{info?.order ? t("ดูออเดอร์ #{code}", { code: info.order.code }) : t("ดูออเดอร์")}</span>
                 </Link>
+                <button type="button" className="kc-menu-row" onClick={() => (close(), photosRef.current?.())}>
+                  {kcIcon("photo")}
+                  <span>{t("รูปในแชท")}</span>
+                </button>
                 {info?.open && (
                   <button type="button" className="kc-menu-row" disabled={busy} onClick={() => mute(!info.muted)}>
                     {kcIcon(info.muted ? "bell" : "bellOff")}

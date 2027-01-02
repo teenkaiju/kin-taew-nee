@@ -135,7 +135,7 @@ fun OrdersListScreen() {
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text("${o.shopName} · ${baht(o.total)}", style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(listOfNotNull("รอชำระเงิน", o.itemSummary).joinToString(" · "), style = KType.footnote, color = c.warn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(listOfNotNull("รอจ่ายเงิน", o.itemSummary).joinToString(" · "), style = KType.footnote, color = c.warn, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text(
                                     "จ่ายเงิน", style = KType.subheadline.semibold(), color = Color.White,

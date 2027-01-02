@@ -8,7 +8,7 @@ import { usePolling } from "@/lib/polling.ts";
 import { aheadText, queueLabel } from "@/lib/queue-text.ts";
 import { Fold } from "@/lib/transitions.tsx";
 import { useRoomy } from "@/lib/use-wide.ts";
-import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
+import { OrderAgain, type Again } from "@/features/customer/components/OrderAgain.tsx";
 import { CUISINE_ICONS, FILTERS, HOME_CUISINES, SpinEntry, type Filter } from "@/features/customer/pages/HomePage.tsx";
 import type { OrderData } from "@/features/customer/pages/OrderPage.tsx";
 import { Pinto, WideIcon, shopLabel } from "./kit.tsx";
@@ -27,6 +27,7 @@ type Props = {
   located: boolean;
   onLocate: () => void;
   banner: ReactNode;
+  again: Again[];
   hits: ReactNode;
   state: ReactNode;
   cards: ReactNode;
@@ -106,7 +107,7 @@ export default function WideHome(p: Props) {
               </section>
               {p.banner}
             </div>
-            {!roomy && user && <OrderAgain userId={user.id} />}
+            {!roomy && user && <OrderAgain list={p.again} />}
           </>
         )}
         {!p.searching && (
@@ -127,7 +128,7 @@ export default function WideHome(p: Props) {
       {roomy && (
         <aside className="w-home-side">
           {extras}
-          {user && <OrderAgain userId={user.id} />}
+          {user && <OrderAgain list={p.again} />}
         </aside>
       )}
     </div>

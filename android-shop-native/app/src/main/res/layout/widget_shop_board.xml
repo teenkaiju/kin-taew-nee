@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_card" android:clipToOutline="true" android:orientation="vertical" android:padding="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageView android:id="@+id/w_dot" android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="6dp" android:src="@drawable/widget_dot_open" android:contentDescription="@null" />
+        <TextView android:id="@+id/w_state" android:layout_width="0dp" android:layout_height="wrap_content" android:text="" android:textSize="13sp" android:textColor="@color/widget_ink" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:layout_weight="1" />
+        <TextView android:id="@+id/w_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="12sp" android:textColor="@color/widget_muted" android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/w_n1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0" android:textSize="34sp" android:textColor="@color/widget_ink" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/w_l1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="รอรับ" android:textSize="13sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/w_n2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0" android:textSize="34sp" android:textColor="@color/widget_ink" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/w_l2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="กำลังทำ" android:textSize="13sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/w_n3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0" android:textSize="34sp" android:textColor="@color/widget_ink" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/w_l3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="พร้อมแล้ว" android:textSize="13sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

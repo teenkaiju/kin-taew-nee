@@ -1,7 +1,7 @@
 /** แผง ＋ ในห้องแชทลูกค้า ฝั่งร้าน: รูปภาพ ถ่ายรูป ข้อความด่วน แจ้งเวลา เสนอเมนูแทน จุดรับของ (ไม่มีปุ่มคืนเงินหรือยกเลิกออเดอร์) */
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { kcIcon } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
 import { t } from "@/lib/i18n.ts";
 
 type Line = { id: string; name: string; price: number; qty: number; choices: { id: string; name: string }[] };
@@ -20,6 +20,7 @@ export function ShopChatMenu({
   busy,
   onPhoto,
   onCamera,
+  onCharge,
   onText,
   onCard,
   onSent,
@@ -34,6 +35,8 @@ export function ShopChatMenu({
   busy: boolean;
   onPhoto: () => void;
   onCamera: () => void;
+  /** เก็บเงินเพิ่มด้วย QR · ไม่ใส่ = ออเดอร์นี้เก็บเพิ่มไม่ได้ */
+  onCharge?: () => void;
   onText: (body: string) => void;
   onCard: (json: Record<string, unknown>) => void;
   onSent: () => void;
@@ -55,12 +58,13 @@ export function ShopChatMenu({
     return (
       <div className="kc-attach an-up">
         <div className="kc-attach-grid" role="group" aria-label={t("เมนูแชทลูกค้า")}>
+          {onCharge && tile("qr", "เก็บเงินเพิ่ม", onCharge)}
+          {!rider && tile("swap", "เสนอเมนูแทน", () => setSheet("swap"), !canSwap)}
+          {tile("pin", "จุดรับของ", () => setSheet("spot"))}
+          {tile("clock", "แจ้งเวลา", () => setSheet("eta"))}
           {tile("photo", "รูปภาพ", onPhoto)}
           {tile("camera", "ถ่ายรูป", onCamera)}
           {tile("chat", "ข้อความด่วน", () => setSheet("quick"))}
-          {tile("clock", "แจ้งเวลา", () => setSheet("eta"))}
-          {!rider && tile("swap", "เสนอเมนูแทน", () => setSheet("swap"), !canSwap)}
-          {tile("pin", "จุดรับของ", () => setSheet("spot"))}
         </div>
         {!rider && !canSwap && <p>{t("เสนอเมนูแทนได้หลังลูกค้าจ่าย และก่อนอาหารพร้อม")}</p>}
       </div>

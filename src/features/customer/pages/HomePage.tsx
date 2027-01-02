@@ -1,32 +1,29 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FOOD_GROUPS } from "@shared/dishes.ts";
-import { api, baht } from "@/lib/api.ts";
+import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
-import { getLang, t } from "@/lib/i18n.ts";
-import { closureText } from "@shared/closures.ts";
+import { t } from "@/lib/i18n.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { useSpot } from "@/lib/spot-name.ts";
-import { PlaceSheet } from "@/features/customer/components/PlaceSheet.tsx";
+import { PhonePlace } from "@/features/customer/phone/PhonePlace.tsx";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
-import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
 import { navigate } from "@/app/router.tsx";
-import { queueText } from "@/lib/queue-text.ts";
-import { FavButton } from "@/features/customer/components/FavButton.tsx";
-import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
-import { BellIcon, EmptyState, SkeletonList, replay, stagger, usePrevious } from "@/lib/motion.tsx";
+import { OrderAgain, useAgain } from "@/features/customer/components/OrderAgain.tsx";
+import { readSlots, rememberSlot, useReady, useSlot, useTouched, type Slot } from "@/lib/home-slots.ts";
+import { BellIcon, EmptyState, SkeletonList, replay, usePrevious } from "@/lib/motion.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { Fold, Photo } from "@/lib/transitions.tsx";
 import { markFromAd } from "@/lib/ad-source.ts";
 import { useWide } from "@/lib/use-wide.ts";
-import { PhIcon, Pinto, PullPinto } from "@/features/customer/phone/kit.tsx";
+import { PhIcon, PhLoadError, Pinto, PullPinto, SlowNet } from "@/features/customer/phone/kit.tsx";
 import { OrderStatusBar } from "@/features/customer/phone/PhoneHome.tsx";
 import { useFinder } from "@/lib/finder.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
+import { queueText } from "@/lib/queue-text.ts";
 import { initialOf } from "@/lib/initial.ts";
 import { ShopCard, type ShopSummary } from "@/features/customer/components/ShopCard.tsx";
 import { SearchNote } from "@/features/customer/components/SearchNote.tsx";
@@ -66,6 +63,8 @@ export default function HomePage() {
   const [shops, setShops] = useState<ShopSummary[] | null>(() => (demo ? null : (last<{ shops: ShopSummary[] }>("/shops")?.shops ?? null)));
   const [banners, setBanners] = useState<Banner[]>(() => last<{ banners: Banner[] }>("/banners")?.banners ?? []);
   const [bannersFresh, setBannersFresh] = useState(false);
+  // รู้แล้วว่ามีโฆษณาไหม (โหลดไม่สำเร็จ = ถือว่าไม่มี)
+  const [bannersKnown, setBannersKnown] = useState(false);
   // การ์ดขึ้นทีละใบเฉพาะครั้งที่ต้องรอโหลด
   const [warm] = useState(() => shops !== null);
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +97,8 @@ export default function HomePage() {
   const loadBanners = () =>
     fetchRecent<{ banners: Banner[] }>("/banners")
       .then((r) => (setBanners(r.banners), setBannersFresh(true)))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setBannersKnown(true));
   const loadShops = (alive: () => boolean = () => true) =>
     Promise.all([
       fetchRecent<{ shops: ShopSummary[] }>("/shops"),
@@ -143,6 +143,29 @@ export default function HomePage() {
     };
     return orderBanners(eligible, firstSeen.current, Math.floor(Date.now() / 1000), dice);
   }, [banners, shops, loc]);
+
+  // หน้าไม่กระโดด: ส่วนใต้หมวดหมู่ขึ้นพร้อมกันเมื่อข้อมูลมาครบ · โฆษณาและ "สั่งอีกครั้ง" ที่มาช้าใช้ที่ที่จองไว้
+  const again = useAgain(me ? (me.user?.id ?? null) : undefined);
+  const [slots] = useState(readSlots);
+  const touched = useTouched();
+  const ready = useReady(!!shops, !!shops && bannersKnown && !!again, warm);
+  const bannerSlot = useSlot({ present: openBanners.length > 0, pending: !shops || !bannersKnown, remembered: !!slots?.banner, ready: ready || wide }, touched);
+  const againSlot = useSlot({ present: !!again?.length, pending: !again, remembered: !!slots?.again, ready: ready || wide }, touched);
+  useEffect(() => {
+    if (shops && bannersKnown) rememberSlot({ banner: openBanners.length });
+  }, [shops, bannersKnown, openBanners.length]);
+  useEffect(() => {
+    if (again && !again.length) rememberSlot({ again: 0 });
+  }, [again]);
+  const bannerStrip =
+    bannerSlot === "show" ? (
+      <BannerStrip banners={openBanners} fresh={bannersFresh} />
+    ) : (
+      <SlotHold slot={bannerSlot}>
+        <div className="banner-frame skel" />
+        {(slots?.banner ?? 0) > 1 && <div className="banner-dots" style={{ height: 6 }} />}
+      </SlotHold>
+    );
 
   const shown = useMemo(() => {
     const list = (shops ?? [])
@@ -222,7 +245,8 @@ export default function HomePage() {
           note={locError}
           located={!!loc}
           onLocate={() => askLoc().catch((e) => setLocError(e.message))}
-          banner={openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
+          banner={bannerStrip}
+          again={again ?? []}
           hits={found && <SearchNote found={found} count={shown.length} />}
           state={
             error || (q && searchError) ? (
@@ -237,23 +261,83 @@ export default function HomePage() {
         />
       </Suspense>
     );
+  // ส่วนใต้หมวดหมู่
+  const rest = (
+    <>
+      {!cuisine && bannerStrip}
+      {!cuisine &&
+        (againSlot === "show" ? (
+          <OrderAgain list={again ?? []} />
+        ) : (
+          <SlotHold slot={againSlot}>
+            <div className="skel" style={{ height: slots?.again }} />
+          </SlotHold>
+        ))}
+      {!cuisine && <SpinEntry />}
+      {popular.length > 1 && !cuisine && (
+        <section className="stack" style={{ gap: 8 }}>
+          <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
+          <div className="popular-row">
+            {popular.map((s) => (
+              <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
+                <span className="popular-img" aria-hidden="true">
+                  {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : initialOf(s.name)}
+                </span>
+                <strong>{s.name}</strong>
+                <span className="popular-sub">
+                  {s.rating != null && <b>★ {s.rating.toFixed(1)}</b>}
+                  {queueText(s)}
+                </span>
+                <span className={s.methods.delivery ? "popular-way" : "popular-sub"}>
+                  {s.methods.delivery ? t("มีส่ง") : s.methods.dinein ? t("กินที่ร้านได้") : t("รับที่ร้าน")}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      <div className="section-head">
+        <h2>{t("ร้านทั้งหมด")}</h2>
+        {loc ? (
+          <span className="small muted">{t("เรียงตามระยะ")}</span>
+        ) : (
+          <button
+            className="btn sm"
+            style={{ border: 0, color: "var(--brand-dark)", padding: 0, height: 32 }}
+            onClick={() => askLoc().catch((e) => setLocError(e.message))}
+          >
+            {t("แสดงระยะทาง")}
+          </button>
+        )}
+      </div>
+      {shops && !openCount && <span className="small muted">{t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>}
+      {!shops && error ? <LoadError message={error} onRetry={() => loadShops()} /> : <ErrorBox message={error} />}
+      {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
+      {shops && shown.length === 0 && (
+        <EmptyState
+          icon={STORE_ICON}
+          title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}
+          sub={favOnly && !favs.ids.size ? t("กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : undefined}
+        />
+      )}
+      <div className="stack">
+        {adShops.map((s, i) => card(s, i, true))}
+        {shown.map((s, i) => card(s, i + adShops.length))}
+      </div>
+    </>
+  );
   const body = (
     <div className="phone-body">
-      {naming && createPortal(<PlaceSheet loc={loc} spot={spot} askLoc={askLoc} onClose={() => setNaming(false)} />, document.body)}
+      {naming && <PhonePlace loc={loc} onClose={() => setNaming(false)} askLoc={askLoc} />}
+      <h1 className="sr-only">{t("หน้าแรก")}</h1>
       <div className="home-hero">
         <div className="home-head">
           <button
             type="button"
             className="home-place"
-            onClick={() =>
-              loc
-                ? setNaming(true)
-                : askLoc().then(
-                    () => setLocError(null),
-                    (e) => setLocError(e.message)
-                  )
-            }
-            aria-label={loc ? t("สั่งจาก {0} แตะเพื่อตั้งชื่อที่นี่", { 0: spot.text }) : t("สั่งจากร้านหลัง มจพ. แตะเพื่อใช้ตำแหน่งปัจจุบัน")}
+            onClick={() => setNaming(true)}
+            aria-haspopup="dialog"
+            aria-label={t("สั่งจาก {0} แตะเพื่อเปลี่ยน", { 0: spot.text })}
           >
             <span className="home-place-label">{t("สั่งจาก")}</span>
             <span className="home-place-name">
@@ -279,10 +363,6 @@ export default function HomePage() {
               {t("เข้าสู่ระบบ")}
             </Link>
           )}
-        </div>
-        <div className="home-greet">
-          <h1>{t("วันนี้กินอะไรดี?")}</h1>
-          {shops && <span className="home-sub">{openCount ? t("เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>}
         </div>
         <div className="home-search-row">
           <Link href="/search" className="search">
@@ -342,74 +422,55 @@ export default function HomePage() {
         </Fold>
       </div>
       {locError && <span className="small muted">{locError}</span>}
-      <h2 className="home-h">{t("หมวดหมู่")}</h2>
-      <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
-        {HOME_CUISINES.map((c) => (
-          <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
-            <span className="cat-ic" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d={CUISINE_ICONS[c] ?? CUISINE_ICONS["ตามสั่ง"]} />
-              </svg>
-            </span>
-            <span className="cat-label">{t(c)}</span>
-          </button>
-        ))}
-      </div>
-      {!cuisine && openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
-      {me?.user && !cuisine && <OrderAgain userId={me.user.id} />}
-      {!cuisine && <SpinEntry />}
-      {popular.length > 1 && !cuisine && (
-        <section className="stack" style={{ gap: 8 }}>
-          <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
-          <div className="popular-row">
-            {popular.map((s) => (
-              <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
-                <span className="popular-img" aria-hidden="true">
-                  {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : initialOf(s.name)}
+      {/* เน็ตหลุดและยังไม่มีร้าน: เลือกหมวดไปก็ไม่มีอะไรให้ดู ให้ปุ่มลองใหม่ขึ้นมาแทน */}
+      {(ready || !error) && (
+        <>
+          <h2 className="home-h">{t("หมวดหมู่")}</h2>
+          <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
+            {HOME_CUISINES.map((c) => (
+              <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
+                <span className="cat-ic" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <path d={CUISINE_ICONS[c] ?? CUISINE_ICONS["ตามสั่ง"]} />
+                  </svg>
                 </span>
-                <strong>{s.name}</strong>
-                <span className="small muted">
-                  {[s.rating != null && `★ ${s.rating.toFixed(1)}`, distanceTo(loc, s)?.text ?? (s.cuisine && t(s.cuisine))].filter(Boolean).join(" · ")}
-                </span>
-              </Link>
+                <span className="cat-label">{t(c)}</span>
+              </button>
             ))}
           </div>
-        </section>
+        </>
       )}
-      <div className="section-head">
-        <h2>{t("ร้านทั้งหมด")}</h2>
-        {loc ? (
-          <span className="small muted">{t("เรียงตามระยะ")}</span>
-        ) : (
-          <button
-            className="btn sm"
-            style={{ border: 0, color: "var(--brand-dark)", padding: 0, height: 32 }}
-            onClick={() => askLoc().catch((e) => setLocError(e.message))}
-          >
-            {t("แสดงระยะทาง")}
-          </button>
-        )}
-      </div>
-      {!shops && error ? <LoadError message={error} onRetry={() => loadShops()} /> : <ErrorBox message={error} />}
-      {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
-      {shops && shown.length === 0 && (
-        <EmptyState
-          icon={STORE_ICON}
-          title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}
-          sub={favOnly && !favs.ids.size ? t("กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : undefined}
-        />
+      {ready ? (
+        rest
+      ) : error ? (
+        <PhLoadError message={error} onRetry={() => loadShops()}>
+          {me?.user && (
+            <Link href="/orders" className="ph-link">
+              {t("ดูออเดอร์ที่กำลังทำ")}
+            </Link>
+          )}
+        </PhLoadError>
+      ) : (
+        <SkeletonList rows={5} label={t("กำลังโหลดร้าน")} />
       )}
-      <div className="stack">
-        {adShops.map((s, i) => card(s, i, true))}
-        {shown.map((s, i) => card(s, i + adShops.length))}
-      </div>
     </div>
   );
   return (
     <div className="phone home-page">
       <PullPinto onRefresh={() => Promise.all([loadShops(), loadBanners()])}>{body}</PullPinto>
       <OrderStatusBar />
+      <SlowNet waiting={!shops && !error} onRetry={() => loadShops()} />
       <TabBar active="home" />
+    </div>
+  );
+}
+
+/** ที่ว่างที่จองไว้ให้ส่วนที่ยังโหลดไม่เสร็จ */
+function SlotHold({ slot, children }: { slot: Slot; children: ReactNode }) {
+  if (slot === "none" || slot === "show") return null;
+  return (
+    <div className="stack" style={{ gap: 8, visibility: slot === "blank" ? "hidden" : undefined }} aria-hidden="true">
+      {children}
     </div>
   );
 }
@@ -682,7 +743,10 @@ function BannerStrip({ banners, fresh }: { banners: Banner[]; fresh: boolean }) 
                 onClick={() => sendBannerEvents({ tap: b.id })}
               >
                 <img src={b.image_url} alt="" loading={i <= 1 ? "eager" : "lazy"} decoding="async" draggable={false} />
-                <span className="banner-name">{b.shop_name.replace(/\s*\[ตัวอย่าง\]$/, "")}</span>
+                <span className="banner-name">
+                  {b.shop_name.replace(/\s*\[ตัวอย่าง\]$/, "")}
+                  <small>{t("แตะเพื่อดูร้าน")}</small>
+                </span>
               </Link>
             );
           })}

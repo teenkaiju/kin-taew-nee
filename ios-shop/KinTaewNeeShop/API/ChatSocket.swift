@@ -2,8 +2,9 @@ import Foundation
 import SwiftUI
 
 /// สายแชทเรียลไทม์ของออเดอร์ (WebSocket ไปห้องแชทบน Cloudflare) · โปรโตคอล: docs/CHAT-REALTIME.md
-/// - ข้อความไม่วิ่งในสาย สายแค่บอก "มีของใหม่" แล้วหน้าแชทไปโหลดเอง
-/// - ออกจากแอป = ปิดสาย · หลุด = ต่อใหม่ช้าลงเรื่อย ๆ 1→30 วินาที · ต่อไม่ได้ 6 ครั้งติด = เลิก (หน้าแชทยังดึงแบบเดิม)
+/// - สายบอกว่า "มีของใหม่" แล้วหน้าแชทไปโหลดเอง
+/// - ออกจากแอป = ปิดสาย · หลุด = ต่อใหม่ช้าลงเรื่อย ๆ 1→30 วินาที · ต่อไม่ติด 6 ครั้งติด = เหลือลองทุก 1 นาที (หน้าแชทยังดึงแบบเดิม)
+/// - ถามว่าสายยังอยู่ไหมทุก 15 วินาที ไม่ตอบใน 5 วินาที = สายตายแล้ว ต่อใหม่ทันที (เปลี่ยน Wi-Fi เข้าลิฟต์ พักเครื่อง)
 @MainActor
 final class ChatSocket: ObservableObject {
     enum Signal: Equatable {
@@ -20,6 +21,8 @@ final class ChatSocket: ObservableObject {
     private var loop: Task<Void, Never>?
     private var wait: UInt64 = 1
     private var fails = 0
+    /// ได้ยินจากห้องล่าสุดเมื่อไร
+    private var heard = Date.distantPast
 
     func start(orderId: String) { start(path: "/orders/\(orderId)/ws") }
 
@@ -48,14 +51,34 @@ final class ChatSocket: ObservableObject {
         return true
     }
 
+    /// เน็ตกลับมาหรือเพิ่งกดส่งข้อความ: สายต้องพร้อมเดี๋ยวนี้ ไม่รอรอบ
+    func nudge() {
+        guard let path, loop != nil else { return }
+        if connected, let task {
+            Task { await check(task) }
+        } else {
+            stop()
+            start(path: path)
+        }
+    }
+
     private func run() async {
-        while !Task.isCancelled, let path, fails < 6 {
+        while !Task.isCancelled, let path {
             await connectOnce(path)
             if Task.isCancelled { break }
-            try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
-            wait = min(wait * 2, 30)
+            try? await Task.sleep(nanoseconds: (fails >= 6 ? 60 : wait) * 1_000_000_000)
+            wait = min(max(wait * 2, 1), 30)
         }
-        loop = nil
+    }
+
+    /// สายยังอยู่จริงไหม · ห้องตอบ "pong" เอง · เงียบเกิน 5 วินาที = ตัดแล้วต่อใหม่ทันที
+    private func check(_ ws: URLSessionWebSocketTask) async {
+        let asked = Date()
+        ws.send(.string("ping")) { _ in }
+        try? await Task.sleep(nanoseconds: 5_000_000_000)
+        guard !Task.isCancelled, heard < asked, task === ws else { return }
+        wait = 0
+        ws.cancel(with: .goingAway, reason: nil)
     }
 
     private func connectOnce(_ path: String) async {
@@ -69,10 +92,11 @@ final class ChatSocket: ObservableObject {
         task = ws
         ws.resume()
         var opened = false
-        let ping = Task { [weak ws] in
+        let ping = Task { [weak self, weak ws] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
-                ws?.send(.string("ping")) { _ in }
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard !Task.isCancelled, let ws else { return }
+                await self?.check(ws)
             }
         }
         defer {
@@ -84,6 +108,7 @@ final class ChatSocket: ObservableObject {
         }
         while !Task.isCancelled {
             guard let msg = try? await ws.receive() else { return }
+            heard = Date()
             guard case let .string(text) = msg, text != "pong" else { continue }
             guard let data = text.data(using: .utf8),
                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -143,6 +168,8 @@ private struct LiveRoom: ViewModifier {
                     }
                 }
             }
+            .onReceive(Outbox.shared.$online.dropFirst()) { on in if on { live.nudge() } }
+            .onReceive(Outbox.shared.sent) { _ in sentAt = .distantPast; live.nudge() }
             .onChange(of: draft) { _, v in
                 guard !v.trimmingCharacters(in: .whitespaces).isEmpty, Date().timeIntervalSince(sentAt) > 3 else { return }
                 if live.sendTyping() { sentAt = Date() }

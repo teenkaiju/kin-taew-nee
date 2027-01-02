@@ -6,7 +6,9 @@ import { rateLimit } from "../services/ratelimit.ts";
 import { notify, statusNote } from "../services/notify.ts";
 import { syncLive } from "../services/live.ts";
 import { imageUrl } from "../services/shops.ts";
-import { orderView } from "../services/orders.ts";
+import { ORDER_MOVED, orderView } from "../services/orders.ts";
+import { applyStep, holdStep, settleStep, type Step } from "../services/order-step.ts";
+import { stepAsk, undoAnswer } from "./shop-steps.ts";
 import { shortName } from "./engage.ts";
 import { dutyOf, setDuty, warnIfNobody } from "../services/duty.ts";
 import { chatLast } from "../services/shop-day.ts";
@@ -151,8 +153,11 @@ shopStaff.get("/staff/couriers", async (c) => {
 shopStaff.post("/orders/:id/assign", async (c) => {
   const ctx = c.var.staff;
   if (!ctx || ctx.role === "delivery" || c.var.help) return c.json({ error: "ไม่มีสิทธิ์" }, 403);
-  const o = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ? AND shop_id = ?").bind(c.req.param("id"), ctx.shopId).first<Order>();
-  if (!o) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const row = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ? AND shop_id = ?").bind(c.req.param("id"), ctx.shopId).first<Order>();
+  if (!row) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  // เพิ่งกดรับออเดอร์ ยังไม่ครบ 10 วินาที: มอบงาน = แน่ใจแล้ว แจ้งลูกค้าเลย
+  const { order: o, after } = await settleStep(c.env, row);
+  if (after) c.executionCtx.waitUntil(after);
   if (o.method !== "delivery" || !["preparing", "delivering"].includes(o.status)) return c.json({ error: "มอบได้เฉพาะออเดอร์ส่งที่ยังไม่ถึงลูกค้า" }, 409);
   const raw = (await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).courier_id;
   const courierId = typeof raw === "string" && raw ? raw : null;
@@ -196,14 +201,17 @@ shopStaff.get("/deliveries", async (c) => {
   const ctx = c.var.staff;
   if (ctx?.role !== "delivery") return c.json({ error: "สำหรับพนักงานส่ง" }, 403);
   const me = c.var.user!.id;
-  const { results } = await c.env.DB.prepare(
-    `SELECT o.*, u.name AS customer_name FROM orders o JOIN users u ON u.id = o.customer_id
+  const { results: rows } = await c.env.DB.prepare(
+    `SELECT o.*, u.name AS customer_name, st.from_status, st.to_status, st.pressed_at FROM orders o JOIN users u ON u.id = o.customer_id
+       LEFT JOIN order_steps st ON st.order_id = o.id
      WHERE o.shop_id = ? AND o.courier_id = ? AND o.method = 'delivery'
        AND (o.status IN ('preparing','delivering') OR (o.status IN ('delivered','completed') AND o.updated_at > ?))
      ORDER BY o.status = 'delivering' DESC, o.created_at`
   )
     .bind(ctx.shopId, me, now() - 6 * 3600)
-    .all<Order & { customer_name: string }>();
+    .all<Order & { customer_name: string } & Pick<Step, "from_status" | "to_status" | "pressed_at">>();
+  // เพิ่งกดออกไปส่ง: คนส่งเห็นว่ากำลังไปส่งแล้ว
+  const results = rows.map((o) => applyStep(o, o.from_status && o));
   const ids = results.map((o) => o.id);
   const items = ids.length
     ? (
@@ -257,15 +265,20 @@ shopStaff.get("/deliveries", async (c) => {
   });
 });
 
+const NO_JOB = "ไม่พบงานนี้ หรือร้านมอบให้คนอื่นแล้ว";
+const myJob = (c: Context<AppEnv>, shopId: string) =>
+  c.env.DB.prepare("SELECT * FROM orders WHERE id = ? AND shop_id = ? AND courier_id = ?").bind(c.req.param("id"), shopId, c.var.user!.id).first<Order>();
+
 /** ถึงจุดส่งแล้ว: เรียกลูกค้าออกมารับ · กดซ้ำได้ ลูกค้าได้แจ้งเตือนครั้งเดียว */
 shopStaff.post("/deliveries/:id/here", async (c) => {
   const ctx = c.var.staff;
   if (ctx?.role !== "delivery") return c.json({ error: "สำหรับพนักงานส่ง" }, 403);
   const t = now();
-  const o = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ? AND shop_id = ? AND courier_id = ?")
-    .bind(c.req.param("id"), ctx.shopId, c.var.user!.id)
-    .first<Order>();
-  if (!o) return c.json({ error: "ไม่พบงานนี้ หรือร้านมอบให้คนอื่นแล้ว" }, 404);
+  const mine = await myJob(c, ctx.shopId);
+  if (!mine) return c.json({ error: NO_JOB }, 404);
+  // กดออกไปส่งไว้ยังไม่ครบ 10 วินาที: แจ้งลูกค้าขั้นนั้นก่อน
+  const { order: o, after } = await settleStep(c.env, mine);
+  if (after) c.executionCtx.waitUntil(after);
   if (o.status !== "delivering") return c.json({ error: "งานนี้ไม่ได้อยู่ระหว่างไปส่ง" }, 409);
   const r = await c.env.DB.prepare("UPDATE orders SET arrived_at = ?, updated_at = ? WHERE id = ? AND status = 'delivering' AND arrived_at IS NULL")
     .bind(t, t, o.id)
@@ -295,11 +308,18 @@ shopStaff.post("/deliveries/:id/:step{out|done}", async (c) => {
   if (ctx?.role !== "delivery") return c.json({ error: "สำหรับพนักงานส่ง" }, 403);
   const step = c.req.param("step") as "out" | "done";
   const [from, to] = COURIER_STEP[step];
-  const o = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ? AND shop_id = ? AND courier_id = ?")
-    .bind(c.req.param("id"), ctx.shopId, c.var.user!.id)
-    .first<Order>();
-  if (!o) return c.json({ error: "ไม่พบงานนี้ หรือร้านมอบให้คนอื่นแล้ว" }, 404);
-  if (o.status !== from) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+  const mine = await myJob(c, ctx.shopId);
+  if (!mine) return c.json({ error: NO_JOB }, 404);
+  if (step === "out" && (await stepAsk(c)).undo) {
+    const held = mine.status === from ? await holdStep(c.env, mine, to) : null;
+    if (!held) return c.json({ error: ORDER_MOVED }, 409);
+    if (held.after) c.executionCtx.waitUntil(held.after);
+    return c.json({ ok: true, status: to, photo: null, undo: held.undo });
+  }
+  // ส่งถึงภายใน 10 วินาทีหลังกดออกไปส่ง: แจ้งขั้นแรกก่อน
+  const { order: o, after } = await settleStep(c.env, mine);
+  if (after) c.executionCtx.waitUntil(after);
+  if (o.status !== from) return c.json({ error: ORDER_MOVED }, 409);
   const up = step === "done" && hasFile(c) ? await readImageUpload(c, deliveryPhotoBytes(c.env)) : null;
   if (up && "error" in up) return c.json({ error: up.error }, 400);
   const photo = up ? await storeDeliveryPhoto(c.env, o.id, up) : null;
@@ -311,7 +331,7 @@ shopStaff.post("/deliveries/:id/:step{out|done}", async (c) => {
     .run();
   if (!r.meta.changes) {
     await dropDeliveryPhoto(c.env, photo);
-    return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+    return c.json({ error: ORDER_MOVED }, 409);
   }
   if (photo) await postDeliveryPhoto(c.env, o, photo, t);
   const note = statusNote(to, o.code, o.id);
@@ -320,6 +340,15 @@ shopStaff.post("/deliveries/:id/:step{out|done}", async (c) => {
   c.executionCtx.waitUntil(syncLive(c.env, ctx.shopId, t));
   c.executionCtx.waitUntil(tellRoom(c.env, o.id));
   return c.json({ ok: true, status: to, photo: photo?.id ?? null });
+});
+
+/** ย้อนกลับ "ออกไปส่ง" ภายใน 10 วินาที */
+shopStaff.post("/deliveries/:id/undo", async (c) => {
+  const ctx = c.var.staff;
+  if (ctx?.role !== "delivery") return c.json({ error: "สำหรับพนักงานส่ง" }, 403);
+  const o = await myJob(c, ctx.shopId);
+  if (!o) return c.json({ error: NO_JOB }, 404);
+  return undoAnswer(c, o);
 });
 
 /** ลืมถ่าย หรือถ่ายใหม่: ส่งรูปตามหลังได้จนกว่าแชทจะปิด · รูปล่าสุดขึ้นหน้าออเดอร์ของลูกค้า */

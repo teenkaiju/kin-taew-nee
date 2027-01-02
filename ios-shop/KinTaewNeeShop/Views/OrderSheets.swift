@@ -153,9 +153,9 @@ struct RefundSheet: View {
 
     var body: some View {
         AskSheet(
-            title: order.free ? "ยกเลิก #\(order.code)?" : "ทำ #\(order.code) ให้ไม่ได้ ต้องคืนเงินลูกค้า?",
-            message: order.free ? "ออเดอร์ฟรี ไม่ต้องคืนเงิน ลูกค้าจะเห็นเหตุผลที่เลือก" : "ลูกค้าจ่ายแล้ว ออเดอร์จะย้ายไป \"ต้องโอนเงินคืน\" ร้านต้องโอนคืน \(baht(order.total)) ให้ลูกค้า ภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน",
-            ok: order.free ? "ยกเลิกออเดอร์" : "ยกเลิกและคืนเงิน", cancel: "ทำต่อ", disabled: reason.trimmingCharacters(in: .whitespaces).isEmpty,
+            title: order.refundDue == 0 ? "ยกเลิก #\(order.code)?" : "ทำ #\(order.code) ให้ไม่ได้ ต้องคืนเงินลูกค้า?",
+            message: order.refundDue == 0 ? "ออเดอร์ฟรี ไม่ต้องคืนเงิน ลูกค้าจะเห็นเหตุผลที่เลือก" : "ลูกค้าจ่ายแล้ว ออเดอร์จะย้ายไป \"ต้องโอนเงินคืน\" ร้านต้องโอนคืน \(baht(order.refundDue)) ให้ลูกค้า ภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน",
+            ok: order.refundDue == 0 ? "ยกเลิกออเดอร์" : "ยกเลิกและคืนเงิน", cancel: "ทำต่อ", disabled: reason.trimmingCharacters(in: .whitespaces).isEmpty,
             action: {
                 let out = reason == "ของหมด" ? Array(picked) : []
                 return await store.act(order, "reject", ["reason": reason, "sold_out": out.isEmpty ? nil : out])

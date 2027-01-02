@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -47,9 +50,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kintaewnee.shop.App
+import com.kintaewnee.shop.api.ChatQuote
 import com.kintaewnee.shop.api.ChatSocket
 import com.kintaewnee.shop.api.ShopAsk
 import com.kintaewnee.shop.api.ShopOrder
+import com.kintaewnee.shop.store.Outbox
+import com.kintaewnee.shop.store.UndoStep
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.components.Ic
@@ -206,6 +212,10 @@ fun rememberLiveRoom(path: String, draft: String, load: suspend () -> Unit): Boo
             } finally { live.stop() }
         }
     }
+    // สลับเครือข่ายหรือเน็ตกลับมา: สายเดิมใช้ต่อไม่ได้
+    val net = Outbox.network
+    val firstNet = remember(live) { net }
+    LaunchedEffect(live, net) { if (net != firstNet) live.restart() }
     var said by remember(path) { mutableLongStateOf(0L) }
     LaunchedEffect(draft) {
         val now = SystemClock.elapsedRealtime()
@@ -217,7 +227,8 @@ fun rememberLiveRoom(path: String, draft: String, load: suspend () -> Unit): Boo
 /** หน้าที่โหลดข้อมูลของตัวเอง (งานส่ง แชทคนส่ง): มีสัญญาณจากสายสดของร้าน = โหลดใหม่ทันที */
 @Composable
 fun OnShopLive(load: suspend () -> Unit) {
-    val tick = App.store.liveTick
+    // ย้อนสถานะกลับก็โหลดใหม่ ไม่ต้องรอสายสด
+    val tick = App.store.liveTick + UndoStep.stamp
     val first = remember { tick }
     val fresh by rememberUpdatedState(load)
     LaunchedEffect(tick) { if (tick != first) fresh() }
@@ -232,30 +243,48 @@ internal fun Side(mine: Boolean, modifier: Modifier = Modifier, content: @Compos
     )
 }
 
+/** เรื่องตอบกลับของห้องที่เปิดอยู่ · who = ชื่อคนพิมพ์ข้อความเดิม · find = หาข้อความเดิมจากรหัส */
+internal class Talk(val actions: ChatActions, val who: (ChatQuote) -> String, val find: (String) -> ChatQuote?)
+
+/** quote = ข้อความเดิมที่ตอบ · sticker = รหัสสติกเกอร์ (ไม่มีกรอบ) ที่ไม่รู้จัก = ขึ้นชื่อเป็นข้อความ */
 @Composable
-internal fun TextBubble(body: String, mine: Boolean, onLong: (() -> Unit)? = null) {
+internal fun TextBubble(body: String, mine: Boolean, talk: Talk, quote: ChatQuote? = null, sticker: String? = null) {
+    Sticker.of(sticker)?.let { return StickerSaid(it, mine, quote, talk.actions, talk.who) }
     val phone = !LocalScreen.current.wide
     // มือถือ: หางบอลลูน = มุมล่างฝั่งคนพูด
     val shape = if (phone) RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp) else RoundedCornerShape(18.dp)
-    val base = if (onLong != null) Modifier.tap(scale = 0.99f, role = null, onLongClick = onLong) {} else Modifier
-    T(
-        body, KType.body, if (mine) Color.White else K.colors.ink,
-        base.clip(shape).background(if (!mine) K.colors.surface else if (phone) K.colors.brand else K.colors.shop).border(1.dp, if (mine || phone) Color.Transparent else K.colors.line, shape).padding(horizontal = 14.dp, vertical = 10.dp),
-    )
+    Column(
+        Modifier.clip(shape).background(if (!mine) K.colors.surface else if (phone) K.colors.brand else K.colors.shop).border(1.dp, if (mine || phone) Color.Transparent else K.colors.line, shape).padding(horizontal = 14.dp, vertical = 10.dp),
+        Arrangement.spacedBy(6.dp),
+    ) {
+        if (quote != null) QuoteBox(quote, talk.who(quote), if (mine) Color.White else null, talk.actions)
+        Text(richText(body), style = KType.body, color = if (mine) Color.White else K.colors.ink)
+    }
 }
 
-/** ช่องพิมพ์ข้อความในห้องแชท */
+/** ข้อความรอส่งของห้อง (ออเดอร์ ถามก่อนสั่ง แอดมิน) */
 @Composable
-internal fun MessageField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier) = BasicTextField(
-    value, onChange, modifier.semantics { contentDescription = placeholder }, textStyle = KType.body.copy(color = K.colors.ink), maxLines = 4,
-    keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), cursorBrush = SolidColor(K.colors.brand),
-    decorationBox = { inner ->
-        Box(Modifier.clip(RoundedCornerShape(22.dp)).background(K.colors.fill).padding(horizontal = 14.dp, vertical = 11.dp), Alignment.CenterStart) {
-            if (value.isEmpty()) T(placeholder, KType.body, K.colors.muted, maxLines = 1)
-            inner()
-        }
-    },
-)
+internal fun PendingRow(p: Outbox.Item, next: Outbox.Item?, talk: Talk, onEdit: (String) -> Unit) = Side(mine = true) {
+    if (Outbox.photo(p.id) != null) SendingPhoto(p)
+    else Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) { HeldPending(p) { TextBubble(p.body, true, talk, p.replyTo?.let(talk.find), p.sticker) } }
+    PendingNote(p, next) { onEdit(it.body); talk.actions.reply = it.replyTo?.let(talk.find) }
+}
+
+/** ช่องพิมพ์ข้อความในห้องแชท มีปุ่มสติกเกอร์อยู่ท้ายช่อง · field = ของตัวช่องพิมพ์ (โฟกัส) */
+@Composable
+internal fun MessageField(value: String, onChange: (String) -> Unit, placeholder: String, field: Modifier, stickers: Boolean, onStickers: (Boolean) -> Unit, modifier: Modifier) = Box(modifier) {
+    BasicTextField(
+        value, onChange, field.fillMaxWidth().heightIn(min = 46.dp).semantics { contentDescription = placeholder }, textStyle = KType.body.copy(color = K.colors.ink), maxLines = 4,
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), cursorBrush = SolidColor(K.colors.brand),
+        decorationBox = { inner ->
+            Box(Modifier.clip(RoundedCornerShape(22.dp)).background(K.colors.fill).padding(start = 14.dp, end = 46.dp, top = 11.dp, bottom = 11.dp), Alignment.CenterStart) {
+                if (value.isEmpty()) T(placeholder, KType.body, K.colors.muted, maxLines = 1)
+                inner()
+            }
+        },
+    )
+    StickerButton(stickers, Modifier.align(Alignment.BottomEnd), onStickers)
+}
 
 /** ปุ่มส่งวงกลม */
 @Composable

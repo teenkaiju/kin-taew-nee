@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +32,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -47,9 +51,12 @@ import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.Motion
+import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.medium
+import com.kintaewnee.shop.ui.theme.semibold
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** ข้อความสั้นด้านบนจอ */
@@ -60,14 +67,20 @@ fun ToastOverlay() {
     LaunchedEffect(message) { if (message != null) last = message }
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp), Alignment.Center) {
         AnimatedVisibility(message != null, enter = slideInVertically(Motion.toastIn()) { -it } + fadeIn(Motion.toastIn()), exit = slideOutVertically(Motion.move()) { -it } + fadeOut(Motion.move())) {
-            T(
-                message ?: last, KType.subheadline.medium(), Color.White,
+            Row(
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }.clip(RoundedCornerShape(24.dp)).background(Color(0xFF1C1917)).padding(horizontal = 18.dp, vertical = 12.dp),
-                TextAlign.Center,
-            )
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                T(message ?: last, KType.subheadline.medium(), Color.White, Modifier.weight(1f, fill = false), TextAlign.Center)
+                if (Toast.undo != null) UndoButton()
+            }
         }
     }
 }
+
+/** เลิกทำสิ่งที่เพิ่งกด */
+@Composable
+fun UndoButton() = Box(Modifier.heightIn(min = 32.dp).widthIn(min = 52.dp).tap { Toast.runUndo() }, Alignment.Center) { T("เลิกทำ", KType.subheadline.semibold(), Color(0xFFFDBA74), maxLines = 1) }
 
 private class SheetGate {
     var locked = false
@@ -90,12 +103,22 @@ fun Sheet(
         gate.closing = true
         scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
     }
+    // เนื้อหาโหลดเสร็จระหว่างที่แผ่นกำลังเลื่อนขึ้น: แผ่นหยุดที่ความสูงเดิม ท้ายแผ่นตกจอ จึงเลื่อนให้พอดีอีกครั้ง
+    var tall by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tall) {
+        if (tall == 0) return@LaunchedEffect
+        delay(450)
+        // ดูจากแผ่นหยุดนิ่งแล้วหรือยัง ไม่ดู currentValue: เนื้อหาสูงขึ้นมากตอนเปิด แผ่นที่ค้างอยู่ต่ำจะยังนับว่าไม่ได้เปิด
+        val at = state.requireOffset()
+        delay(60)
+        if (!gate.closing && state.requireOffset() == at) state.expand()
+    }
     ModalBottomSheet(onDismiss, Modifier.statusBarsPadding(), state, containerColor = K.colors.bgSoft, contentColor = K.colors.ink) {
         if (title != null) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(title, KType.title3, modifier = Modifier.weight(1f), maxLines = 1)
             IconBtn(Icons.Filled.Close, "ปิด", enabled = !locked, onClick = close)
         }
-        Column(Modifier.imePadding().navigationBarsPadding()) {
+        Column(Modifier.onSizeChanged { tall = it.height }.imePadding().navigationBarsPadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp)) { content(close) }
             if (footer != null) Column(Modifier.background(K.colors.surface).padding(16.dp), Arrangement.spacedBy(8.dp)) { footer(close) }
         }

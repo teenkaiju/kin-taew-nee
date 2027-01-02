@@ -6,7 +6,6 @@ import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { SupportThread } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
-import { TeamNotes } from "../components/TeamNotes.tsx";
 import { DeleteChat, unsend } from "../components/RoomActions.tsx";
 import { ChatTools } from "../components/ChatTools.tsx";
 import { CaseBar, type CaseCols } from "../components/CaseBits.tsx";
@@ -74,14 +73,14 @@ export function CustomerPane({ userId, onChange, onGone }: { userId: string; onC
       <CaseBar k={d.case} busy={busy} onClose={close} />
       <ErrorBox message={error} />
       <SupportThread
+        side="team"
         title={d.user.name}
         messages={d.messages.map((m) => (m.kind === "system" ? { ...m, sender: "system" as const } : m))}
         peerSeen={d.peer_seen_at}
         live={live}
         photoPath={`/api/admin/team-chats/${userId}/photos`}
         onUnsend={(m) => unsend(`/admin/team-chats/${userId}`, m, load)}
-        photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
-        tools={(done, fail, write) => <ChatTools side="customer" id={userId} done={done} fail={fail} write={write} />}
+        tools={(photo, write) => <ChatTools side="customer" id={userId} onPhoto={photo} write={write} />}
         sendPath={`/admin/team-chats/${userId}/messages`}
         onSent={() => {
           onChange();

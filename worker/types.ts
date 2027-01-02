@@ -119,8 +119,16 @@ export type AppEnv = {
     help?: HelpCtx;
     audit?: AuditNote;
     staff?: StaffCtx;
+    /** รหัสข้อความที่คิดจากรหัสของแอป ส่งซ้ำแล้วไม่ขึ้นสองครั้ง (lib/send-once.ts) */
+    sendId?: string;
+    /** ข้อความตัวอักษรที่เพิ่งบันทึก ส่งไปกับสัญญาณให้อีกฝั่งเห็นทันที */
+    sent?: import("./lib/chat-signal.ts").ChatMsg;
     /** /api/shop/*: ร้านที่โหลดมาพร้อม session (services/shop-context.ts) */
     preShop?: import("./services/shop-context.ts").PreShop;
+    /** ใช้ได้เฉพาะใน route ที่ใส่ withShop / withApproved / withOrder ไว้ก่อน (services/shop-access.ts · มีเทสต์คุม) */
+    shop: Shop;
+    /** ใช้ได้เฉพาะใน route ที่ใส่ withOrder ไว้ก่อน */
+    order: Order;
   };
 };
 
@@ -140,6 +148,8 @@ export type Shop = {
   referred_by?: string | null;
   referral_paid_at?: number | null;
   fee_overdue: number;
+  /** แจ้ง "ไม่ได้รับเงิน" ผิดกี่ครั้ง */
+  false_reports?: number;
   /** เดือนสุดท้ายที่ใช้ฟรี (YYYY-MM) */
   free_until?: string | null;
   signup_code?: string | null;

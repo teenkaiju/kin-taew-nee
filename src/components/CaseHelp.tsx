@@ -2,9 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { HelpTopic } from "../../shared/help-topics.ts";
 import { Link } from "@/app/router.tsx";
-import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { api, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
+import { CardLines, ChatCard, DoneCard, type Tone } from "@/components/ChatCards.tsx";
 
 export type CaseInfo = {
   no: number;
@@ -225,53 +226,76 @@ export function RateCase({ k, path, onDone }: { k: NonNullable<CaseInfo>; path: 
   );
 }
 
-/** การ์ดจากแผงเมนูห้องแอดมิน · คืน null = ข้อความธรรมดา */
 /** คำขอช่วยตั้งค่าถึงขั้นไหน (เซิร์ฟเวอร์ดูจากคำขอสิทธิ์ใบถัดไปในห้อง) */
-const SETUP_STATE: Record<string, string> = {
-  waiting: "ส่งแล้ว รอแอดมิน",
-  asked: "แอดมินขอสิทธิ์แล้ว รอร้านกดอนุญาต",
-  allowed: "แอดมินกำลังช่วยอยู่",
-  done: "ช่วยเสร็จแล้ว",
-  declined: "ร้านไม่อนุญาต",
-  closed: "ปิดเคสแล้ว",
+const SETUP_STATE: Record<string, [Tone, string]> = {
+  waiting: ["wait", "รอแอดมิน"],
+  asked: ["wait", "รอร้านกดอนุญาต"],
+  allowed: ["info", "แอดมินกำลังช่วยอยู่"],
+  done: ["ok", "ช่วยเสร็จแล้ว"],
+  declined: ["off", "ร้านไม่อนุญาต"],
+  closed: ["off", "ปิดเคสแล้ว"],
 };
+export const CASE_KINDS = ["order", "problem", "setup", "callback"];
 
-export function CaseCard({ kind, meta }: { kind?: string; meta?: any }) {
+/** การ์ดจากแผงเมนูห้องแอดมิน · คืน null = ข้อความธรรมดา · onOpen onCalled = ฝั่งแอดมิน */
+export function CaseCard({ kind, meta, onOpen, onCalled }: { kind?: string; meta?: any; onOpen?: () => void; onCalled?: () => void }) {
   if (!meta) return null;
+  const openBtn = (label: string) =>
+    onOpen && (
+      <button type="button" className="kc-btn" aria-haspopup="dialog" onClick={onOpen}>
+        {t(label)}
+      </button>
+    );
   if (kind === "order")
     return (
-      <span className="ch-card">
-        <strong>{t("ออเดอร์ #{code}", { code: meta.code })}</strong>
-        <span>{(meta.items ?? []).map((i: any) => `${i.name} ×${i.qty}`).join(" · ")}</span>
-        <small>
-          {METHOD_TH[meta.method] ?? meta.method} · {STATUS_TH[meta.status] ?? meta.status}
-        </small>
-      </span>
+      <ChatCard
+        title={t("ออเดอร์ #{code}", { code: meta.code })}
+        status={[
+          ["cancelled", "rejected"].includes(meta.status) ? "bad" : ["ready", "delivered", "served", "completed"].includes(meta.status) ? "ok" : "wait",
+          STATUS_TH[meta.status] ?? meta.status,
+        ]}
+        acts={openBtn("ดูรายละเอียด")}
+      >
+        <CardLines items={meta.items ?? []} />
+      </ChatCard>
     );
   if (kind === "problem")
     return (
-      <span className="ch-card">
-        <strong>{t("แจ้งปัญหา: {0}", { 0: t(meta.title) })}</strong>
+      <ChatCard title={t(meta.title)}>
         <span>{meta.note}</span>
-      </span>
+      </ChatCard>
     );
-  if (kind === "setup")
+  if (kind === "setup") {
+    const s = SETUP_STATE[meta.state];
     return (
-      <span className="ch-card">
-        <strong>{t("ขอให้ทีมช่วยตั้งค่า")}</strong>
+      <ChatCard title={t("ขอให้ทีมช่วยตั้งค่า")} status={s && [s[0], t(s[1])]} acts={openBtn("ดูคำขอ")}>
         <span>{meta.note}</span>
-        {meta.state && <small className="ch-state">{t(SETUP_STATE[meta.state] ?? meta.state)}</small>}
-      </span>
+      </ChatCard>
     );
-  if (kind === "callback")
+  }
+  if (kind === "callback") {
+    if (meta.called_at) return <DoneCard title={t("แอดมินโทรกลับแล้ว")} sub={timeTH(meta.called_at)} />;
     return (
-      <span className="ch-card">
-        <strong>{t("ขอให้โทรกลับ")}</strong>
-        <a href={`tel:${meta.phone}`}>{meta.phone}</a>
-        <small>{t(meta.when)}</small>
+      <ChatCard
+        title={t("ขอให้โทรกลับ")}
+        status={onCalled ? null : ["wait", t("รอโทร")]}
+        acts={
+          onCalled && (
+            <div className="row2">
+              <a className="kc-btn" href={`tel:${meta.phone}`}>
+                {t("โทร")}
+              </a>
+              <button type="button" className="kc-btn primary" onClick={onCalled}>
+                {t("โทรแล้ว")}
+              </button>
+            </div>
+          )
+        }
+      >
+        <span>{[meta.phone, t(meta.when)].filter(Boolean).join(" · ")}</span>
         {meta.note && <span>{meta.note}</span>}
-        {meta.called_at && <small className="ch-state">{t("โทรแล้ว {0}", { 0: timeTH(meta.called_at) })}</small>}
-      </span>
+      </ChatCard>
     );
+  }
   return null;
 }

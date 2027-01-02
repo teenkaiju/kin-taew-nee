@@ -20,6 +20,7 @@ import { useChatSocket } from "@/lib/chat-socket.ts";
 import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
 import { PressLabel, usePress } from "@/lib/transitions.tsx";
+import type { Receipt } from "@shared/receipt.ts";
 import { t, translated } from "@/lib/i18n.ts";
 import { aheadText, queueLabel, slotText } from "@/lib/queue-text.ts";
 import { getTable, leaveTable } from "@/lib/table.ts";
@@ -27,7 +28,6 @@ import { toast, usePrevious } from "@/lib/motion.tsx";
 import type { ReactNode } from "react";
 import { Icon, Note, PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
-import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
 import { orderOnce, setPaying } from "@/lib/resume.ts";
 import { isIos, saveImageFile, useSavableImage } from "@/lib/save-image.ts";
 import { useSession } from "@/app/session.tsx";
@@ -38,6 +38,7 @@ import { statusSound } from "@shared/order-sounds.ts";
 import { customerSound } from "@/lib/sound.ts";
 import type { Problem } from "@/features/customer/pages/ProblemPage.tsx";
 import { useNeedLogin } from "@/lib/need-login.ts";
+import { noteText, type ShopNote } from "@/lib/order-notes.ts";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 export const SLIP_SLOW_MIN = 15;
@@ -98,10 +99,15 @@ export type OrderData = {
     qty: number;
     options_text?: string | null;
     note?: string | null;
+    shop_notes?: ShopNote[];
     choices?: string[];
   }[];
+  /** ร้านใส่หมายเหตุให้ทั้งออเดอร์จากแชท */
+  shop_notes?: ShopNote[];
   chat_unread: number;
   extras_total?: number;
+  /** null = ยังไม่มีใบเสร็จ (ร้านยังไม่ยืนยันเงิน) */
+  receipt?: Receipt | null;
   shop: { id: string; name: string; phone: string; promptpay_name: string; lat?: number | null; lng?: number | null };
   promptpay_hint: string;
   refund: CustomerRefund | null;
@@ -260,15 +266,16 @@ export default function OrderPage({ orderId }: { orderId: string }) {
           <div key={i.id} className="row between" style={{ fontSize: 14 }}>
             <span>
               {i.name} x{i.qty}
-              {(i.options_text || i.note) && (
+              {(i.options_text || noteText(i)) && (
                 <span className="opt-line" style={{ display: "block" }}>
-                  {[i.options_text, i.note && t("หมายเหตุ: {0}", { 0: i.note })].filter(Boolean).join(" · ")}
+                  {[i.options_text, noteText(i) && t("หมายเหตุ: {0}", { 0: noteText(i) })].filter(Boolean).join(" · ")}
                 </span>
               )}
             </span>
             <span>{baht(i.price * i.qty)}</span>
           </div>
         ))}
+        {!!data.shop_notes?.length && <span className="opt-line">{t("หมายเหตุ: {0}", { 0: noteText(data) })}</span>}
         {order.method === "delivery" && (
           <div className="row between muted" style={{ fontSize: 14 }}>
             <span>{t("ค่าส่ง")}</span>
@@ -300,7 +307,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
             {t("ข้อมูลการกิน:")} {order.diet_note}
           </div>
         )}
-        {hasReceipt(order) && (
+        {data.receipt && (
           <Link href={`/o/${order.id}/receipt`} className="small" style={{ alignSelf: "flex-end" }}>
             {t("ดูใบเสร็จ")}
           </Link>

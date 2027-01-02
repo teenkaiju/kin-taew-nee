@@ -194,6 +194,8 @@ test("คลังออเดอร์: ย้ายเฉพาะที่จ
     add(main, "order_items", { id: `${id}2`, order_id: id, menu_item_id: "m2", name: "ชาเย็น", price: 3000, qty: 1 });
   }
   const extra = { items: "[]", status: "paid", ...old };
+  add(main, "order_shop_notes", { id: "n1", order_id: "a", item_id: "a1", body: "ไม่ใส่หอม", created_at: old.created_at });
+  add(main, "order_shop_notes", { id: "n2", order_id: "a", body: "แยกน้ำ", created_at: old.created_at });
   add(main, "order_extras", { id: "e1", order_id: "a", amount: 2000, ...extra });
   add(main, "order_extras", { id: "e2", order_id: "slip", amount: 2000, slip_key: "slips/x", ...extra });
   add(main, "disputes", { id: "d", kind: "payment_not_received", order_id: "dis", customer_id: "cus", shop_id: "s1", status: "open", created_at: T });
@@ -212,6 +214,8 @@ test("คลังออเดอร์: ย้ายเฉพาะที่จ
   assert.deepEqual(await get(`/orders?q=${encodeURIComponent("ชาเย็น")}`), found);
   const after = await get("/orders/a");
   assert.deepEqual([after.items, after.extras_total, after.order], [one.items, 2000, one.order]);
+  // หมายเหตุที่ร้านใส่จากแชทย้ายไปด้วย
+  assert.deepEqual([after.items[0].shop_notes[0].body, after.shop_notes, n(main, "order_shop_notes")], ["ไม่ใส่หอม", [{ id: "n2", body: "แยกน้ำ" }], 0]);
 });
 
 test("คลังออเดอร์: ยอดในคลังไม่ตรง = ไม่ลบจากฐานหลัก", async () => {
@@ -252,6 +256,7 @@ test("สำรองข้อมูลทุกคืนได้ครบท�
   const files = new Map<string, string>();
   env.BACKUPS = {
     put: async (k: string, v: string) => void files.set(k, v),
+    head: async () => null,
     list: async () => ({ delimitedPrefixes: [], objects: [], truncated: false }),
     delete: async () => {},
   };
@@ -261,6 +266,8 @@ test("สำรองข้อมูลทุกคืนได้ครบท�
   assert.equal(r.done, true, JSON.stringify(r));
   const { tables } = JSON.parse(files.get("2027-01-05/manifest.json")!);
   const rows = Object.fromEntries(tables.map((t: any) => [t.name, t.rows]));
+  // ทุกตารางของทุกฐานเสริมอยู่ในชุด (รวมฐานแชท)
+  for (const t of Object.values(SIDE_TABLES).flat()) assert.ok(t in rows, t);
   assert.deepEqual([rows.notifications, rows.chat_notes, rows.order_archive, rows.users], [1, 1, 1, 3]);
 });
 

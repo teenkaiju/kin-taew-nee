@@ -1,6 +1,7 @@
 -- ข้อมูลเพิ่มสำหรับทดสอบหน้ามือถือของแอปลูกค้าใน GitHub Actions (ฐานข้อมูลในเครื่องของ Actions เท่านั้น ห้ามรันกับของจริง)
 -- ใช้หลัง seed-ci-customer.sql · ลูกค้า ci-c2 มีออเดอร์ครบทุกหน้า: รอจ่าย พร้อมรับ เพิ่งจบ (ยังไม่ให้คะแนน) และคืนเงินแล้ว
 -- มือถือใช้ออเดอร์ชุดของตัวเอง เอาสองใบของหน้าแท็บเล็ตออก (รหัสรับซ้ำกัน)
+DELETE FROM order_shop_notes WHERE order_id IN ('ci-u1', 'ci-u2');
 DELETE FROM order_messages WHERE order_id IN ('ci-u1', 'ci-u2');
 DELETE FROM order_items WHERE order_id IN ('ci-u1', 'ci-u2');
 DELETE FROM orders WHERE id IN ('ci-u1', 'ci-u2');
@@ -16,6 +17,9 @@ INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_t
  ('ci-pl1', 'ci-p1', 'demo-i-4-1', 'กะเพราหมูสับ', 5250, 2, 'ไข่ดาว', 'เผ็ดน้อย'),
  ('ci-pl2', 'ci-p2', 'demo-i-2-1', 'ก๋วยเตี๋ยวเรือน้ำตก หมู', 4500, 2, 'พิเศษ', 'ไม่ใส่ผักชี'), ('ci-pl3', 'ci-p2', 'demo-i-2-3', 'ก๋วยเตี๋ยวน้ำใส หมู', 1500, 1, NULL, NULL),
  ('ci-pl4', 'ci-p3', 'demo-i-2-1', 'ก๋วยเตี๋ยวเรือน้ำตก หมู', 5500, 1, NULL, NULL), ('ci-pl5', 'ci-p4', 'demo-i-5-1', 'ส้มตำไทย', 8000, 1, NULL, NULL);
+-- เพิ่มเมนูในแชทที่ร้านยืนยันเงินแล้ว (ใบเสร็จต้องนับรวม)
+INSERT INTO order_extras (id, order_id, items, note, amount, status, slip_key, slip_uploaded_at, created_at, updated_at) VALUES
+ ('ci-px1', 'ci-p2', '[{"item_id":"demo-i-2-3","name":"ก๋วยเตี๋ยวน้ำใส หมู","qty":1,"price":1500}]', '', 1500, 'paid', 'ci/none', unixepoch() - 800, unixepoch() - 900, unixepoch() - 780);
 INSERT INTO refunds (id, order_id, amount, reason, status, channel, account_no, account_name, bank, deadline_at, created_at, updated_at) VALUES
  ('ci-pr1', 'ci-p4', 8000, 'ของหมด', 'done', 'promptpay', NULL, NULL, NULL, unixepoch() - 300000, unixepoch() - 430000, unixepoch() - 400000);
 INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES
@@ -31,3 +35,10 @@ UPDATE platform_settings SET value = '2000' WHERE key IN ('invite_friend_amount'
 UPDATE users SET invite_code = 'MINT24' WHERE id = 'ci-c2';
 -- ร้านแจ้งว่าไม่ได้รับเงินของออเดอร์เก่า 1 ใบ
 INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, status, created_at) VALUES ('ci-pd1', 'payment_not_received', 'ci-p3', 'demo-shop-2', 'ci-c2', 'open', unixepoch() - 170000);
+-- ร้านขอเก็บเงินเพิ่มด้วย QR (#211): รอจ่าย และใบที่ร้านเช็กแล้วไม่พบเงิน
+INSERT INTO order_extras (id, order_id, items, note, amount, status, asked_by, slip_key, slip_uploaded_at, created_at, updated_at) VALUES
+ ('ci-ch1', 'ci-o2', '[]', 'น้ำจิ้มเพิ่ม 1 ถุง', 2000, 'accepted', 'shop', 'ci/none', (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 30, (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 60, (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 25),
+ ('ci-ch2', 'ci-o2', '[]', 'ค่าส่งเพิ่ม', 3500, 'accepted', 'shop', NULL, NULL, (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 20, (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 20);
+INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES
+ ('ci-chm1', 'ci-o2', 'shop', 'ขอเก็บเงินเพิ่ม 20฿: น้ำจิ้มเพิ่ม 1 ถุง', (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 60, 'charge', '{"extra_id":"ci-ch1"}'),
+ ('ci-chm2', 'ci-o2', 'shop', 'ขอเก็บเงินเพิ่ม 35฿: ค่าส่งเพิ่ม', (SELECT created_at FROM order_messages WHERE id = 'ci-sw1') - 20, 'charge', '{"extra_id":"ci-ch2"}');

@@ -1,12 +1,16 @@
 package com.kintaewnee.customer.auth
 
 import android.app.Activity
+import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.Config
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.ApiError
 import com.kintaewnee.customer.api.AuthConfig
 import com.kintaewnee.customer.api.Me
 import com.kintaewnee.customer.api.TokenPair
+import com.kintaewnee.customer.store.HomeWidgets
+import com.kintaewnee.customer.store.LiveOrders
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Push
 import kotlinx.serialization.decodeFromString
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +49,7 @@ class Session {
             val m = runCatching { Api.get<Me>("/me") }.getOrNull()
             if (m != null) {
                 _me.value = m
+                Outbox.bind(m.user?.id)
                 loaded.value = true
                 return
             }
@@ -149,18 +154,29 @@ class Session {
 
     suspend fun logout() {
         Push.forget()
+        LiveOrders.forget()
+        HomeWidgets.forget()
         runCatching { Api.postUnit("/auth/app/logout") }
         Api.tokens.clear()
+        // ระหว่างรอหลังบ้าน หน้าที่เปิดอยู่อาจโหลดออเดอร์แล้วขึ้นใบใหม่
+        LiveOrders.forget()
+        HomeWidgets.forget()
         Api.forgetRecent()
+        AppState.location.forget()
         _me.value = Me(user = null, needs = null, unread = 0)
+        Outbox.bind(null)
     }
 
     /** ลบบัญชีถาวร (DELETE /account) แล้วล้าง token ในเครื่อง */
     suspend fun deleteAccount() {
         Api.delete("/account")
         Api.tokens.clear()
+        LiveOrders.forget()
+        HomeWidgets.forget()
         Api.forgetRecent()
+        AppState.location.forget()
         _me.value = Me(user = null, needs = null, unread = 0)
+        Outbox.bind(null)
     }
 
     // MARK: ข้อกำหนด / โปรไฟล์

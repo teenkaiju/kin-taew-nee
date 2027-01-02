@@ -2,8 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { fetchRecent } from "@/lib/recent.ts";
-import { compressChatPhoto } from "@/lib/image.ts";
-import { kcIcon } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/kc-icons.tsx";
 import { Loading } from "@/components/ui.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { Sheet } from "@/features/shop/components/Sheet.tsx";
@@ -14,7 +13,17 @@ type Row = { id: string; code: string; customer_name: string; status: string; cr
 type Kind = "order" | "problem" | "setup" | "callback";
 const TIMES = ["โทรได้เลย", "ช่วงเช้า 9:00–12:00", "ช่วงบ่าย 13:00–17:00", "ช่วงเย็น 17:00–21:00"];
 
-export function AdminPanel({ topic, onSent, onError }: { topic?: string; onSent: () => void; onError: (m: string | null) => void }) {
+export function AdminPanel({
+  topic,
+  onSent,
+  onError,
+  onPhoto,
+}: {
+  topic?: string;
+  onSent: () => void;
+  onError: (m: string | null) => void;
+  onPhoto: (input: HTMLInputElement) => void;
+}) {
   const [sheet, setSheet] = useState<Kind | null>(null);
   const [busy, setBusy] = useState(false);
   const photo = useRef<HTMLInputElement>(null);
@@ -35,22 +44,11 @@ export function AdminPanel({ topic, onSent, onError }: { topic?: string; onSent:
     }
   }
   const send = (json: Record<string, unknown>) => run(() => api("/shop/support/messages", { method: "POST", json: { topic, ...json } }));
-  const upload = (input: HTMLInputElement) => {
-    const file = input.files?.[0];
-    input.value = "";
-    if (!file) return;
-    run(async () => {
-      const form = new FormData();
-      form.append("file", await compressChatPhoto(file));
-      const res = await fetch(`/api/shop/support/photo?topic=${encodeURIComponent(topic ?? "")}`, { method: "POST", body: form, credentials: "same-origin" });
-      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "ส่งรูปไม่สำเร็จ");
-    });
-  };
 
   return (
     <div className="kc-attach">
-      <input ref={photo} type="file" accept="image/*" hidden onChange={(e) => upload(e.currentTarget)} />
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => upload(e.currentTarget)} />
+      <input ref={photo} type="file" accept="image/*" multiple hidden onChange={(e) => onPhoto(e.currentTarget)} />
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onPhoto(e.currentTarget)} />
       <div className="kc-attach-grid" role="group" aria-label={t("เมนูในห้องแอดมิน")}>
         <button type="button" className="kc-tile" disabled={busy} onClick={() => photo.current?.click()}>
           <span>{kcIcon("photo", 24)}</span>

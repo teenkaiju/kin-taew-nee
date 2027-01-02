@@ -4,10 +4,8 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, STATUS_TH } from "@/lib/api.ts";
-import { compressChatPhoto } from "@/lib/image.ts";
 import { navigate } from "@/app/router.tsx";
 import { locale, t } from "@/lib/i18n.ts";
-import { toast } from "@/lib/motion.tsx";
 import { SHOP_HELP } from "@shared/help-topics.ts";
 import { Icon } from "./AdminLayout.tsx";
 import { whenTH } from "../lib/format.ts";
@@ -15,8 +13,7 @@ import { whenTH } from "../lib/format.ts";
 type Props = {
   side: "shop" | "customer";
   id: string;
-  done: () => void;
-  fail: (m: string | null) => void;
+  onPhoto: (input: HTMLInputElement) => void;
   write: (text: string) => void;
 };
 type View = "ready" | "howto" | "bill" | "order" | "code";
@@ -40,33 +37,13 @@ const HOWTO: [string, string][] = SHOP_HELP.flatMap((x) =>
   x.answers.map((a): [string, string] => [a.q, `${a.q}: ${a.steps.map((s, i) => `${i + 1}. ${s}`).join("  ")}`])
 );
 
-export function ChatTools({ side, id, done, fail, write }: Props) {
+export function ChatTools({ side, id, onPhoto, write }: Props) {
   const [view, setView] = useState<View | null>(null);
-  const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const plus = useRef<HTMLButtonElement>(null);
-  const base = side === "shop" ? `/admin/support/${id}` : `/admin/team-chats/${id}`;
 
-  async function upload(input: HTMLInputElement) {
-    const f = input.files?.[0];
-    input.value = "";
-    if (!f) return;
-    setBusy(true);
-    fail(null);
-    try {
-      const form = new FormData();
-      form.append("file", await compressChatPhoto(f));
-      const res = await fetch(`/api${base}/photo`, { method: "POST", body: form, credentials: "same-origin" });
-      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? t("ส่งรูปไม่สำเร็จ"));
-      done();
-    } catch (e: any) {
-      fail(t(e.message));
-    } finally {
-      setBusy(false);
-    }
-  }
   // ปิดเมนู ＋ เมื่อกดที่อื่นหรือกด Esc
   useEffect(() => {
     if (!menu) return;
@@ -158,17 +135,10 @@ export function ChatTools({ side, id, done, fail, write }: Props) {
           </div>
         )}
       </div>
-      <button
-        type="button"
-        className="kc-round"
-        disabled={busy}
-        aria-label={busy ? t("กำลังส่ง") : t("ส่งรูป")}
-        title={t("ส่งรูป")}
-        onClick={() => file.current?.click()}
-      >
+      <button type="button" className="kc-round" aria-label={t("ส่งรูป")} title={t("ส่งรูป")} onClick={() => file.current?.click()}>
         <Icon name="camera" size={22} />
       </button>
-      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.currentTarget)} />
+      <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => onPhoto(e.currentTarget)} />
       <button
         type="button"
         className={`kc-round still wide-only${view === "ready" ? " on" : ""}`}

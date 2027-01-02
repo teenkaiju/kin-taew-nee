@@ -64,9 +64,17 @@ struct Pinto: View {
 
 /// รูปร้านที่รู้แล้วจากรายการร้านหน้าแรก (/shops) · รายการออเดอร์และแชทไม่ส่งรูปมา
 enum ShopImages {
-    static func path(_ shopId: String?) -> String? {
+    /// จำแยกไว้ต่างหาก: เข้าหรือออกจากระบบแล้วคำตอบเก่าถูกลืม แต่หน้าแรกไม่ได้โหลดใหม่ รูปร้านในหน้าอื่นจะหายไป
+    private static var known: [String: ShopSummary] = [:]
+    static func remember(_ shops: [ShopSummary]) { for s in shops { known[s.id] = s } }
+
+    static func shop(_ shopId: String?) -> ShopSummary? {
         guard let shopId else { return nil }
-        return APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops.first { $0.id == shopId }?.imageUrl
+        return known[shopId] ?? APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops.first { $0.id == shopId }
+    }
+
+    static func path(_ shopId: String?) -> String? {
+        shop(shopId)?.imageUrl
     }
 }
 
@@ -184,8 +192,7 @@ struct QtyPill: View {
             Button(action: onPlus) { icon("plus") }.accessibilityLabel("เพิ่มจำนวน \(name)")
         }
         .buttonStyle(PressDown())
-        .background(Theme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.line))
+        .background(Theme.fill, in: Capsule())
         .sensoryFeedback(.selection, trigger: qty)
     }
 

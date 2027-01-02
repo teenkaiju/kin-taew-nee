@@ -1,7 +1,9 @@
+import { saidMeta } from "./stickers.ts";
 import { names } from "./pick.ts";
-import { openChat, openChatRows, sealChat } from "../lib/chat-crypt.ts";
+import { openChat, openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
+import { withReplies, type Quote } from "./chat-reply.ts";
 import { caseCols, CLOSED_TEXT, closeCase, inboxCase, touchCase } from "./cases.ts";
 import { notify } from "./notify.ts";
 import { CHAT_SHOW } from "../lib/chat-signal.ts";
@@ -15,7 +17,17 @@ export const TEAM_CHAT_KEEP_SEC = 90 * 86400;
 export const TEAM_CHAT_MAX = 1000;
 
 export type TeamSender = "customer" | "team";
-export type TeamMsg = { id: string; sender: TeamSender; author_name: string | null; body: string; kind: string; created_at: number };
+export type TeamMsg = {
+  id: string;
+  sender: TeamSender;
+  author_name: string | null;
+  body: string;
+  kind: string;
+  created_at: number;
+  mine: boolean;
+  reply?: Quote;
+  sticker?: string;
+};
 
 export const cleanTeamBody = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, TEAM_CHAT_MAX) : "");
 export const teamPreview = (body: string) => (body.length > 80 ? body.slice(0, 79) + "…" : body);
@@ -29,21 +41,41 @@ export const dropNote = (env: Env, userId: string, kind: "support" | "team_chat"
     .bind(userId, kind, at - 3, at + 5)
     .run();
 
-/** ข้อความล่าสุด เก่า → ใหม่ */
-export async function teamMessages(env: Env, userId: string, after = 0): Promise<TeamMsg[]> {
+/** ข้อความล่าสุด เก่า → ใหม่ · nameOf = ชื่อที่ฝั่งนี้เห็น (ลูกค้าเห็นแค่ "แอดมิน") */
+export async function teamMessages(
+  env: Env,
+  userId: string,
+  { after = 0, side = "customer", nameOf = (n) => n }: { after?: number; side?: TeamSender; nameOf?: (author: string | null) => string | null } = {}
+): Promise<TeamMsg[]> {
+  type Row = { id: string; sender: TeamSender; author_id: string | null; body: string; kind: string; created_at: number; meta: string | null };
+  const cols = "id, sender, author_id, body, kind, created_at, meta";
+  const view = async (rows: Row[]) => {
+    const who = await names(
+      env,
+      "users",
+      rows.map((m) => m.author_id)
+    );
+    return Promise.all(
+      (await openChatRows(env, rows, "body")).map(async ({ author_id, ...m }) => ({
+        ...m,
+        meta: await openMeta(env, m.meta),
+        author_name: m.sender === "team" ? nameOf(who.get(author_id ?? "") ?? null) : null,
+        mine: m.sender === side,
+      }))
+    );
+  };
   const { results } = await env.DB.prepare(
-    `SELECT m.id, m.sender, m.author_id, m.body, m.kind, m.created_at FROM team_messages m
-     WHERE m.user_id = ? AND m.created_at > ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ${CHAT_SHOW}`
+    `SELECT ${cols} FROM team_messages WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT ${CHAT_SHOW}`
   )
     .bind(userId, after)
-    .all<Omit<TeamMsg, "author_name"> & { author_id: string | null }>();
-  const who = await names(
-    env,
-    "users",
-    results.map((m) => m.author_id)
-  );
-  const rows = results.map(({ author_id, ...m }) => ({ ...m, author_name: who.get(author_id ?? "") ?? null }) as TeamMsg);
-  return (await openChatRows(env, rows, "body")).reverse();
+    .all<Row>();
+  const older = (ids: string[]) =>
+    env.DB.prepare(`SELECT ${cols} FROM team_messages WHERE user_id = ? AND created_at > ? AND id IN (SELECT value FROM json_each(?))`)
+      .bind(userId, after, JSON.stringify(ids))
+      .all<Row>()
+      .then((r) => view(r.results));
+  const list = await withReplies(await view(results.reverse()), (m) => ({ author_name: m.author_name }), older);
+  return list.map(({ meta: _meta, ...m }) => m);
 }
 
 /** ส่งข้อความ · คืน first = อีกฝั่งยังไม่มีข้อความค้างอ่านมาก่อน (แจ้งเตือนครั้งเดียวต่อรอบ ไม่แจ้งทุกข้อความที่พิมพ์ติดกัน) */
@@ -54,7 +86,15 @@ export async function postTeamMessage(
   authorId: string | null,
   body: string,
   at: number,
-  opt: { topic?: unknown; closing?: boolean; photo?: string; later?: (p: Promise<unknown>) => void } = {}
+  opt: {
+    topic?: unknown;
+    closing?: boolean;
+    photo?: string;
+    id?: string;
+    reply_to?: string | null;
+    sticker?: string;
+    later?: (p: Promise<unknown>) => void;
+  } = {}
 ) {
   const before = await env.DB.prepare("SELECT last_at, last_customer_at, last_team_at, seen_customer, seen_team FROM team_threads WHERE user_id = ?")
     .bind(userId)
@@ -62,18 +102,20 @@ export async function postTeamMessage(
   // เวลาเก็บเป็นวินาที: ตอบภายในวินาทีเดียวกันต้องไม่ถูกนับว่าอีกฝั่งอ่านแล้ว จึงให้เวลาในห้องเดินหน้าเสมอ
   const t = Math.max(at, (before?.last_at ?? 0) + 1);
   // photo = รหัสข้อความที่เป็นชื่อไฟล์รูปด้วย (team/{ลูกค้า}/{รหัส})
-  const id = opt.photo ?? newId();
+  const id = opt.photo ?? opt.id ?? newId();
   const mine = sender === "customer";
-  const sealed = await sealChat(env, body);
+  const extra = saidMeta(opt.sticker, opt.reply_to);
+  const [sealed, meta] = await Promise.all([sealChat(env, body), extra ? sealChat(env, JSON.stringify(extra)) : null]);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO team_messages (id, user_id, sender, author_id, body, created_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+    env.DB.prepare("INSERT INTO team_messages (id, user_id, sender, author_id, body, created_at, kind, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
       id,
       userId,
       sender,
       authorId,
       sealed,
       t,
-      opt.closing ? "system" : opt.photo ? "image" : "text"
+      opt.closing ? "system" : opt.photo ? "image" : opt.sticker ? "sticker" : "text",
+      meta
     ),
     ...(opt.closing ? [] : touchCase(env, "customer", userId, mine ? "user" : "team", t, opt.topic)),
     // คนส่งถือว่าอ่านถึงตอนนี้แล้ว
@@ -85,7 +127,7 @@ export async function postTeamMessage(
            ON CONFLICT(user_id) DO UPDATE SET last_at = ?2, last_team_at = ?2, seen_team = ?2`
     ).bind(userId, t),
   ]);
-  const told = teamRoomChanged(env, teamRoom(userId));
+  const told = teamRoomChanged(env, teamRoom(userId), opt.closing || opt.photo ? undefined : { id, body, created_at: t, from: sender, ...extra });
   if (opt.later) opt.later(told);
   else await told;
   const waiting = before ? (mine ? before.last_customer_at > before.seen_team : before.last_team_at > before.seen_customer) : false;

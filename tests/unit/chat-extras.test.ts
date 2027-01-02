@@ -14,7 +14,7 @@ test("shopQuickReplies: ว่างหรือพัง = ชุดเริ�
 
 test("statusEvents: เรียงจากเวลาที่บันทึกในออเดอร์", () => {
   const base = { method: "pickup", status: "preparing", paid_at: 100, ready_at: null, updated_at: 100 } as unknown as Order;
-  assert.deepEqual(statusEvents(base), [{ at: 100, text: "ร้านรับออเดอร์แล้ว เริ่มทำอาหาร" }]);
+  assert.deepEqual(statusEvents(base), [{ key: "accepted", at: 100, text: "ร้านรับออเดอร์แล้ว เริ่มทำอาหาร" }]);
   const done = { ...base, status: "completed", ready_at: 200, updated_at: 300 } as Order;
   assert.deepEqual(
     statusEvents(done).map((e) => e.text),

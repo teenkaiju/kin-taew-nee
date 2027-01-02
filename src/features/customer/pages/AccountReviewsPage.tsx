@@ -1,7 +1,7 @@
 /** รีวิวของฉัน: ออเดอร์ที่รอให้คะแนน (แตะดาวเปิดแผ่นเขียนรีวิว) + รีวิวที่เขียนแล้ว (แก้/ลบได้ภายใน 7 วันหลังรีวิว) */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { Link, navigate } from "@/app/router.tsx";
+import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { StarPicker, Stars } from "@/components/Stars.tsx";
@@ -53,13 +53,6 @@ function ateWhen(sec: number) {
   return shortDate(sec);
 }
 
-/** ชื่อที่ร้านและคนอื่นเห็นในรีวิว: ชื่อแรก + อักษรแรกของนามสกุล (เหมือน shortName ฝั่งเซิร์ฟเวอร์) */
-function shortName(name: string) {
-  const parts = (name || "").trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "";
-  return parts.length > 1 ? `${parts[0]} ${[...parts[1]][0]}.` : parts[0];
-}
-
 export default function AccountReviewsPage() {
   const { me } = useSession();
   const [data, setData] = useState<Data | null>(null);
@@ -92,7 +85,7 @@ export default function AccountReviewsPage() {
     toast(msg);
     load();
   };
-  const publicName = data?.shown_as || shortName(me.user.name);
+  const publicName = data?.shown_as ?? "";
 
   return (
     <div className="phone ac3 ac3-reviews">

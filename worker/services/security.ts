@@ -21,7 +21,7 @@ export const cors: MiddlewareHandler<AppEnv> = async (c, next) => {
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Credentials": "true",
       "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client, X-Send-Id, X-Send-Try",
       "Access-Control-Max-Age": "86400",
       Vary: "Origin",
     });

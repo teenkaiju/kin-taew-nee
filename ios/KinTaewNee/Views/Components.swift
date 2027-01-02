@@ -3,6 +3,8 @@ import SwiftUI
 /// หน้าที่ไปต่อได้ในแต่ละแท็บ
 enum Route: Hashable, Identifiable {
     case shop(String)
+    /// เข้าหน้าร้านแล้วเปิดเมนูนี้ให้เลือกเลย
+    case menu(shop: String, item: String)
     case checkout(String)
     case order(String)
     case receipt(String)
@@ -14,6 +16,7 @@ enum Route: Hashable, Identifiable {
     var id: String {
         switch self {
         case .shop(let id): "shop-" + id
+        case .menu(let id, let item): "shop-\(id)-\(item)"
         case .checkout(let id): "checkout-" + id
         case .order(let id): "order-" + id
         case .receipt(let id): "receipt-" + id
@@ -32,6 +35,7 @@ struct RoutePage: View {
     var body: some View {
         switch route {
         case .shop(let id): ShopView(shopId: id)
+        case .menu(let id, let item): ShopView(shopId: id, open: item)
         // จอกว้าง: ตะกร้าและการสั่งอยู่ข้างเมนูในหน้าร้าน
         case .checkout(let id): if screen.wide && !inPane { ShopView(shopId: id) } else { CheckoutView(shopId: id).readable() }
         case .order(let id): OrderView(orderId: id)
@@ -78,27 +82,34 @@ struct LoadError: View {
     let retry: () async -> Void
     @State private var busy = false
 
+    @ObservedObject private var net = Outbox.shared
+
     var body: some View {
         let off = message == APIError.offline
         VStack(spacing: 8) {
-            Image(systemName: off ? "wifi.slash" : "exclamationmark.circle").font(.system(size: 34)).foregroundStyle(Theme.muted).accessibilityHidden(true)
-            Text(off ? "ต่ออินเทอร์เน็ตไม่ได้" : message).font(.kHeadline).foregroundStyle(Theme.ink)
-            if off { Text("ตรวจสอบเน็ตแล้วลองใหม่").font(.kSubheadline).foregroundStyle(Theme.muted) }
-            Button {
-                busy = true
-                Task {
-                    await retry()
-                    busy = false
-                }
-            } label: {
-                Text(busy ? "กำลังลองใหม่…" : "ลองใหม่").font(.noto(16, .body, .semibold)).foregroundStyle(.white)
-                    .frame(maxWidth: 240, minHeight: 48).background(Theme.brand, in: Capsule())
+            if off {
+                Pinto(tiers: [.empty, .empty, .empty], height: 120).padding(.bottom, 10)
+            } else {
+                Image(systemName: "exclamationmark.circle").font(.system(size: 34)).foregroundStyle(Theme.muted).accessibilityHidden(true)
             }
-            .buttonStyle(.plain).disabled(busy).padding(.top, 8)
+            Text(off ? "ต่อเน็ตไม่ได้" : message).font(off ? .noto(22, .title2, .bold) : .kHeadline).foregroundStyle(Theme.ink)
+            if off { Text("เช็กเน็ตแล้วลองใหม่ พอเน็ตกลับมาจะโหลดให้เอง").font(.kSubheadline).foregroundStyle(Theme.muted) }
+            Button(busy ? "กำลังลองใหม่…" : "ลองใหม่", action: again)
+                .buttonStyle(PillButton()).frame(maxWidth: 340).disabled(busy).padding(.top, 10)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 40).padding(.horizontal, 24)
+        .onChange(of: net.online) { _, on in if on, off { again() } }
+    }
+
+    private func again() {
+        guard !busy else { return }
+        busy = true
+        Task {
+            await retry()
+            busy = false
+        }
     }
 }
 

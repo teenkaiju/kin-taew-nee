@@ -193,38 +193,6 @@ extension SupportMessage.Meta {
     }
 }
 
-/// การ์ดที่ร้านส่งจากแผงเมนู
-struct SupportCard: View {
-    let kind: String
-    let meta: SupportMessage.Meta
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            switch kind {
-            case "order":
-                Text("ออเดอร์ #\(meta.code ?? "")").font(.kHeadline)
-                Text((meta.items ?? []).map { "\($0.name) ×\($0.qty)" }.joined(separator: " · ")).font(.kSubheadline)
-                Text("\(Labels.method(meta.method ?? "")) · \(Labels.status(meta.status ?? ""))").font(.kFootnote)
-            case "callback":
-                Text("ขอให้โทรกลับ").font(.kHeadline)
-                Text(meta.phone ?? "").font(.kBody.weight(.bold))
-                Text(meta.when ?? "").font(.kFootnote)
-                if let n = meta.note, !n.isEmpty { Text(n).font(.kSubheadline) }
-                if let t = meta.calledAt { Text("โทรแล้ว \(BKK.time(t))").font(.kFootnote.weight(.bold)) }
-            default:
-                Text(kind == "setup" ? "ขอให้ทีมช่วยตั้งค่า" : "แจ้งปัญหา: \(meta.title ?? "")").font(.kHeadline)
-                Text(meta.note ?? "").font(.kSubheadline)
-                if kind == "setup", let step = Self.steps[meta.state ?? ""] { Text(step).font(.kFootnote.weight(.bold)) }
-            }
-        }
-    }
-
-    /// คำขอช่วยตั้งค่าถึงขั้นไหน (คู่กับ SETUP_STATE ใน CaseHelp.tsx)
-    private static let steps = [
-        "waiting": "ส่งแล้ว รอแอดมิน", "asked": "แอดมินขอสิทธิ์แล้ว รอร้านกดอนุญาต", "allowed": "แอดมินกำลังช่วยอยู่",
-        "done": "ช่วยเสร็จแล้ว", "declined": "ร้านไม่อนุญาต", "closed": "ปิดเคสแล้ว",
-    ]
-}
-
 enum AdminForm: String, Identifiable {
     case order, problem, setup, callback
     var id: String { rawValue }
@@ -241,14 +209,14 @@ enum AdminForm: String, Identifiable {
 /// แผงเมนู ＋: 6 ปุ่ม 3×2
 struct AdminPanel: View {
     let busy: Bool
-    let onPhoto: (UIImage) async -> Void
+    let onPhoto: () -> Void
     let onCamera: () -> Void
     let onForm: (AdminForm) -> Void
 
     var body: some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
-                PickImageButton(onPick: onPhoto) { PanelTile(icon: "photo", title: "รูปภาพ") }
+                Button(action: onPhoto) { PanelTile(icon: "photo", title: "รูปภาพ") }
                 Button(action: onCamera) { PanelTile(icon: "camera", title: "ถ่ายรูป") }
                     .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 Button { onForm(.order) } label: { PanelTile(icon: "receipt", title: "ส่งออเดอร์") }

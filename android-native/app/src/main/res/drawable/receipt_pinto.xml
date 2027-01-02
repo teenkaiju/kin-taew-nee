@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- โลโก้บนใบเสร็จ (docs/design/receipt) · สีตาม tint -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="132dp"
+    android:height="152dp"
+    android:viewportWidth="132"
+    android:viewportHeight="152">
+    <group
+        android:translateX="-62"
+        android:translateY="-56">
+        <path
+            android:strokeColor="#FF000000"
+            android:strokeWidth="14"
+            android:strokeLineCap="round"
+            android:pathData="M75 200V112a9 9 0 0 1 9-9h88a9 9 0 0 1 9 9v88M108 102V86a20 20 0 0 1 40 0v16" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M93 119h70a5 5 0 0 1 0 10v18a8 8 0 0 1-8 8h-54a8 8 0 0 1-8-8v-18a5 5 0 0 1 0-10zM93 165h70a5 5 0 0 1 0 10v24a8 8 0 0 1-8 8h-54a8 8 0 0 1-8-8v-24a5 5 0 0 1 0-10z" />
+    </group>
+</vector>

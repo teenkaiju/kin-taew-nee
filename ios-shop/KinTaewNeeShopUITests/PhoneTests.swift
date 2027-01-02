@@ -30,7 +30,9 @@ final class PhoneTests: XCTestCase {
 
     private func screen() -> String {
         func texts(_ s: XCUIElementSnapshot) -> [String] { (s.elementType == .staticText || s.elementType == .button ? [s.label] : []) + s.children.flatMap(texts) }
-        return ((try? app.snapshot()).map(texts) ?? []).prefix(60).joined(separator: " | ")
+        let all = (try? app.snapshot()).map(texts) ?? []
+        // หัวและท้ายจอ: แผ่นที่เปิดทับอยู่ท้ายรายการ
+        return (all.count <= 80 ? all : all.prefix(40) + ["…"] + all.suffix(40)).joined(separator: " | ")
     }
 
     @discardableResult
@@ -284,7 +286,149 @@ final class PhoneTests: XCTestCase {
         shot("19i-holiday-saved")
     }
 
-    /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
+    /// รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง
+    func test2ChatPhotos() {
+        open("?chat=ci-o4")
+        see("และอีก 2 รูป")
+        shot("37e-photos-row")
+        tap(button("รูปที่คุณส่ง"), "รูปในแชท")
+        see("จาก 5")
+        shot("37f-photo-open")
+        app.swipeLeft()
+        shot("37g-photo-next")
+        tap(app.buttons["ปิด"].firstMatch, "ปิดรูป")
+        tap(button("ตัวเลือกแชท"), "ตัวเลือกแชท")
+        tap(app.buttons["รูปในแชท"].firstMatch, "รูปในแชท")
+        shot("37h-photos-all")
+    }
+
+    /// ข้อความด่วนตามสถานะ แตะแล้วส่งเลย · สติกเกอร์ 12 แบบ
+    func test2ChatStickers() {
+        open("?chat=ci-o2")
+        see("ใกล้เสร็จแล้ว")
+        shot("37n-quick")
+        tap(app.buttons["สติกเกอร์"].firstMatch, "ปุ่มสติกเกอร์")
+        see("สติกเกอร์ ไม่เป็นไร")
+        shot("37o-sticker-panel")
+        tap(app.buttons["สติกเกอร์ กำลังทำ"].firstMatch, "สติกเกอร์ กำลังทำ")
+        tap(app.buttons["ปิดสติกเกอร์"].firstMatch, "ปิดแผงสติกเกอร์")
+        see("ส่งแล้ว")
+        shot("37p-sticker-sent")
+    }
+
+    /// กดค้างที่ข้อความ: ตอบกลับ แล้วยกเลิกข้อความที่ส่งไป
+    func test2ChatReply() {
+        open("?chat=ci-o4")
+        let input = app.textFields["พิมพ์ข้อความถึงลูกค้า"].firstMatch
+        tap(input, "ช่องพิมพ์")
+        app.typeText("ready soon")
+        tap(app.buttons["ส่งข้อความ"].firstMatch, "ส่งข้อความ")
+        see("ส่งแล้ว")
+        let first = app.staticTexts["ready soon"].firstMatch
+        first.press(forDuration: 1.2)
+        see("ยกเลิกข้อความ")
+        shot("37i-message-menu")
+        tap(app.buttons["ตอบกลับ"].firstMatch, "ตอบกลับ")
+        see("ตอบกลับข้อความของคุณ")
+        tap(input, "ช่องพิมพ์")
+        app.typeText("two")
+        shot("37j-reply-bar")
+        tap(app.buttons["ส่งข้อความ"].firstMatch, "ส่งข้อความ")
+        see("ตอบกลับ คุณ: ready soon")
+        shot("37k-replied")
+        app.staticTexts["two"].firstMatch.press(forDuration: 1.2)
+        tap(app.buttons["ยกเลิกข้อความ"].firstMatch, "ยกเลิกข้อความในเมนู")
+        see("ลูกค้าอาจอ่านไปแล้ว")
+        shot("37l-unsend-ask")
+        tap(app.buttons["ยกเลิกข้อความ"].firstMatch, "ยืนยันยกเลิกข้อความ")
+        see("คุณยกเลิกข้อความแล้ว")
+        shot("37m-unsent")
+    }
+
+    /// กดค้างที่ข้อความลูกค้า ใส่เป็นหมายเหตุในออเดอร์ แล้วแก้และลบ
+    func test2ChatNotes() {
+        open("?chat=ci-o2")
+        let said = app.staticTexts["สวัสดีค่ะ ขอน้ำจิ้มเพิ่มได้ไหมคะ"].firstMatch
+        XCTAssertTrue(said.waitForExistence(timeout: 10), "ไม่พบข้อความของลูกค้า")
+        for _ in 0 ..< 4 where !said.isHittable { app.swipeDown(velocity: .slow) }
+        said.press(forDuration: 1.2)
+        tap(app.buttons["ใส่ในออเดอร์"].firstMatch, "ใส่ในออเดอร์ในเมนู")
+        see("ใส่ในออเดอร์ #A102")
+        see("หมายเหตุไม่เปลี่ยนราคา")
+        see("ใส่ฟรี") // ข้อความขอเพิ่มของ: เลือกใส่ฟรีหรือเก็บเงินเพิ่ม
+        shot("37q-note-form")
+        tap(button("ทั้งออเดอร์"), "ทั้งออเดอร์")
+        tap(app.buttons["ใส่ฟรี"].firstMatch, "ใส่ฟรี")
+        let line = button("ใส่ในออเดอร์แล้ว: สวัสดีค่ะ")
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "ไม่มีบรรทัดในแชท")
+        // แผ่นใส่หมายเหตุต้องปิดสนิทก่อน ไม่อย่างนั้นการแตะไปโดนแผ่นที่กำลังปิด
+        for _ in 0 ..< 20 where app.buttons["ใส่ฟรี"].firstMatch.exists { usleep(250_000) }
+        XCTAssertFalse(app.buttons["ใส่ฟรี"].firstMatch.exists, "ใส่แล้วแผ่นต้องปิดเอง")
+        shot("37r-note-line")
+        // เลื่อนขึ้นไปกดข้อความเก่า จอจึงไม่ตามลงมาเอง: กดปุ่มไปท้ายแชทเหมือนคนใช้จริง (ปัดแล้วแตะทันทีตอนจอยังเลื่อน = แตะไม่ติด)
+        let down = app.buttons["ไปข้อความล่าสุด"].firstMatch
+        if down.exists { tap(down, "ไปข้อความล่าสุด") }
+        tap(line, "บรรทัดหมายเหตุ")
+        see("ลบออก")
+        shot("37s-note-edit")
+        tap(app.buttons["ลบออก"].firstMatch, "ลบออก")
+        for _ in 0 ..< 20 where line.exists { usleep(500_000) }
+        XCTAssertFalse(line.exists, "ลบแล้วบรรทัดในแชทต้องหาย")
+    }
+
+    /// กดเรียกลูกค้าผิด: มีแถบนับถอยหลัง ย้อนแล้วใบเดิมกลับมาช่องกำลังทำ
+    func test2OrderUndo() {
+        open("orders")
+        tap(button("กำลังทำ "), "ช่องกำลังทำ")
+        tap(button("เรียกลูกค้า"), "เรียกลูกค้า")
+        see("แจ้งลูกค้าในอีก", 8)
+        shot("37z-undo-bar")
+        let back = app.buttons["ย้อนกลับ"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "ไม่มีปุ่มย้อนกลับ")
+        back.tap()
+        see("ยังไม่ได้แจ้งลูกค้า", 10)
+        shot("37za-undone")
+        tap(button("กำลังทำ "), "ช่องกำลังทำ")
+        see("เรียกลูกค้า")
+    }
+
+    /// เก็บเงินเพิ่มด้วย QR: ใส่จำนวนเงิน ส่งในแชท แล้วยกเลิก
+    func test2ChatCharge() {
+        open("?chat=ci-o2")
+        tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")
+        tap(button("เก็บเงินเพิ่ม"), "เก็บเงินเพิ่ม")
+        see("ออเดอร์ #A102")
+        for k in ["6", "0", "0"] { tap(app.buttons[k].firstMatch, "แป้น \(k)") }
+        see("เก็บได้ไม่เกิน 500฿ ต่อครั้ง")
+        for _ in 0 ..< 3 { tap(app.buttons["ลบตัวท้าย"], "ลบตัวท้าย") }
+        for k in ["3", "5"] { tap(app.buttons[k].firstMatch, "แป้น \(k)") }
+        shot("37t-charge-pad")
+        tap(app.buttons["ส่ง QR 35฿ ในแชท"], "ส่ง QR")
+        see("รอลูกค้าจ่าย")
+        shot("37u-charge-sent")
+        tap(app.buttons["ยกเลิก"].firstMatch, "ยกเลิกการเก็บเงินเพิ่ม")
+        see("ร้านยกเลิกการเก็บเงินเพิ่ม")
+        shot("37v-charge-cancelled")
+    }
+
+    /// ลูกค้าแนบสลิปส่วนเพิ่มแล้ว: ถามก่อนบอกว่าไม่พบเงิน และยืนยันได้
+    func test2ChatChargeSlip() {
+        open("?chat=ci-o4")
+        see("รอเช็กเงิน")
+        see("สลิปของลูกค้า")
+        let miss = app.buttons["ไม่พบเงินเข้า"].firstMatch
+        for _ in 0 ..< 3 where !miss.isHittable { app.swipeDown(velocity: .slow) }
+        shot("37w-charge-check")
+        tap(miss, "ไม่พบเงินเข้า")
+        see("เช็กในแอปธนาคารก่อน")
+        shot("37x-charge-missing")
+        tap(app.buttons["กลับไปเช็ก"].firstMatch, "กลับไปเช็ก")
+        tap(app.buttons["ได้รับเงินแล้ว"].firstMatch, "ได้รับเงินแล้ว")
+        see("จ่ายเพิ่มแล้ว 35฿")
+        shot("37y-charge-paid")
+    }
+
+    /// แผงเมนู ＋ ในแชทลูกค้า: 7 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     func test2ChatPanel() {
         open("?chat=ci-o2")
         tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")
@@ -344,9 +488,9 @@ final class PhoneTests: XCTestCase {
         tap(app.buttons["ปิด"].firstMatch, "ปิด")
         tap(app.buttons["ปิดเมนู"], "ปิดแผงเมนู")
         see("คำขอเข้าช่วยตั้งค่าร้าน")
-        if !app.buttons["อนุญาต 1 ชั่วโมง"].isHittable { app.swipeDown() }
+        if !app.buttons["อนุญาต"].isHittable { app.swipeDown() }
         shot("37-grant-card")
-        tap(app.buttons["อนุญาต 1 ชั่วโมง"], "อนุญาต 1 ชั่วโมง")
+        tap(app.buttons["อนุญาต"], "อนุญาต")
         see("อนุญาตแล้ว ใช้ได้ถึง")
         shot("38-grant-allowed")
     }
@@ -488,6 +632,10 @@ final class PhoneTests: XCTestCase {
         tap(button("รับพร้อมกัน 2 ใบ"), "รับพร้อมกัน")
         see("รับแล้ว 2 ใบ เหลือตรวจสลิป 1")
         shot("42-accepted")
+        // ย้อนทีละใบแล้วรับใหม่: หลังบ้านต้องได้ครบเหมือนเดิม (ci-shop-verify.sh rush)
+        see("แจ้งลูกค้าในอีก")
+        see("ย้อนทั้งหมด")
+        shot("42a-undo-many")
         XCTAssertFalse(button("รับพร้อมกัน").exists, "รับแล้วหน้าออเดอร์ใหม่ต้องปิด")
     }
 

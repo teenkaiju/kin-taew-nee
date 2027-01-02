@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { api, isOffline } from "@/lib/api.ts";
 import { rememberSignedIn } from "@/lib/prefetch.ts";
 import { forgetRecent } from "@/lib/recent.ts";
+import { bindChat } from "@/lib/outbox.ts";
 
 export type Me = {
   user: {
@@ -52,6 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // เข้า/ออก/เปลี่ยนบัญชี → ลืมข้อมูลที่จำไว้ของคนก่อน
         const id = next.user?.id ?? null;
         if (userId.current !== undefined && userId.current !== id) forgetRecent();
+        if (userId.current !== id) bindChat(id);
         userId.current = id;
         setMe(next);
         setOffline(false);

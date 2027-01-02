@@ -83,13 +83,14 @@ struct OrderLines: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(i.name).font(.b(15, .semibold)).foregroundStyle(Theme.ink)
                         if let t = i.optionsText, !t.isEmpty { Text(t).font(.b(13)).foregroundStyle(Theme.muted) }
-                        if let n = i.note, !n.isEmpty { Text(n).font(.b(13, .semibold)).foregroundStyle(Theme.brandDark) }
+                        if let n = i.noted { Text(n).font(.b(13, .semibold)).foregroundStyle(Theme.brandDark) }
                     }
                     Spacer(minLength: 0)
                     Text(baht(i.price * i.qty)).font(.b(15, .medium)).foregroundStyle(Theme.ink)
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let n = detail.shopNotes.line { Text(n).font(.b(13, .semibold)).foregroundStyle(Theme.brandDark).frame(maxWidth: .infinity, alignment: .leading) }
             if prices {
                 HStack(alignment: .firstTextBaseline) {
                     let off = (o.discount ?? 0) + (o.promoDiscount ?? 0)

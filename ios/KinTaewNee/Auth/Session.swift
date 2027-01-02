@@ -4,7 +4,9 @@ import UIKit
 /// สถานะผู้ใช้ทั้งแอป (เหมือน src/app/session.tsx) · อ่านจาก GET /me
 @MainActor
 final class Session: ObservableObject {
-    @Published private(set) var me: Me?
+    @Published private(set) var me: Me? {
+        didSet { Outbox.shared.bind(me?.user?.id) }
+    }
     @Published private(set) var loaded = false
     @Published var config: AuthConfig?
     @Published var loginError: String?

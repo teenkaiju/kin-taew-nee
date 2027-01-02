@@ -195,13 +195,14 @@ extension OrderView {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(it.name).font(.noto(16, .body, .medium)).foregroundStyle(Theme.ink)
                         if let t = it.optionsText, !t.isEmpty { Text(t).font(.kFootnote).foregroundStyle(Theme.muted) }
-                        if let n = it.note, !n.isEmpty { Text(n).font(.noto(13, .footnote, .semibold)).foregroundStyle(Theme.brandDark) }
+                        if let n = it.noted { Text(n).font(.noto(13, .footnote, .semibold)).foregroundStyle(Theme.brandDark) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text(baht(it.price * it.qty)).font(.kBody).foregroundStyle(Theme.ink)
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let n = d.shopNotes.line { Text(n).font(.noto(13, .footnote, .semibold)).foregroundStyle(Theme.brandDark).frame(maxWidth: .infinity, alignment: .leading) }
             RowLine()
             if let extra = d.extrasTotal, extra > 0 {
                 HStack { Text("ขอเพิ่มเมนูในแชท"); Spacer(); Text("+\(baht(extra))") }.font(.kCallout).foregroundStyle(Theme.muted)
@@ -238,7 +239,7 @@ extension OrderView {
                 Button { showChat = true } label: { InfoRow(icon: "bubble.left", title: "แชทกับร้าน") { RowNext() } }.buttonStyle(RowPress())
                 RowLine()
             }
-            if d.order.hasReceipt {
+            if d.receipt != nil {
                 NavigationLink(value: Route.receipt(orderId)) { InfoRow(icon: "doc.text", title: "ดูใบเสร็จ") { RowNext() } }.buttonStyle(RowPress())
                 RowLine()
             }
@@ -324,31 +325,9 @@ struct PhonePay: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                card
-                RowGroup {
-                    PayStep(no: 1, text: live ? "บันทึก QR แล้วเปิดแอปธนาคาร" : "โอนไปแล้ว ไม่ต้องโอนซ้ำ")
-                    RowLine()
-                    PayStep(no: 2, text: live ? (name.map { "ชื่อในแอปธนาคารต้องเป็น \($0) ไม่ตรงอย่าโอน" } ?? "เช็กชื่อร้านแล้วโอน") : "เปิดสลิปเต็มจากแอปธนาคาร")
-                    RowLine()
-                    PayStep(no: 3, text: "กลับมาแนบสลิปตรงนี้")
-                }
-                Button("ยกเลิกออเดอร์", action: onCancel)
-                    .font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.bad).frame(minHeight: 44)
-            }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
+            if checking { SlipWait(total: detail.order.total, shop: detail.shop.name) } else { paying }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Footer {
-                ErrorBanner(message: error)
-                let (words, phase) = (step, press.phase)
-                PhotosPicker(selection: $pick, matching: .images) {
-                    PressLabel(title: "แนบสลิป", busyText: words, phase: phase, icon: "paperclip")
-                }
-                .buttonStyle(PillButton())
-                .allowsHitTesting(!press.busy)
-            }
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !checking { attach } }
         .slipAsk(detail.order.id, $pick)
         .toast($toast)
         .task(id: live) {
@@ -362,8 +341,40 @@ struct PhonePay: View {
         }
     }
 
+    /// ส่งและตรวจสลิปนานกว่า 0.3 วินาที = หน้ารอ · พลาด = กลับมาหน้า QR พร้อมเหตุผล
+    private var checking: Bool { press.phase == .loading || press.phase == .done }
+
+    private var paying: some View {
+        VStack(spacing: 14) {
+            card
+            RowGroup {
+                PayStep(no: 1, text: live ? "บันทึก QR แล้วเปิดแอปธนาคาร" : "โอนไปแล้ว ไม่ต้องโอนซ้ำ")
+                RowLine()
+                PayStep(no: 2, text: live ? (name.map { "ชื่อในแอปธนาคารต้องเป็น \($0) ไม่ตรงอย่าโอน" } ?? "เช็กชื่อร้านแล้วโอน") : "เปิดสลิปเต็มจากแอปธนาคาร")
+                RowLine()
+                PayStep(no: 3, text: "กลับมาแนบสลิปตรงนี้")
+            }
+            Button("ยกเลิกออเดอร์", action: onCancel)
+                .font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.bad).frame(minHeight: 44)
+        }
+        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
+    }
+
+    private var attach: some View {
+        Footer {
+            ErrorBanner(message: error)
+            let (words, phase) = (step, press.phase)
+            PhotosPicker(selection: $pick, matching: .images) {
+                PressLabel(title: "แนบสลิป", busyText: words, phase: phase, icon: "paperclip")
+            }
+            .buttonStyle(PillButton())
+            .allowsHitTesting(!press.busy)
+        }
+    }
+
     private var card: some View {
         VStack(spacing: 6) {
+            Text("ยอดที่ต้องโอน").font(.kSubheadline).foregroundStyle(Theme.muted).padding(.bottom, -12).accessibilityHidden(true)
             Text(baht(detail.order.total)).font(.noto(40, .largeTitle, .bold)).foregroundStyle(Theme.ink)
                 .accessibilityLabel("ยอดชำระ \(baht(detail.order.total))")
             if live {
@@ -415,6 +426,46 @@ struct PhonePay: View {
             self.error = error.localizedDescription
             Sounds.shared.play(.error)
         }
+    }
+}
+
+/// ระหว่างส่งและตรวจสลิป (ไม่เกิน 30 วินาที): บอกว่าไม่ต้องโอนซ้ำ · เหมือนเว็บ SlipWait
+private struct SlipWait: View {
+    let total: Int
+    let shop: String
+    private let steps = ["แนบสลิปแล้ว", "กำลังตรวจสลิป", "ส่งออเดอร์ให้ร้าน"]
+
+    var body: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 4) {
+                StackingPinto(height: 150).padding(.bottom, 20)
+                Text("กำลังตรวจสลิป").font(.noto(24, .title, .bold)).foregroundStyle(Theme.ink)
+                Text("ปกติไม่เกิน 30 วินาที").font(.kCallout).foregroundStyle(Theme.muted)
+                Text(baht(total)).font(.noto(34, .largeTitle, .bold)).foregroundStyle(Theme.ink).padding(.top, 14)
+                Text(shop).font(.kCallout).foregroundStyle(Theme.muted)
+            }
+            .padding(.vertical, 32).frame(maxWidth: .infinity)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .accessibilityElement(children: .combine)
+            VStack(spacing: 0) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
+                    HStack(spacing: 12) {
+                        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(i == 0 ? Theme.onInk : .white)
+                            .frame(width: 24, height: 24)
+                            .background(i == 1 ? Theme.brand : i == 0 ? Theme.ink : Color(light: 0xD4D4D8, dark: 0x48484A), in: Circle())
+                        Text(s).font(.noto(16, .body, .semibold)).foregroundStyle(i < 2 ? Theme.ink : Theme.muted)
+                        Spacer()
+                    }
+                    .frame(minHeight: 40)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(i == 0 ? "ผ่านแล้ว" : i == 1 ? "ตอนนี้" : "ยังไม่ถึง")
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Text("ไม่ต้องโอนซ้ำ ผลจะขึ้นเองที่หน้านี้").font(.kFootnote).foregroundStyle(Theme.muted)
+        }
+        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
     }
 }
 

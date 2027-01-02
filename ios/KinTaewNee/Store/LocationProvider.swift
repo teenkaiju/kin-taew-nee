@@ -21,6 +21,9 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         }
     }
     private var waiting = false
+    /// เพิ่งถามสิทธิ์แล้วไม่ได้ (หน้าปักหมุดเปลี่ยนเป็นให้เลือกเอง)
+    @Published private(set) var refused = false
+    private var asked = false
 
     init(held: Bool = false) {
         self.held = held
@@ -32,7 +35,9 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     func request() {
         error = nil
         switch manager.authorizationStatus {
-        case .notDetermined: manager.requestWhenInUseAuthorization()
+        case .notDetermined:
+            asked = true
+            manager.requestWhenInUseAuthorization()
         case .denied, .restricted: error = "ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง เปิดได้ที่ การตั้งค่า > กินแถวนี้"
         default: manager.requestLocation()
         }
@@ -47,6 +52,17 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         savedHere = spot.saved
         nearNames = spot.near
         spotName = spot.text
+    }
+
+    /// ใช้จุดที่ปักหมุดเองเป็น "สั่งจาก" จนปิดแอป · อยู่ในเครื่องเท่านั้น
+    func use(_ p: MapPoint) {
+        error = nil
+        placeName = nil
+        spotName = nil
+        let here = CLLocation(latitude: p.lat, longitude: p.lng)
+        location = here
+        lookUpPlace(here)
+        Task { await refreshSpot() }
     }
 
     /// ขอตำแหน่งตอนเปิดหน้า: ถ้าเคยอนุญาตแล้วหรือยังไม่เคยถาม (ถ้าเคยปฏิเสธจะไม่ขึ้นข้อความเตือน)
@@ -89,6 +105,7 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in
             let s = manager.authorizationStatus
+            self.refused = self.asked && (s == .denied || s == .restricted)
             if s == .authorizedWhenInUse || s == .authorizedAlways { manager.requestLocation() }
         }
     }
@@ -123,9 +140,26 @@ final class SpotNames {
     private struct Answer: Decodable { let names: [Row] }
     private var rows: [Row] = []
 
+    struct Near: Identifiable { let name: String, m: Int; var id: String { name } }
+    /// ชื่อใกล้หมุดพร้อมระยะ ใกล้สุดก่อน ไม่เกิน 150 ม. (namesNear ใน shared/spot-name.ts)
+    func near(_ p: MapPoint, most: Int = 5) async -> [Near] {
+        await load()
+        let here = CLLocation(latitude: p.lat, longitude: p.lng)
+        var best: [String: Double] = [:]
+        for r in rows where abs(r.lat - p.lat) < 0.0016 && abs(r.lng - p.lng) < 0.0016 {
+            let m = here.distance(from: CLLocation(latitude: r.lat, longitude: r.lng))
+            if m <= 150, m < best[r.name] ?? .infinity { best[r.name] = m }
+        }
+        return best.sorted { $0.value < $1.value }.prefix(most).map { Near(name: $0.key, m: Int($0.value.rounded())) }
+    }
+
+    private func load() async {
+        if rows.isEmpty { rows = (try? await APIClient.shared.get("/places/names", as: Answer.self))?.names ?? [] }
+    }
+
     func look(at here: CLLocation) async -> (text: String?, near: [String], saved: SavedAddress?) {
         let saved = (try? await APIClient.shared.getIfAvailable("/account/addresses", as: AddressesResponse.self))?.addresses ?? []
-        if rows.isEmpty { rows = (try? await APIClient.shared.get("/places/names", as: Answer.self))?.names ?? [] }
+        await load()
         func meters(_ lat: Double, _ lng: Double) -> Double { here.distance(from: CLLocation(latitude: lat, longitude: lng)) }
         let near = rows
             .filter { abs($0.lat - here.coordinate.latitude) < 0.001 && abs($0.lng - here.coordinate.longitude) < 0.001 }

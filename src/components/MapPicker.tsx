@@ -309,11 +309,14 @@ export function MapPicker({
   value,
   onChange,
   onName,
+  onMoving,
   height = 320,
 }: {
   value: LatLng | null;
   onChange: (p: LatLng) => void;
   onName?: (name: string, at?: LatLng) => void;
+  /** ผู้ใช้กำลังลากแผนที่เอง */
+  onMoving?: (on: boolean) => void;
   height?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -333,10 +336,11 @@ export function MapPicker({
     const lift = (e: { originalEvent?: unknown }) => {
       if (!e.originalEvent) return;
       setLifted(true);
+      onMoving?.(true);
       setLocated(false);
       setSearch((n) => n + 1);
     };
-    const drop = () => setLifted(false);
+    const drop = () => (setLifted(false), onMoving?.(false));
     map.on("movestart", lift);
     map.on("moveend", drop);
     map.on("moveend", done);
@@ -345,7 +349,7 @@ export function MapPicker({
       map.off("moveend", drop);
       map.off("moveend", done);
     };
-  }, [map, onChange]);
+  }, [map, onChange, onMoving]);
 
   function go(p: LatLng) {
     map?.flyTo({ center: [p.lng, p.lat], zoom: 17 });

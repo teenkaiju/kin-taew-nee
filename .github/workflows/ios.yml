@@ -9,12 +9,18 @@ on:
       - "ios/**"
       - "scripts/db/seed-ci-customer.sql"
       - "scripts/db/seed-ci-customer-phone.sql"
+      - "scripts/ci-chat-photos.mjs"
       - ".github/workflows/ios.yml"
   push:
     branches: [main]
     paths:
       - "ios/**"
       - ".github/workflows/ios.yml"
+
+# มีโค้ดใหม่ใน PR เดียวกัน = หยุดรอบเก่า ตรวจเฉพาะรอบล่าสุด · รอบของ main (และที่กดรันเอง) ไม่ถูกหยุด
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -81,6 +87,7 @@ jobs:
         if: ${{ matrix.kind == 'iPhone' }}
         run: |
           npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer-phone.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
+          node scripts/ci-chat-photos.mjs shop2 ci-p2 4
           bash ios/ci-tablet.sh iPhone
       - uses: actions/upload-artifact@v4
         if: always()

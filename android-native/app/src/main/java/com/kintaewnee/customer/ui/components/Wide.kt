@@ -295,18 +295,21 @@ fun MainBar(items: List<RailItem>, selected: Int, badge: (Int) -> Int, onTap: (I
     }
 }
 
-/** ชื่อย่านที่สั่ง · แตะ = ใช้ตำแหน่งปัจจุบัน */
+/** ชื่อที่ที่สั่ง · แตะ = ใช้ตำแหน่งปัจจุบัน · รู้ตำแหน่งแล้ว = ตั้งชื่อที่นี่ */
 @Composable
 private fun Place() {
     val loc = AppState.location
     val scope = rememberCoroutineScope()
     val here by loc.location.collectAsState()
     val name by loc.placeName.collectAsState()
-    val ask = rememberLocationRequest { ok -> if (ok) scope.launch { loc.fetch() } else loc.onDenied() }
-    val text = name ?: if (here != null) "ตำแหน่งปัจจุบัน" else "ร้านหลัง มจพ."
+    val spot by loc.spotName.collectAsState()
+    var naming by remember { mutableStateOf(false) }
+    if (naming) com.kintaewnee.customer.ui.screens.PlaceNameSheet { naming = false }
+    val ask = rememberLocationRequest { ok -> if (ok) scope.launch { loc.here() } else loc.onDenied() }
+    val text = spot ?: name ?: if (here != null) "ตำแหน่งปัจจุบัน" else "ร้านหลัง มจพ."
     Column(
-        Modifier.width(128.dp).clip(RoundedCornerShape(10.dp)).clickable { if (loc.hasPermission) scope.launch { loc.fetch() } else ask() }
-            .semantics(mergeDescendants = true) { contentDescription = "สั่งจาก $text แตะเพื่อใช้ตำแหน่งปัจจุบัน" },
+        Modifier.width(128.dp).clip(RoundedCornerShape(10.dp)).clickable { if (here != null) naming = true else if (loc.hasPermission) scope.launch { loc.here() } else ask() }
+            .semantics(mergeDescendants = true) { contentDescription = "สั่งจาก $text " + if (here == null) "แตะเพื่อใช้ตำแหน่งปัจจุบัน" else "แตะเพื่อตั้งชื่อที่นี่" },
     ) {
         T("สั่งจาก", b(12), K.colors.muted, Modifier.clearAndSetSemantics {}, 1)
         T(text, b(15, W7), modifier = Modifier.clearAndSetSemantics {}, lines = 1)

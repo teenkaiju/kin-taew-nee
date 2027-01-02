@@ -12,8 +12,9 @@ import { inboxSql } from "../../shared/inbox.ts";
 import { SHOP_INBOX_DAYS } from "../../shared/shop-notes.ts";
 import { expiredGrantStatements } from "./app-tokens.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
-import { deletePrefix, deleteSlip } from "./storage.ts";
+import { deleteImage, deletePrefix, deleteSlip } from "./storage.ts";
 import { problemKeepsChatSql } from "./problems.ts";
+import { refundKeepsChatSql } from "./refunds.ts";
 import { teamCleanupStatements } from "./team-chat.ts";
 import { caseCleanupStatements } from "./cases.ts";
 import { purgeClosedChats, retentionStatements } from "./retention.ts";
@@ -115,9 +116,11 @@ export async function encryptLegacy(env: Env, limit = 200) {
     ["order_messages", "id", "body"],
     ["order_messages", "id", "meta"],
     ["ask_messages", "id", "body"],
+    ["ask_messages", "id", "meta"],
     ["support_messages", "id", "body"],
     ["support_messages", "id", "meta"],
     ["team_messages", "id", "body"],
+    ["team_messages", "id", "meta"],
     ["chat_reports", "id", "excerpt"],
     // แฮชรหัสผ่านที่ตั้งก่อนเพิ่มชั้นกุญแจ
     ["users", "id", "password_hash"],
@@ -159,7 +162,7 @@ async function closedChatOrders(env: Env, t: number) {
   const { results: rooms } = await env.DB.prepare("SELECT DISTINCT order_id AS id FROM order_messages").all<{ id: string }>();
   if (!rooms.length) return "[]";
   const { results } = await env.DB.prepare(
-    `SELECT id FROM orders WHERE id IN (SELECT value FROM json_each(?)) AND status IN ('completed','cancelled','rejected') AND updated_at < ? AND NOT ${problemKeepsChatSql("orders.id")}`
+    `SELECT id FROM orders WHERE id IN (SELECT value FROM json_each(?)) AND status IN ('completed','cancelled','rejected') AND updated_at < ? AND NOT ${problemKeepsChatSql("orders.id")} AND NOT ${refundKeepsChatSql("orders", String(t))}`
   )
     .bind(ids(rooms.map((r) => r.id)), t - 24 * 3600, t - 24 * 3600)
     .all<{ id: string }>();
@@ -184,13 +187,13 @@ async function deleteSupportPhotos(env: Env, t: number) {
     .all<{ shop_id: string; meta: string | null }>();
   for (const m of results) {
     const file = ((await openMeta(env, m.meta)) as { photo?: string } | null)?.photo;
-    if (file) await deleteSlip(env, `support/${m.shop_id}/${file}`);
+    if (file) await deleteImage(env, `support/${m.shop_id}/${file}`);
   }
   // รูปที่ทีมงานส่งให้ลูกค้า
   const { results: team } = await env.DB.prepare("SELECT id, user_id FROM team_messages WHERE kind = 'image' AND created_at < ?")
     .bind(t - 90 * 86400)
     .all<{ id: string; user_id: string }>();
-  for (const m of team) await deleteSlip(env, `team/${m.user_id}/${m.id}`);
+  for (const m of team) await deleteImage(env, `team/${m.user_id}/${m.id}`);
   return results.length + team.length;
 }
 
@@ -212,7 +215,8 @@ export async function deleteOldFiles(env: Env, t: number, limit = 300) {
     ["orders:rest", `SELECT id, rest_slip_key AS slip_key FROM orders o WHERE rest_slip_key IS NOT NULL AND slip_key IS NULL LIMIT ?2 + 0 * ?1`],
     [
       "order_extras",
-      `SELECT id, slip_key FROM order_extras WHERE slip_key IS NOT NULL AND updated_at < ?1 AND status IN ('paid','rejected','cancelled') LIMIT ?2`,
+      `SELECT id, slip_key FROM order_extras WHERE slip_key IS NOT NULL AND updated_at < ?1 AND (status IN ('paid','rejected','cancelled')
+         OR (status = 'accepted' AND EXISTS (SELECT 1 FROM orders o WHERE o.id = order_id AND o.status IN ('completed','cancelled','rejected')))) LIMIT ?2`,
     ],
     ["refunds", `SELECT id, slip_key FROM refunds WHERE slip_key IS NOT NULL AND updated_at < ?1 AND status = 'done' LIMIT ?2`],
     ["token_topups", `SELECT id, slip_key FROM token_topups WHERE slip_key IS NOT NULL AND created_at < ?1 AND status IN ('rejected','cancelled') LIMIT ?2`],

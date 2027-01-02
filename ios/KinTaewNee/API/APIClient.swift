@@ -179,27 +179,70 @@ final class APIClient {
     }
 
     /// ส่งรูป (เช่น รูปในแชท /orders/:id/messages/photo)
-    func uploadPhoto(path: String, image: ImageEncoder.Encoded) async throws {
-        try await upload(path: path, file: image, name: "photo", fields: [:])
+    func uploadPhoto(path: String, image: ImageEncoder.ChatPhoto) async throws {
+        try await upload(path: path, file: image.file, thumb: image.thumb, name: "photo", fields: image.fields)
     }
 
-    private func upload(path: String, file: ImageEncoder.Encoded, name: String, fields: [String: String]) async throws {
+    private func upload(path: String, file: ImageEncoder.Encoded, thumb: ImageEncoder.Encoded? = nil, name: String, fields: [String: String]) async throws {
         let boundary = "ktn-\(UUID().uuidString)"
         var body = Data()
         func add(_ s: String) { body.append(s.data(using: .utf8)!) }
         for (k, v) in fields { add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n") }
-        add("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name).\(file.ext)\"\r\nContent-Type: \(file.mime)\r\n\r\n")
-        body.append(file.data)
-        add("\r\n--\(boundary)--\r\n")
+        func part(_ field: String, _ f: ImageEncoder.Encoded) {
+            add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(field)\"; filename=\"\(name).\(f.ext)\"\r\nContent-Type: \(f.mime)\r\n\r\n")
+            body.append(f.data)
+            add("\r\n")
+        }
+        part("file", file)
+        if let thumb { part("thumb", thumb) }
+        add("--\(boundary)--\r\n")
+        let payload = body
         let (data, http) = try await perform { token in
             var req = URLRequest(url: self.url(path))
             req.httpMethod = "POST"
             req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
             if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            req.httpBody = payload
+            return req
+        }
+        guard (200..<300).contains(http.statusCode) else { throw Self.error(http.statusCode, data) }
+    }
+
+    // MARK: - ส่งข้อความแชท
+
+    /// key = รหัสที่แอปตั้งให้ข้อความ · attempt = ครั้งที่ลอง · เซิร์ฟเวอร์ใช้กันข้อความซ้ำ (worker/lib/send-once.ts)
+    func say(_ path: String, _ json: [String: Any?], key: String, attempt: Int) async throws -> Said {
+        let body = try JSONSerialization.data(withJSONObject: json.compactMapValues { $0 })
+        return try await chat(path, type: "application/json", body: body, key: key, attempt: attempt, timeout: 15)
+    }
+
+    func sayPhoto(_ path: String, _ photo: ImageEncoder.ChatPhoto, key: String, attempt: Int) async throws -> Said {
+        let boundary = "ktn-\(UUID().uuidString)"
+        var body = Data()
+        func add(_ s: String) { body.append(Data(s.utf8)) }
+        for (k, v) in photo.fields { add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n") }
+        for (name, f) in [("file", photo.file), ("thumb", photo.thumb)] {
+            add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"; filename=\"\(name).\(f.ext)\"\r\nContent-Type: \(f.mime)\r\n\r\n")
+            body.append(f.data)
+            add("\r\n")
+        }
+        add("--\(boundary)--\r\n")
+        return try await chat(path, type: "multipart/form-data; boundary=\(boundary)", body: body, key: key, attempt: attempt, timeout: 60)
+    }
+
+    private func chat(_ path: String, type: String, body: Data, key: String, attempt: Int, timeout: TimeInterval) async throws -> Said {
+        let (data, http) = try await perform { token in
+            var req = URLRequest(url: self.url(path), timeoutInterval: timeout)
+            req.httpMethod = "POST"
+            req.setValue(type, forHTTPHeaderField: "Content-Type")
+            req.setValue(key, forHTTPHeaderField: "X-Send-Id")
+            req.setValue(String(attempt), forHTTPHeaderField: "X-Send-Try")
+            if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
             req.httpBody = body
             return req
         }
         guard (200..<300).contains(http.statusCode) else { throw Self.error(http.statusCode, data) }
+        return try decode(path, data)
     }
 
     // MARK: - ภายใน

@@ -21,9 +21,7 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.Ingredient
-import com.kintaewnee.shop.api.MenuResponse
 import com.kintaewnee.shop.api.OptChoice
 import com.kintaewnee.shop.api.OptGroup
 import com.kintaewnee.shop.ui.bahtInput
@@ -38,7 +36,6 @@ import com.kintaewnee.shop.ui.components.IconBtn
 import com.kintaewnee.shop.ui.components.Input
 import com.kintaewnee.shop.ui.components.Item
 import com.kintaewnee.shop.ui.components.Line
-import com.kintaewnee.shop.ui.components.Loader
 import com.kintaewnee.shop.ui.components.PickButton
 import com.kintaewnee.shop.ui.components.PrimaryButton
 import com.kintaewnee.shop.ui.components.Sheet
@@ -51,19 +48,6 @@ import com.kintaewnee.shop.ui.satang
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import kotlin.math.max
-
-/** ส่งคำสั่งแล้วโหลดเมนูใหม่ · สำเร็จ = เรียก done */
-private fun save(menu: Loader<MenuResponse>, method: String, path: String, body: Map<String, Any?>, done: () -> Unit) = menu.go(done) { Api.run(method, path, body) }
-
-@Composable
-fun NameSheet(title: String, placeholder: String, path: String, menu: Loader<MenuResponse>, onClose: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    Sheet(onClose, title, locked = menu.busy) { close ->
-        Field("ชื่อ", name, { name = it.take(40) }, placeholder = placeholder)
-        ErrorBanner(menu.error)
-        PrimaryButton(if (menu.busy) "กำลังบันทึก…" else "เพิ่ม", enabled = !menu.busy && name.isNotBlank()) { save(menu, "POST", path, mapOf("name" to name.trim()), close) }
-    }
-}
 
 private fun newId() = (1..8).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
 

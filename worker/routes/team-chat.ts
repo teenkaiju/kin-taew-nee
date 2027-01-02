@@ -1,7 +1,7 @@
 import { names } from "../services/pick.ts";
 import { chatSignal } from "../lib/chat-signal.ts";
 import { ADMIN_INBOX, openRoom, teamRoom, teamRoomChanged } from "../services/live-room.ts";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { openChatRows, sealChat } from "../lib/chat-crypt.ts";
 import type { AppEnv } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -20,7 +20,10 @@ import {
   UNSENT_TEXT,
 } from "../services/team-chat.ts";
 import { caseState, caseView, clearOwnChat, lastCase, rateCase } from "../services/cases.ts";
-import { deleteSlip, getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { readReplyTo } from "../services/chat-reply.ts";
+import { readSaid } from "../services/stickers.ts";
+import { putChatPhoto, sendChatPhoto } from "../services/chat-photo.ts";
+import { deleteImage, maxSlipBytes, readImageUpload } from "../services/storage.ts";
 import { newId } from "../services/auth.ts";
 import { shortName } from "./engage.ts";
 
@@ -35,10 +38,13 @@ teamChat.get("/team-chat", requireUser, async (c) => {
   const th = await c.env.DB.prepare("SELECT seen_team, cleared_customer FROM team_threads WHERE user_id = ?")
     .bind(uid)
     .first<{ seen_team: number; cleared_customer: number }>();
-  const [msgs, state] = await Promise.all([teamMessages(c.env, uid, th?.cleared_customer), caseState(c.env, "customer", uid)]);
+  const [msgs, state] = await Promise.all([
+    teamMessages(c.env, uid, { nameOf: () => "แอดมิน", after: th?.cleared_customer }),
+    caseState(c.env, "customer", uid),
+  ]);
   if (msgs.length) await markTeamSeen(c.env, uid, "customer", lastAt(msgs));
   return c.json({
-    messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "customer" })),
+    messages: msgs,
     ...state,
     peer_seen_at: th?.seen_team ?? 0,
     now: now(),
@@ -48,10 +54,16 @@ teamChat.get("/team-chat", requireUser, async (c) => {
 teamChat.post("/team-chat/messages", requireUser, async (c) => {
   const user = c.var.user!;
   const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
-  const body = cleanTeamBody(input.body);
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
+  const said = readSaid(input, cleanTeamBody, "พิมพ์ข้อความก่อนส่ง");
+  if ("error" in said) return c.json(said, 400);
+  const { body, sticker } = said;
+  const reply = await readReplyTo(c.env, { table: "team_messages", col: "user_id", id: user.id }, input.reply_to);
+  if ("error" in reply) return c.json(reply, 400);
   const r = await postTeamMessage(c.env, user.id, "customer", user.id, body, now(), {
     topic: input.topic,
+    reply_to: reply.id,
+    sticker,
+    id: c.var.sendId,
     later: (p) => c.executionCtx.waitUntil(p),
   });
   // แจ้งแอดมินเฉพาะข้อความแรกที่ทีมยังไม่ได้อ่าน
@@ -74,17 +86,14 @@ teamChat.delete("/team-chat/chat", requireUser, async (c) => {
   return error ? c.json({ error }, 409) : c.json({ ok: true });
 });
 
-async function photo(env: AppEnv["Bindings"], userId: string, id: string) {
-  const m = await env.DB.prepare("SELECT 1 AS ok FROM team_messages WHERE id = ? AND user_id = ? AND kind = 'image'").bind(id, userId).first();
-  const obj = m && (await getSlip(env, `team/${userId}/${id}`));
-  return obj
-    ? new Response(obj.body, { headers: { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=3600" } })
-    : new Response("not found", { status: 404 });
+async function photo(c: Context<AppEnv>, userId: string, id: string) {
+  const m = await c.env.DB.prepare("SELECT 1 AS ok FROM team_messages WHERE id = ? AND user_id = ? AND kind = 'image'").bind(id, userId).first();
+  return m ? sendChatPhoto(c, `team/${userId}/${id}`) : c.text("not found", 404);
 }
 
 teamChat.get("/team-chat/ws", requireUser, (c) => openRoom(c, teamRoom(c.var.user!.id), "customer"));
 
-teamChat.get("/team-chat/photos/:id", requireUser, (c) => photo(c.env, c.var.user!.id, c.req.param("id")));
+teamChat.get("/team-chat/photos/:id", requireUser, (c) => photo(c, c.var.user!.id, c.req.param("id")));
 
 teamChat.post("/team-chat/cases/:no/rate", requireUser, async (c) => {
   const error = await rateCase(c.env, "customer", c.var.user!.id, Number(c.req.param("no")), await c.req.json<Record<string, unknown>>().catch(() => ({})));
@@ -111,11 +120,14 @@ adminTeamChat.get("/team-chats/:userId", async (c) => {
   const th = await c.env.DB.prepare("SELECT cleared_team, seen_customer FROM team_threads WHERE user_id = ?")
     .bind(u.id)
     .first<{ cleared_team: number; seen_customer: number }>();
-  const [msgs, last] = await Promise.all([teamMessages(c.env, u.id, th?.cleared_team), lastCase(c.env, "customer", u.id)]);
+  const [msgs, last] = await Promise.all([
+    teamMessages(c.env, u.id, { side: "team", nameOf: (n) => shortName(n ?? "แอดมิน"), after: th?.cleared_team }),
+    lastCase(c.env, "customer", u.id),
+  ]);
   if (msgs.length) await markTeamSeen(c.env, u.id, "team", lastAt(msgs));
   return c.json({
     user: { id: u.id, name: u.name, suspended: u.suspended_at != null },
-    messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null, mine: m.sender === "team" })),
+    messages: msgs,
     peer_seen_at: th?.seen_customer ?? 0,
     case: await caseView(c.env, last),
     now: now(),
@@ -125,9 +137,18 @@ adminTeamChat.get("/team-chats/:userId", async (c) => {
 adminTeamChat.post("/team-chats/:userId/messages", async (c) => {
   const u = await customerOf(c.env, c.req.param("userId"));
   if (!u || u.deleted_at != null) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
-  const body = cleanTeamBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
-  const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, body, now(), { later: (p) => c.executionCtx.waitUntil(p) });
+  const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const said = readSaid(input, cleanTeamBody, "พิมพ์ข้อความก่อนส่ง");
+  if ("error" in said) return c.json(said, 400);
+  const { body, sticker } = said;
+  const reply = await readReplyTo(c.env, { table: "team_messages", col: "user_id", id: u.id }, input.reply_to);
+  if ("error" in reply) return c.json(reply, 400);
+  const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, body, now(), {
+    id: c.var.sendId,
+    reply_to: reply.id,
+    sticker,
+    later: (p) => c.executionCtx.waitUntil(p),
+  });
   c.set("audit", { kind: "support", target_type: "user", target_id: u.id, detail: "ตอบลูกค้า" });
   if (r.first)
     c.executionCtx.waitUntil(
@@ -151,10 +172,10 @@ adminTeamChat.delete("/team-chats/:userId/messages/:mid", async (c) => {
     .first<{ created_at: number; kind: string }>();
   if (!m) return c.json({ error: "ไม่พบข้อความนี้" }, 404);
   if (now() - m.created_at > UNSEND_SEC) return c.json({ error: "ยกเลิกได้ภายใน 24 ชั่วโมงหลังส่ง" }, 409);
-  await c.env.DB.prepare("UPDATE team_messages SET body = ?, kind = 'unsent' WHERE id = ?")
+  await c.env.DB.prepare("UPDATE team_messages SET body = ?, kind = 'unsent', meta = NULL WHERE id = ?")
     .bind(await sealChat(c.env, UNSENT_TEXT), mid)
     .run();
-  if (m.kind === "image") c.executionCtx.waitUntil(deleteSlip(c.env, `team/${userId}/${mid}`));
+  if (m.kind === "image") c.executionCtx.waitUntil(deleteImage(c.env, `team/${userId}/${mid}`));
   c.executionCtx.waitUntil(dropNote(c.env, userId, "team_chat", m.created_at));
   c.set("audit", { kind: "support", target_type: "user", target_id: userId, detail: "ยกเลิกข้อความ" });
   await teamRoomChanged(c.env, teamRoom(userId));
@@ -177,8 +198,8 @@ adminTeamChat.post("/team-chats/:userId/photo", async (c) => {
   if (!u || u.deleted_at != null) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
   const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
   if ("error" in up) return c.json({ error: up.error }, 400);
-  const id = newId();
-  await putSlip(c.env, `team/${u.id}/${id}`, up.buf, up.type);
+  const id = c.var.sendId ?? newId();
+  await putChatPhoto(c.env, `team/${u.id}`, id, up);
   // แอปรุ่นที่ยังไม่โชว์รูปเห็นข้อความนี้แทน
   const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, "ส่งรูปให้ เปิดดูได้ในแอปเวอร์ชันล่าสุดหรือบนเว็บ", now(), { photo: id });
   c.set("audit", { kind: "support", target_type: "user", target_id: u.id, detail: "ส่งรูปให้ลูกค้า" });
@@ -194,7 +215,7 @@ adminTeamChat.post("/team-chats/:userId/photo", async (c) => {
   return c.json({ ok: true, id });
 });
 
-adminTeamChat.get("/team-chats/:userId/photos/:id", (c) => photo(c.env, c.req.param("userId"), c.req.param("id")));
+adminTeamChat.get("/team-chats/:userId/photos/:id", (c) => photo(c, c.req.param("userId"), c.req.param("id")));
 
 /** ออเดอร์ล่าสุดของลูกค้า (ปุ่ม "สถานะออเดอร์" ในแชท): รหัส ร้าน สถานะ ไม่มียอดเงิน */
 adminTeamChat.get("/team-chats/:userId/orders", async (c) => {
