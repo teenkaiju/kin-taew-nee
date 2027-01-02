@@ -109,6 +109,7 @@ struct WideOrders: View {
     var body: some View {
         let done = store.closedOrders.count
         VStack(spacing: 10) {
+            TeamPinBar()
             WideNotices(now: now)
             if let orders = store.orders, !orders.contains(where: { $0.status == "slip_review" }) { SetupCard() }
             if store.orders == nil {

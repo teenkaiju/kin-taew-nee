@@ -42,13 +42,17 @@ export async function staffShop(env: Env, shopId: string): Promise<Shop | null> 
 }
 
 export function hideShopMoney(s: Shop): Shop {
-  return { ...s, promptpay_id: "", promptpay_name: "", payshop_qr_key: null } as Shop;
+  return { ...s, promptpay_id: "", promptpay_name: "", bank_code: null, bank_account: null, bank_holder: null, payshop_qr_key: null } as Shop;
 }
 
 /** ช่องข้อมูลร้านที่พนักงานไม่เห็น (เงิน พร้อมเพย์ Token บัญชีเจ้าของ) */
 export const STAFF_HIDDEN = [
   "promptpay_id",
   "promptpay_name",
+  "pay_ways",
+  "bank_code",
+  "bank_account",
+  "bank_holder",
   "token_balance",
   "fee_overdue",
   "free_until",

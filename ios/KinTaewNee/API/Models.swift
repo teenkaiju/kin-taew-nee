@@ -117,6 +117,9 @@ struct SearchResponse: Decodable {
     let results: [FoundShop]
     let similar: [Similar]
     let suggest: [FoodSuggestion]
+    /// การ์ดโฆษณาเหนือผลค้นหา (เซิร์ฟเวอร์เลือก)
+    let ads: [Ad]?
+    struct Ad: Decodable, Hashable { let shopId: String; let related: Bool }
 }
 struct FoundShop: Decodable, Hashable { let shopId: String; let count: Int; let items: [FoundMenu] }
 struct FoundMenu: Decodable, Identifiable, Hashable {
@@ -373,6 +376,8 @@ struct OrderDetail: Decodable {
     var shopNotes: [ShopNote]? = nil
     let shop: ShopInfo
     let promptpayHint: String?
+    /// ช่องทางโอนที่ร้านเปิดไว้ (มีเฉพาะตอนยังมียอดต้องจ่าย)
+    var payTo: PayToInfo? = nil
     let refund: Refund?
     /// กินที่ร้าน: ทุกรอบของโต๊ะนี้
     let rounds: [Round]?

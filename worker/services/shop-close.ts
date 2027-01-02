@@ -150,6 +150,6 @@ export const clearPayoutHistory = (env: Pick<Env, "DB">, t: number) =>
 /** cron: ร้านที่ปิดถาวรและไม่มียอดค้างโอนคืนแล้ว → ลบพร้อมเพย์ */
 export const clearClosedShops = (env: Pick<Env, "DB">) =>
   env.DB.prepare(
-    `UPDATE shops SET promptpay_id = '', promptpay_name = '' WHERE closed_at IS NOT NULL AND promptpay_id != ''
+    `UPDATE shops SET promptpay_id = '', promptpay_name = '', bank_account = NULL, bank_holder = NULL WHERE closed_at IS NOT NULL AND promptpay_id != ''
        AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.shop_id = shops.id AND ${DUE_SQL})`
   );

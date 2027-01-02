@@ -22,12 +22,19 @@ import { useWide } from "@/lib/use-wide.ts";
 import { PhIcon, PhLoadError, Pinto, PullPinto, SlowNet } from "@/features/customer/phone/kit.tsx";
 import { OrderStatusBar } from "@/features/customer/phone/PhoneHome.tsx";
 import { useFinder } from "@/lib/finder.ts";
+import { readJson, writeJson } from "@/lib/json-store.ts";
+import { adsFor, seeAdCards, trackAdClick } from "@/lib/ad-cards.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
 import { queueText } from "@/lib/queue-text.ts";
 import { initialOf } from "@/lib/initial.ts";
 import { ShopCard, type ShopSummary } from "@/features/customer/components/ShopCard.tsx";
 import { SearchNote } from "@/features/customer/components/SearchNote.tsx";
 import { useFoodSearch } from "@/lib/food-search.ts";
+import { useHomeExtras } from "@/lib/home-extras.ts";
+import { PinBar } from "@/components/PinBar.tsx";
+import { HomePopup } from "@/features/customer/components/HomePopup.tsx";
+import { GroupStrip, groupsAt } from "@/features/customer/components/HomeGroups.tsx";
+import type { HomeSpot } from "@shared/home-extras.ts";
 
 /** หน้าแรกบนจอกว้าง โหลดเมื่อใช้ */
 const WideHome = lazy(() => import("@/features/customer/wide/WideHome.tsx"));
@@ -86,6 +93,10 @@ export default function HomePage() {
   const [sortBy, setSortBy] = useState<SortBy>("auto");
   const [showFilters, setShowFilters] = useState(false);
   const favs = useFavorites();
+  const [extras, loadExtras] = useHomeExtras();
+  /** ชุดการ์ดที่แอดมินวางตรงจุดนี้ · เลือกหมวดหรือค้นหาอยู่ = ไม่แสดง */
+  const at = (...spots: HomeSpot[]) =>
+    !cuisine && !q && shops ? spots.flatMap((x) => groupsAt(extras.groups, "home", x)).map((g) => <GroupStrip key={g.id} g={g} shops={shops} />) : null;
   // กระดิ่ง: ส่าย 600ms ครั้งเดียวเมื่อมีแจ้งเตือนใหม่ (หรือเปิดหน้ามาแล้วมีค้างอยู่)
   const bellRef = useRef<HTMLSpanElement>(null);
   const unread = me?.unread ?? 0;
@@ -188,7 +199,18 @@ export default function HomePage() {
     );
   }, [shops, q, found, filter, cuisine, loc, openOnly, favOnly, sortBy, favs.ids]);
   // การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงกับตัวกรอง ไม่เกิน AD_CARDS ร้าน) — คิดเงินเมื่อสั่งจากการ์ดนี้แล้วสำเร็จ
-  const adShops = useMemo(() => (none ? [] : shown.filter((s) => s.sponsored && s.is_open).slice(0, AD_CARDS)), [shown, none]);
+  // ค้นหาอยู่: เซิร์ฟเวอร์เลือกให้ (ร้านที่ตรงก่อน · shared/search-ads.ts)
+  const adShops = useMemo(
+    () =>
+      found
+        ? adsFor(
+            found,
+            (shops ?? []).filter((s) => filter === "all" || s.methods[filter]),
+            loc
+          ).map((s) => ({ ...s, dist: distanceTo(loc, s) }))
+        : shown.filter((s) => s.sponsored && s.is_open).slice(0, AD_CARDS),
+    [shown, found, shops, filter, loc]
+  );
   useEffect(() => seeAdCards(adShops.map((s) => s.id)), [adShops]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
   const sorting = openOnly || favOnly || sortBy !== "auto";
@@ -227,7 +249,10 @@ export default function HomePage() {
   if (wide)
     return (
       <Suspense fallback={<Loading />}>
+        <HomePopup />
         <WideHome
+          pin={<PinBar pin={extras.pin} />}
+          groups={at("top", "cats", "banner", "again", "spin", "popular")}
           openCount={shops && openCount}
           demo={demo}
           filter={filter}
@@ -264,7 +289,9 @@ export default function HomePage() {
   // ส่วนใต้หมวดหมู่
   const rest = (
     <>
+      {at("cats")}
       {!cuisine && bannerStrip}
+      {at("banner")}
       {!cuisine &&
         (againSlot === "show" ? (
           <OrderAgain list={again ?? []} />
@@ -273,7 +300,9 @@ export default function HomePage() {
             <div className="skel" style={{ height: slots?.again }} />
           </SlotHold>
         ))}
+      {at("again")}
       {!cuisine && <SpinEntry />}
+      {at("spin")}
       {popular.length > 1 && !cuisine && (
         <section className="stack" style={{ gap: 8 }}>
           <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
@@ -296,6 +325,7 @@ export default function HomePage() {
           </div>
         </section>
       )}
+      {at("popular")}
       <div className="section-head">
         <h2>{t("ร้านทั้งหมด")}</h2>
         {loc ? (
@@ -364,6 +394,7 @@ export default function HomePage() {
             </Link>
           )}
         </div>
+        <PinBar pin={extras.pin} />
         <div className="home-search-row">
           <Link href="/search" className="search">
             <PhIcon name="search" size={20} />
@@ -425,6 +456,7 @@ export default function HomePage() {
       {/* เน็ตหลุดและยังไม่มีร้าน: เลือกหมวดไปก็ไม่มีอะไรให้ดู ให้ปุ่มลองใหม่ขึ้นมาแทน */}
       {(ready || !error) && (
         <>
+          {ready && at("top")}
           <h2 className="home-h">{t("หมวดหมู่")}</h2>
           <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
             {HOME_CUISINES.map((c) => (
@@ -457,10 +489,11 @@ export default function HomePage() {
   );
   return (
     <div className="phone home-page">
-      <PullPinto onRefresh={() => Promise.all([loadShops(), loadBanners()])}>{body}</PullPinto>
+      <PullPinto onRefresh={() => Promise.all([loadShops(), loadBanners(), loadExtras()])}>{body}</PullPinto>
       <OrderStatusBar />
       <SlowNet waiting={!shops && !error} onRetry={() => loadShops()} />
       <TabBar active="home" />
+      <HomePopup />
     </div>
   );
 }
@@ -507,18 +540,6 @@ type Banner = { id: string; shop_id: string; shop_name: string; image_url: strin
 
 const FIRST_SEEN_KEY = "ktn_banner_first";
 const VIEWS_KEY = "ktn_banner_views";
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    return (JSON.parse(localStorage.getItem(key) ?? "null") as T) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-function writeJson(key: string, v: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(v));
-  } catch {}
-}
 
 /** ยอดแสดง/ยอดกดแบนเนอร์ให้ร้านดู (ไม่คิดเงิน ไม่รอผล) */
 const BANNER_EVENTS_MAX = 5;
@@ -550,35 +571,6 @@ function flushBannerViews(pending: Set<string>) {
 }
 
 const AD_CARDS = 2;
-
-/** การ์ดโฆษณาที่ขึ้นหน้าแรก: นับคนเห็นวันละครั้งต่อร้าน (ไม่คิดเงิน) */
-const SEEN_CARDS = "ktn_ad_seen";
-function seeAdCards(ids: string[]) {
-  const day = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-  const seen = readJson<{ day: string; ids: string[] }>(SEEN_CARDS, { day, ids: [] });
-  const old = seen.day === day ? seen.ids : [];
-  const fresh = ids.filter((id) => !old.includes(id));
-  if (!fresh.length) return;
-  writeJson(SEEN_CARDS, { day, ids: [...old, ...fresh] });
-  fetch("/api/ads/card-views", {
-    method: "POST",
-    keepalive: true,
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ shops: fresh }),
-  }).catch(() => {});
-}
-
-/** กดการ์ดโฆษณา: บันทึกยอดกดให้ร้านเห็น (ไม่คิดเงิน ไม่รอผล ไม่ขวางการเปิดร้าน) */
-function trackAdClick(shopId: string) {
-  fetch("/api/ads/click", {
-    method: "POST",
-    keepalive: true,
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ shopId }),
-  }).catch(() => {});
-}
 
 /**
  * แบนเนอร์โฆษณาหน้าแรก: กรอบเดียวอยู่กับที่ รูปเลื่อนเปลี่ยนอยู่ "ในกรอบ" ทุก 6 วินาที วนไม่สิ้นสุดทางเดียว

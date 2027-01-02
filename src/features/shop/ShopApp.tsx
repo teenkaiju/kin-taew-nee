@@ -57,6 +57,11 @@ export type MyShop = {
   lng: number | null;
   promptpay_id: string;
   promptpay_name: string;
+  /** วิธีรับเงินที่เปิดไว้ (shared/banks.ts) · ช่องเงินมีเฉพาะเจ้าของ */
+  pay_ways?: string;
+  bank_code?: string | null;
+  bank_account?: string | null;
+  bank_holder?: string | null;
   status: "pending" | "approved" | "changes_requested" | "rejected";
   admin_note: string | null;
   is_open: number;

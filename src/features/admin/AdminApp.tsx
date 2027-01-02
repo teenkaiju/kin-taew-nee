@@ -22,9 +22,15 @@ import AlertsPage from "./pages/AlertsPage.tsx";
 import AdminsPage from "./pages/AdminsPage.tsx";
 import SystemPage from "./pages/SystemPage.tsx";
 import PlacesPage from "./pages/PlacesPage.tsx";
+import BanksPage from "./pages/BanksPage.tsx";
 import BroadcastPage from "./pages/BroadcastPage.tsx";
 import PostsPage from "./pages/PostsPage.tsx";
 import PostEditorPage from "./pages/PostEditorPage.tsx";
+import PopupsPage from "./pages/PopupsPage.tsx";
+import PopupEditPage from "./pages/PopupEditPage.tsx";
+import PinPage from "./pages/PinPage.tsx";
+import GroupsPage from "./pages/GroupsPage.tsx";
+import GroupEditPage from "./pages/GroupEditPage.tsx";
 import InvitePage from "./pages/InvitePage.tsx";
 import TokenPromoPage from "./pages/TokenPromoPage.tsx";
 import SlipsPage from "./pages/SlipsPage.tsx";
@@ -120,6 +126,8 @@ export default function AdminApp({ path }: { path: string }) {
   const dispute = match("/admin/disputes/:id", path);
   const problem = match("/admin/problems/:id", path);
   const post = match("/admin/posts/:id", path);
+  const popup = match("/admin/popups/:id", path);
+  const group = match("/admin/groups/:id", path);
   const ad = match("/admin/ad/:kind/:id", path);
   const code = match("/admin/code/:id", path);
   const bill = match("/admin/bill/:id", path);
@@ -140,7 +148,10 @@ export default function AdminApp({ path }: { path: string }) {
     "/admin/payback": n("payback_shops"),
   };
   const bare =
-    !!(help || shop || dispute || problem || post || ad || code || bill) || path === "/admin/search" || path === "/admin/more" || path === "/admin/token-promo";
+    !!(help || shop || dispute || problem || post || popup || group || ad || code || bill) ||
+    path === "/admin/search" ||
+    path === "/admin/more" ||
+    path === "/admin/token-promo";
 
   return (
     <AdminLayout
@@ -181,6 +192,10 @@ export default function AdminApp({ path }: { path: string }) {
         <BillDetailPage key={bill.id} id={bill.id} />
       ) : post ? (
         <PostEditorPage key={post.id} id={post.id} />
+      ) : popup ? (
+        <PopupEditPage key={popup.id} id={popup.id} />
+      ) : group ? (
+        <GroupEditPage key={group.id} id={group.id} />
       ) : (
         page()
       )}
@@ -193,6 +208,12 @@ export default function AdminApp({ path }: { path: string }) {
         return <DonePage />;
       case "/admin/numbers":
         return <NumbersPage pulse={pulse} month={month} launch={todo?.launch ?? null} />;
+      case "/admin/popups":
+        return <PopupsPage />;
+      case "/admin/pin":
+        return <PinPage />;
+      case "/admin/groups":
+        return <GroupsPage />;
       case "/admin/search":
         return <SearchPage />;
       case "/admin/more":
@@ -242,6 +263,8 @@ export default function AdminApp({ path }: { path: string }) {
         return <BroadcastPage />;
       case "/admin/settings":
         return <BillingPage view="settings" />;
+      case "/admin/banks":
+        return <BanksPage />;
       case "/admin/system":
         return <SystemPage />;
       case "/admin/places":

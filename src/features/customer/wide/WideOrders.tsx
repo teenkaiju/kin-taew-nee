@@ -320,7 +320,17 @@ function Cooking({ data, reload }: { data: OrderData; reload: () => unknown }) {
       )}
       <strong role="status">{line.filter(Boolean).join(" ")}</strong>
       {o.method === "pickup" && o.pickup_code && <span className="muted">{t("รหัสรับ {0}", { 0: o.pickup_code })}</span>}
-      {rest && <PayRest orderId={o.id} rest={rest} promptpayName={data.shop.promptpay_name} onDone={reload} />}
+      {rest && (
+        <PayRest
+          orderId={o.id}
+          rest={rest}
+          promptpayName={data.shop.promptpay_name}
+          to={data.pay_to}
+          shopName={data.shop.name}
+          code={data.order.code}
+          onDone={reload}
+        />
+      )}
       {short && (
         <div className="w-note">
           {t("ยอดในสลิปไม่ตรงกับยอดออเดอร์")} {t("สลิป {0} ต้องจ่าย {1}", { 0: baht(o.slip_check!.amount_read!), 1: baht(o.total) })}

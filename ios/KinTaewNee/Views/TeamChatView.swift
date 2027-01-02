@@ -27,6 +27,7 @@ struct TeamChatView: View {
     @StateObject private var actions = ChatActions()
     @State private var stickers = false
     @State private var allPhotos = false
+    @State private var report = false
     @FocusState private var typing: Bool
 
     static let name = "ทีมงานกินแถวนี้"
@@ -48,6 +49,7 @@ struct TeamChatView: View {
                 }
             }
         }
+        .sheet(isPresented: $report) { AppReportSheet { Task { await load() } } }
         .navigationTitle(Self.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
@@ -102,7 +104,7 @@ struct TeamChatView: View {
                         if peerTyping, !asking { TypingBubble(name: Self.name) }
                         if let info, !info.open, !list.isEmpty { ClosedChatRow(deletesAt: info.deletesAt, busy: busy) { Task { await clearChat() } } }
                         if let info, !info.open { RateCaseCard(info: info, send: { s, n in Task { await rate(info.no, s, n) } }, busy: busy).id("rate\(info.no)") }
-                        if asking, let help { HelpMenuView(topics: help) { topic = $0 }.id("help") }
+                        if asking, let help { HelpMenuView(topics: help) { if $0 == "app" { report = true } else { topic = $0 } }.id("help") }
                     } else if error == nil {
                         ProgressView().padding(.top, 80)
                     }

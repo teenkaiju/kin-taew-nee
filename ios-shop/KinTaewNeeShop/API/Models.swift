@@ -136,6 +136,11 @@ struct MyShop: Decodable, Hashable {
     let lng: Double?
     let promptpayId: String?
     let promptpayName: String?
+    /// วิธีรับเงินที่เปิดไว้ qr,number,bank (shared/banks.ts) · เจ้าของเท่านั้น
+    let payWays: String?
+    let bankCode: String?
+    let bankAccount: String?
+    let bankHolder: String?
     let status: String
     let adminNote: String?
     @Flag var isOpen: Bool
@@ -837,7 +842,7 @@ struct PayoutHistoryResponse: Decodable {
                 let s = [name, tail.map { "ลงท้าย \($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
                 return s.isEmpty ? "—" : s
             }
-            return "\(side(oldName, oldTail)) → \(side(newName, newTail))"
+            return (kind == "bank" ? "บัญชีธนาคาร " : "") + "\(side(oldName, oldTail)) → \(side(newName, newTail))"
         }
     }
     let changes: [Change]

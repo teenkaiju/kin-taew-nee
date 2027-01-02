@@ -60,6 +60,7 @@ export default function SupportPage() {
   });
   const [tab, setTab] = useState<Tab>("all");
   const [box, setBox] = useState<Box>("open");
+  const [appOnly, setAppOnly] = useState(false);
   const [score, setScore] = useState<{ avg: number | null; count: number }>();
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -127,7 +128,8 @@ export default function SupportPage() {
   ].sort((a, b) => b.at - a.at);
   const waiting = (side?: Room["side"]) => rooms.filter((r) => r.unread > 0 && (!side || r.side === side)).length;
   const inTab = rooms.filter((r) => tab === "all" || r.side === tab);
-  const shown = inTab.filter((r) => inBox(r, box));
+  const appCases = inTab.filter((r) => inBox(r, box) && r.case_topic === "app");
+  const shown = appOnly ? appCases : inTab.filter((r) => inBox(r, box));
   const [side, id] = open ? [open.slice(0, open.indexOf(":")), open.slice(open.indexOf(":") + 1)] : [];
   const gone = () => {
     setOpen(null);
@@ -184,7 +186,13 @@ export default function SupportPage() {
               }}
             />
           </div>
-          <BoxPills box={box} onChange={setBox} rows={inTab} />
+          <BoxPills box={box} onChange={setBox} rows={inTab}>
+            {(appOnly || appCases.length > 0) && (
+              <button type="button" className={appOnly ? "on" : ""} aria-pressed={appOnly} onClick={() => setAppOnly(!appOnly)}>
+                {t("แอปมีปัญหา")} {appCases.length}
+              </button>
+            )}
+          </BoxPills>
           <ul className="adm-picks" aria-label={t("ห้องแชท")}>
             {shown.length === 0 && <li className="empty">{box === "open" ? t("ไม่มีเคสที่เปิดอยู่") : t("ยังไม่มีเคสที่ปิดแล้ว")}</li>}
             {shown.map((r) => (

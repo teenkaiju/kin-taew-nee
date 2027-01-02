@@ -8,6 +8,11 @@ struct HomeView: View {
     @EnvironmentObject private var finder: Finder
     @Environment(\.screen) private var screen
     @EnvironmentObject private var chrome: TabChrome
+    @ObservedObject private var extras = HomeExtras.shared
+    /// หน้าที่แถบปักหมุดพาไป
+    @State private var jump: Route?
+    /// แถบปักหมุดเลื่อนพ้นขอบบนแล้ว: ย่อเหลือบรรทัดเดียวติดขอบ
+    @State private var pinGone = false
     /// แผงกรองใต้ชิปวิธีรับ (มือถือ)
     @State private var filtering = false
 
@@ -56,6 +61,7 @@ struct HomeView: View {
     var body: some View {
         base
         .sheet(isPresented: $showLogin) { LoginView() }
+        .navigationDestination(item: $jump) { RoutePage(route: $0) }
         .fullScreenCover(isPresented: $naming) { PlacePinPage(loc: loc) }
         .sensoryFeedback(.selection, trigger: cuisine)
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids) { old, new in abs(old.count - new.count) == 1 }
@@ -65,18 +71,24 @@ struct HomeView: View {
         // คิดรายการครั้งเดียวต่อการวาด 1 รอบ (เดิมกรอง+เรียง+คิดระยะซ้ำหลายรอบ)
         let list = shown
         return ScrollView {
-            PintoPull()
+            PintoPull().zIndex(1)
             VStack(alignment: .leading, spacing: 22) {
                 header
                 if session.user?.isDemo == true {
                     NoteBox(text: "คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", tone: .warn).padding(.horizontal)
                 }
                 // หมวดหมู่มาก่อนแบนเนอร์ · ค้นหาอยู่ที่หน้าค้นหา
+                groups("top")
                 cuisineRow.padding(.top, -8)
+                groups("cats")
                 PromoCarousel(banners: openBanners)
+                groups("banner")
                 if cuisine == nil, !mine.again.isEmpty { OrderAgainRow(list: mine.again).padding(.horizontal) }
+                groups("again")
                 Button { chrome.select?(1) } label: { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
+                groups("spin")
                 if cuisine == nil && !popular.isEmpty { popularRow }
+                groups("popular")
                 shopList(list)
             }
             .padding(.top, 8)
@@ -91,12 +103,31 @@ struct HomeView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             Color.clear.frame(height: 0).background(Theme.bgSoft)
         }
+        .overlay(alignment: .top) {
+            if pinGone, let pin = extras.pin { PinBar(pin: pin, one: true, go: go).padding(.horizontal).padding(.top, 4).transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.15), value: pinGone)
         .refreshable { await PintoPull.hold { await load() } }
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
                 SlowNetBar(waiting: shops == nil && error == nil) { await load() }
                 OrderStatusBar()
             }
+        }
+    }
+
+    /// ชุดการ์ดที่แอดมินวางตรงจุดนี้ · เลือกหมวดอยู่ = ไม่แสดง
+    @ViewBuilder private func groups(_ spots: String...) -> some View {
+        if cuisine == nil, let shops {
+            ForEach(spots.flatMap { extras.at("home", $0) }) { GroupStrip(group: $0, shops: shops, tab: chrome.select) }
+        }
+    }
+
+    private func go(_ target: HomeTarget) {
+        switch target {
+        case .route(let r): jump = r
+        case .tab(let i): chrome.select?(i)
+        case .none: break
         }
     }
 
@@ -165,6 +196,10 @@ struct HomeView: View {
                         .foregroundStyle(Theme.onInk)
                 }
             }
+            if let pin = extras.pin {
+                PinBar(pin: pin, go: go)
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { pinGone = $0 }
+            }
             phoneSearch
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -180,7 +215,7 @@ struct HomeView: View {
 
     private var greeting: String {
         let open = shops?.filter(\.isOpen).count ?? 0
-        return shops == nil ? "วันนี้กินอะไรดี?" : open > 0 ? "วันนี้กินอะไรดี? เปิดอยู่ \(open) ร้าน" : "ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้"
+        return shops == nil ? "ร้านแถวนี้" : open > 0 ? "ร้านแถวนี้ เปิดอยู่ \(open) ร้าน" : "ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้"
     }
 
     private var filtered: Bool { openOnly || favOnly || sortBy != "auto" }
@@ -364,7 +399,7 @@ struct HomeView: View {
             // (รูปบนการ์ดย่อแล้วจึงไม่กินหน่วยความจำ · ถ้าร้านเกินหลักร้อยค่อยแบ่งหน้า)
             let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 340, spacing: 12, most: 3)) : AnyLayout(VStackLayout(spacing: 12))
             layout {
-                ForEach((searching && found?.isEmpty != false ? [] : adShops(shown)).map { s in AdSlot(shop: s) }) { slot in
+                ForEach((searching ? found?.adShops(shops ?? [], loc: loc) ?? [] : adShops(shown)).map { s in AdSlot(shop: s) }) { slot in
                     FoundShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), hit: nil, fav: favorites.ids.contains(slot.shop.id), ad: true) {
                         if session.isLoggedIn { favorites.toggle(slot.shop.id) } else { showLogin = true }
                     }
@@ -404,6 +439,7 @@ struct HomeView: View {
 
     private func load() async {
         error = nil
+        async let more: Void = extras.load()
         async let b: BannersResponse? = try? APIClient.shared.fetch("/banners", keep: true)
         do {
             var list: [ShopSummary] = try await APIClient.shared.fetch("/shops", as: ShopsResponse.self, keep: true).shops
@@ -421,6 +457,7 @@ struct HomeView: View {
         if seen != first { seen = first }
         if next.contains(where: { dice[$0.id] == nil }) { dice.merge(Self.roll(next)) { old, _ in old } }
         if banners != next { banners = next }
+        await more
     }
 
     private static func roll(_ list: [Banner]) -> [String: Double] {
@@ -455,6 +492,7 @@ extension HomeView {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     if session.user?.isDemo == true { NoteBox(text: "คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", tone: .warn) }
+                    if let pin = extras.pin { PinBar(pin: pin, go: go) }
                     wideHead
                     if !searching {
                         if !screen.roomy { wideExtras }
@@ -463,6 +501,7 @@ extension HomeView {
                             PromoCarousel(banners: openBanners, height: 138).padding(.horizontal, -16).frame(maxWidth: .infinity)
                         }
                         if !screen.roomy, !mine.again.isEmpty { OrderAgainRow(list: mine.again) }
+                        groups("top", "cats", "banner", "again", "spin", "popular")
                     }
                     shopList(list).padding(.horizontal, -16)
                 }
@@ -519,7 +558,7 @@ extension HomeView {
 }
 
 /// ช่องการ์ดโฆษณา (id แยกจากการ์ดปกติของร้านเดียวกัน)
-private struct AdSlot: Identifiable {
+struct AdSlot: Identifiable {
     let shop: ShopSummary
     var id: String { "ad-" + shop.id }
 }
@@ -697,6 +736,7 @@ struct PromoCarousel: View {
     @State private var index = 0
     /// แบนเนอร์ที่ขึ้นในกรอบแล้วแต่ยังไม่ได้ส่งยอดแสดง
     @State private var pending: Set<String> = []
+    @Environment(\.scenePhase) private var phase
     private let timer = Timer.publish(every: 6, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -741,6 +781,8 @@ struct PromoCarousel: View {
                 }
                 .onAppear { if let first = banners.first { Ads.noteFirstSeen(first.id) } }
                 .onDisappear { Ads.flushViews(pending); pending = [] }
+                // พับหรือปิดแอปจากหน้านี้: ส่งยอดที่ค้างก่อน (แบนเนอร์เลื่อนเร็วกว่าเวลาที่รอรวมยอด)
+                .onChange(of: phase) { _, now in if now != .active { Ads.flushViews(pending); pending = [] } }
                 .onChange(of: banners.map(\.id)) { _, ids in
                     if index >= ids.count { index = 0 }
                     if let first = ids.first { Ads.noteFirstSeen(first) }

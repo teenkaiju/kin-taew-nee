@@ -449,8 +449,13 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shops/:id/slots` 🌐 | | `slots[]{at, left}` ช่วงเวลานัดรับที่เลือกได้ | |
 | `GET /shops/:id/codes` 🌐 | | `codes[]{code, description, audience, ends_at, left}` โค้ดที่ร้านเปิดให้เห็น | |
 | `GET /shops/:id/reviews` 🌐 | `?tag=` ป้ายเดียว เช่น `tasty` | `reviews[]{id, name, rating, body, tags[], reply, team_reply, created_at, menu, menu_more}` ล่าสุด 30 รายการ · `name` ปิดไว้เหลือตัวแรก (`ก***`) · `menu` เมนูหลักที่สั่ง `menu_more` จำนวนเมนูที่เหลือ · `summary{stars[5], tags{}}` นับทุกรีวิว (`stars[0]` = 1 ดาว) · `recommended[]{id, reviews}` เมนูแนะนำจากออเดอร์ 4–5 ดาว (`reviews: 0` = ยังไม่มีรีวิว เป็นเมนูขายดี) | |
-| `GET /search` 🌐 | `?q=` ไม่เกิน 60 ตัว | `results[]{shop_id, count, items[], named, score}` เรียงแล้ว · `similar[]` เมื่อไม่เจอ · `suggest[]{text, kind, shops}` · `query{text, fixed}` · `items[]` แบบเดิม | |
+| `GET /search` 🌐 | `?q=` ไม่เกิน 60 ตัว | `results[]{shop_id, count, items[], named, score}` เรียงแล้ว · `similar[]` เมื่อไม่เจอ · `suggest[]{text, kind, shops}` · `query{text, fixed}` · `items[]` แบบเดิม · `ads[]{shop_id, related}` ร้านโฆษณาเหนือผลค้นหา ต้องมีป้าย "โฆษณา" ข้ามร้านที่ปิดหรือส่งไม่ถึง | |
 | `GET /spin/menu` 🌐 | | `items[]{id, name, price, image_url, shop_id, shop_name}` สำหรับวงล้อสุ่มเมนู | |
+| `GET /home/extras` 🌐 | | `pin` แถบปักหมุดหรือ `null`: `{id, level, title, body, target, closable, until}` `level` = `info` `warn` `urgent` · `groups[]` ชุดการ์ดที่ขึ้นตอนนี้ทุกหน้า: `{id, kind, title, sub, cover, image_url, color, page, spot, ad, ends_at, tag, shop_ids[], tiles[]}` · จับ `shop_ids` กับ `GET /shops` เอง แสดงเฉพาะร้านที่เปิด เหลือน้อยกว่า 2 = ซ่อน · `target` `shop:ID` `group:ID` `find:คำ` `codes` `spin` `search` `orders` `invite` หรือว่าง · ไม่รู้จัก = ข้าม | |
+| `GET /home/groups/:id` 🌐 | `id` = ชุด หรือ `free` `code` `new` `rating` | `group` ช่องเดียวกับด้านบน | 404 ชุดหมดเวลา |
+| `GET /home/popups` 🌐 | | `popups[]{id, kind, layout, image_url, title, body, cta, target, often}` ที่คนนี้มีสิทธิ์เห็น · แอปเลือก 1 อันต่อวันและจำในเครื่องเอง (`shared/home-extras.ts` `pickPopup`) | |
+| `POST /home/seen` 🌐 | `{ id, tap? }` | นับคนเห็น/คนกด คนละครั้งต่ออัน | |
+| `GET /status` 🌐 | `?app=shop` = ขอแถบปักหมุดของแอปร้านด้วย | `maintenance{on, note, until}` · `pin` เฉพาะแอปร้าน | |
 | `GET /banners` 🌐 | | `banners[]{id, shop_id, shop_name, image_url, weight, new_shop}` `weight` = โอกาสขึ้นก่อน | |
 | `POST /ads/banner-events` 🌐 | `views[]` รหัสแบนเนอร์ที่เห็น (ไม่เกิน 5) · `tap` รหัสที่แตะ | 204 | 400 |
 | `POST /ads/card-views` 🌐 | `shops[]` รหัสร้านของการ์ดโฆษณาที่ขึ้นจอ (ไม่เกิน 5) | 204 | 400 |
@@ -472,6 +477,9 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 |---|---|---|---|
 | `POST /quote` 🌐 | ตะกร้า (ข้างล่าง) | `subtotal` `delivery_fee` `free_delivery` `next_free_at` `distance_m` · `discount` จากโค้ด `discount_code` `discount_error` โค้ดใช้ไม่ได้เพราะอะไร · `promo_discount` `promos[]{id, name, amount}` · `platform_discount` · `total` | 400 ร้านปิด เมนูหมด ไม่ถึงขั้นต่ำ ไกลเกิน · `needsPin: true` = ยังไม่ปักหมุด · `distanceM` = ระยะที่ไกลเกิน |
 | `POST /orders` | ตะกร้า | `id` `code` เลขที่ลูกค้าเห็น | 400 เหมือน `/quote` หรือโค้ดใช้ไม่ได้ · 403 + `needs` · 403 `blocked_by_shop` · 409 ช่วงนัดรับเต็ม โค้ดหมด |
+| `GET /orders/:id/qr` | | `payload` ข้อความทำ QR · `amount` · แอปวาด QR และกรอบ Thai QR เอง | 410 QR หมดอายุ |
+| `GET /orders/:id/pay-to` | | `pay_to` ช่องทางโอนที่ร้านเปิดไว้ หรือ `null` เมื่อไม่มียอดต้องจ่าย: `ways[]` (`qr` `number` `bank` ไม่รู้จัก = ข้าม) · `qr_name` · `promptpay{no, show, name}` · `bank{code, bank, logo_url, no, show, name}` · มากับ `GET /orders/:id` ด้วย | 404 |
+| `GET /banks` 🌐 | | `banks[]{code, name, listed, logo_url}` · `marks{thaiqr, promptpay, qricon}` รูปบนกรอบ QR (`null` = ใช้ตัวหนังสือ) · `updated_at` · จำไว้ในเครื่องได้ | |
 | `GET /orders/:id/qr.svg` | | รูป QR พร้อมเพย์ (SVG) เมื่อ `status = pending_payment` | 410 QR หมดอายุ |
 | `POST /orders/:id/new-qr` | | `qr_expires_at` (ยังไม่หมดอายุ = เวลาเดิม) | 409 `order_too_old` `shop_closed` `item_gone` หรือขอไม่ได้แล้ว |
 | `POST /orders/:id/slip` | multipart `file` `qr?` `text?` | `status: "slip_review"` · `check` ผลอ่านสลิปไว้แสดง (`verdict` `amount_expected` `amount_read` `needs_shop_confirm` …) | 400/422 รูปหรือ QR ใช้ไม่ได้ · 409 สลิปใช้กับออเดอร์นี้ไม่ได้ หรือแนบไม่ได้แล้ว · แสดง `error` ตามที่ได้ |
@@ -493,7 +501,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `pickupAt?` | เวลา | นัดรับ ใช้ค่า `at` จาก `/shops/:id/slots` · ไม่ส่ง = เร็วที่สุด |
 | `tableLabel?` `tableSession?` | ข้อความ | กินที่ร้าน: โต๊ะ และรหัสรอบโต๊ะที่แอปสร้างเอง (สั่งเพิ่มหลายรอบ) |
 | `discountCode?` | ข้อความ | โค้ดร้าน รหัสชวน หรือโค้ดรางวัล 1 โค้ดต่อออเดอร์ |
-| `sendDiet?` `fromAd?` | ใช่/ไม่ใช่ | ส่งข้อมูลการกินให้ร้าน · เข้าร้านจากการ์ดโฆษณา |
+| `sendDiet?` `fromAd?` `savePhone?` | ใช่/ไม่ใช่ | ส่งข้อมูลการกินให้ร้าน · เข้าร้านจากการ์ดโฆษณา · ลูกค้าติ๊ก "จำเบอร์นี้ไว้ใช้ครั้งหน้า" (จำเมื่อสั่งสำเร็จ) |
 
 ## ออเดอร์ของฉัน
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |
@@ -560,6 +568,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shops/:id/ask/ws` | WebSocket | | |
 | `POST /shops/:id/ask/report` | `reason` | `ok` | 400 |
 | `GET /team-chat` | | `messages[]{id, sender, kind, body, author_name, mine, created_at}` · `case{no, topic, title, open, opened_at, closed_at, deletes_at, can_rate, stars, note}` หรือ `null` · `help[]` คำถามที่พบบ่อย · `peer_seen_at` `now` | |
+| `POST /team-chat/photo` | รูปใน `file` ไม่เกิน 3 MB (`thumb` `w` `h` ไม่บังคับ) · `?topic=` เหมือนข้อความ | `id` | 400 |
 | `POST /team-chat/messages` | `body` ไม่เกิน 1,000 ตัว · `topic?` เรื่องที่ถาม (รหัสจาก `help[]`) · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 400 |
 | `GET /team-chat/photos/:id` | | รูปที่ทีมงานส่ง | 404 |
 | `GET /team-chat/ws` | WebSocket | | |
@@ -573,6 +582,9 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |
 |---|---|---|---|
 | `GET /account/summary` | `?month=YYYY-MM` | `month` `orders` `spent` `avg` `prev_spent` `weekly[]` `top_shops[]` `top_menu` `usual_hour` | |
+| `GET /account/phone` | | `phone` เบอร์ที่ลูกค้าให้จำไว้ หรือ `null` | |
+| `PUT /account/phone` | `phone` มือถือ 10 หลัก (06 08 09) | `phone` | 400 |
+| `DELETE /account/phone` | | `ok` | |
 | `GET /account/diet` | | `diet{allergies[], spice, diets[], note}` | |
 | `PUT /account/diet` | ช่องใน `diet` (ส่งทั้งชุด) · `spice` `none` `mild` `normal` `hot` หรือ `null` | `diet` ที่บันทึก | |
 | `GET /account/notify-prefs` | | `prefs{order, chat, daily_spin, review, fav_open, promo}` | |
@@ -633,7 +645,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 ช่องหลักใน `shop`: `id` `name` `status` (`pending` `changes_requested` `approved` …) `admin_note` · เปิดไหม `open_state` (`open` `paused` `closed`) `is_open` `opens_at` `closed_until` `hours` `closures[]` `hold` · `accept_pickup` `accept_delivery` `accept_dinein` · คิว `prep_minutes` `queue_minutes` `queue_auto` `slot_capacity` `busy_extra_min` `busy_until` `delivery_pause_until` · `delivery_config` · `payshop_*` · `food_groups[]` · ช่องเรื่องเงิน (`promptpay_*` `token_balance` `fee_overdue`) ส่งให้เจ้าของเท่านั้น พนักงานไม่ได้ช่องเหล่านี้เลย
 
-`PATCH /shop` รับ: `name` `description` `phone` `lat` `lng` `cuisine` `food_groups` (ไม่เกิน 3 หรือ `null`) · `open_state` `open` `paused` `closed` · `hours{auto, days}` · `closures[]{from, to, note?, at?, only?, ahead?}` · `accept_pickup` `accept_delivery` `accept_dinein` · `prep_minutes` 1–120 · `queue_minutes` 1–30 · `queue_auto` · `slot_capacity` 0–50 · `delivery_config{min_order, fee_tiers[]{up_to_km, fee}, rules[]{type, min_subtotal, discount?}}` · `payshop_enabled` `payshop_pickup` `payshop_dinein` · `promptpay_id` `promptpay_name`
+`PATCH /shop` รับ: `pay_ways[]` (`qr` `number` `bank` อย่างน้อย 1) · `bank_code` `bank_account` `bank_holder` (เจ้าของเท่านั้น) · `name` `description` `phone` `lat` `lng` `cuisine` `food_groups` (ไม่เกิน 3 หรือ `null`) · `open_state` `open` `paused` `closed` · `hours{auto, days}` · `closures[]{from, to, note?, at?, only?, ahead?}` · `accept_pickup` `accept_delivery` `accept_dinein` · `prep_minutes` 1–120 · `queue_minutes` 1–30 · `queue_auto` · `slot_capacity` 0–50 · `delivery_config{min_order, fee_tiers[]{up_to_km, fee}, rules[]{type, min_subtotal, discount?}}` · `payshop_enabled` `payshop_pickup` `payshop_dinein` · `promptpay_id` `promptpay_name`
 
 ## ออเดอร์ของร้าน
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |

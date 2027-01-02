@@ -102,6 +102,7 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
     db.prepare(`UPDATE refunds SET slip_key = NULL WHERE order_id IN (${free})`).bind(userId),
     db.prepare("DELETE FROM slip_strikes WHERE customer_id = ?").bind(userId),
     db.prepare("DELETE FROM favorites WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM home_seen WHERE viewer = ?").bind(`u:${userId}`),
     db.prepare("DELETE FROM favorite_menus WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM saved_addresses WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM saved_codes WHERE user_id = ?").bind(userId),

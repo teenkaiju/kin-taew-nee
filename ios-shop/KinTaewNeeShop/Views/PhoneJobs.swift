@@ -57,6 +57,7 @@ struct PhoneJobs: View {
                 .accessibilityLabel("บัญชี \(name)")
             }
             PhoneScroll(refresh: { await list.load() }) {
+                TeamPinBar()
                 DutyCard()
                 if let jobs = list.data?.jobs {
                     ErrorBanner(message: list.error)

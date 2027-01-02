@@ -21,6 +21,9 @@ import { bkkYmd, closureOn, methodsOff, parseClosures, partClosureAt } from "../
 import { unseal } from "../lib/vault.ts";
 import { getSlip, thumbKeys } from "../services/storage.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
+import { payTo } from "../services/pay-ways.ts";
+import { bankList } from "../services/banks.ts";
+import { mobileOf, savePhone } from "../services/saved-phone.ts";
 import { markAdOrder, markBannerOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { chatGate } from "./engage.ts";
@@ -156,6 +159,12 @@ async function openSlots(env: AppEnv["Bindings"], raw: Shop, t: number) {
   return pickupSlots(shop, t, shop.slot_capacity ?? 0, taken).filter((x) => !partClosureAt(off, x.at) && !methodsOff(off, x.at).includes("pickup"));
 }
 
+/** รายชื่อธนาคาร โลโก้ และเครื่องหมายบนกรอบ QR (สาธารณะ) */
+customer.get("/banks", async (c) => {
+  c.header("Cache-Control", "public, max-age=300");
+  return c.json(await bankList(c.env));
+});
+
 // รูปร้าน/เมนู (สาธารณะ แคชได้นาน เพราะชื่อไฟล์เป็น hash)
 customer.get("/img/*", async (c) => {
   const key = c.req.path.replace(/^\/api\/img\//, "");
@@ -230,6 +239,9 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   const saved = await saveOrder(c.env, { input, cart: r, user, phone, pickupAt, t });
   if (!saved) return c.json({ error: "โค้ดนี้มีคนใช้ครบแล้ว" }, 409);
   const { id, code, free } = saved;
+  // ลูกค้าติ๊ก "จำเบอร์นี้ไว้ใช้ครั้งหน้า" · จำเมื่อสั่งสำเร็จเท่านั้น พลาดก็ไม่กระทบออเดอร์
+  const keep = input.savePhone === true && !user.is_demo ? mobileOf(phone) : null;
+  if (keep) c.executionCtx.waitUntil(savePhone(c.env, user.id, keep).catch((e) => console.error("save phone", String(e))));
   // กดแบนเนอร์ร้านนี้มาวันนี้ = คนที่สั่งจากแบนเนอร์ (สถิติอย่างเดียว ไม่คิดเงิน)
   c.executionCtx.waitUntil(
     deviceOf(c)
@@ -589,6 +601,11 @@ customer.get("/orders/:id", requireUser, async (c) => {
   // ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total) · ออเดอร์จบแล้ว: ที่ยังไม่จ่ายปิดไปแล้ว ไม่นับเป็นยอด
   const ended = ["completed", "cancelled", "rejected"].includes(order.status);
   const extras_total = extraRows.reduce((n, e) => n + (inTotal(e) && !(ended && e.status === "accepted") ? e.amount : 0), 0);
+  const owes =
+    found.role === "customer" &&
+    ((order.pay_method !== "payshop" && ["pending_payment", "awaiting_slip"].includes(order.status)) ||
+      !!restOwed(order) ||
+      (!ended && extraRows.some((e) => e.status === "accepted")));
   // รูปตอนส่งถึงอยู่ในแชท: แชทปิดแล้วเปิดรูปไม่ได้ จึงไม่ส่งรหัสรูป
   if (order.delivered_photo && (await chatGate(c.env, order)).closed) order.delivered_photo = null;
   return c.json({
@@ -604,10 +621,21 @@ customer.get("/orders/:id", requireUser, async (c) => {
     shop_notes: notesOfOrder(notes),
     rounds,
     shop: { id: shop.id, name: shop.name, phone: shop.phone, promptpay_name: shop.promptpay_name, lat: shop.lat ?? null, lng: shop.lng ?? null },
+    /** ช่องทางโอนที่ร้านเปิดไว้ · มีเฉพาะตอนที่ลูกค้ายังมียอดต้องจ่าย */
+    ...(owes ? { pay_to: await payTo(c.env, shop) } : {}),
     chat_unread,
     extras_total,
     promptpay_hint: (promptpay ?? "").replace(/\D/g, "").replace(/^(\d*)(\d{4})$/, (_m: string, a: string, b: string) => "x".repeat(a.length) + b),
   });
+});
+
+/** แอปวาด QR เอง (กรอบ Thai QR และรูปที่บันทึก) */
+customer.get("/orders/:id/qr", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  if (found.order.status !== "pending_payment" || found.order.pay_method === "payshop") return c.json({ error: "QR หมดอายุ" }, 410);
+  c.header("Cache-Control", "private, no-store");
+  return c.json({ payload: await unseal(c.env, found.order.qr_payload), amount: found.order.total });
 });
 
 customer.get("/orders/:id/qr.svg", requireUser, async (c) => {
@@ -616,6 +644,18 @@ customer.get("/orders/:id/qr.svg", requireUser, async (c) => {
   if (found.order.status !== "pending_payment" || found.order.pay_method === "payshop") return c.text("QR หมดอายุ", 410);
   const svg = renderSVG((await unseal(c.env, found.order.qr_payload))!, { ecc: "M", border: 2 });
   return c.body(svg, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" });
+});
+
+/** ช่องทางโอนของออเดอร์นี้ (การ์ดเก็บเงินเพิ่มในแชท) · ไม่มียอดต้องจ่ายแล้ว = null */
+customer.get("/orders/:id/pay-to", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop } = found;
+  c.header("Cache-Control", "private, no-store");
+  const ended = ["completed", "cancelled", "rejected"].includes(order.status);
+  const open = !ended && (await c.env.DB.prepare("SELECT 1 FROM order_extras WHERE order_id = ? AND status = 'accepted' LIMIT 1").bind(order.id).first());
+  const owes = (order.pay_method !== "payshop" && ["pending_payment", "awaiting_slip"].includes(order.status)) || !!restOwed(order) || !!open;
+  return c.json({ pay_to: owes ? await payTo(c.env, shop) : null });
 });
 
 /** QR หมดอายุและยังไม่ได้โอน: ขอ QR ใหม่ในออเดอร์เดิม อายุเท่าเดิม ราคาเดิม (เจ้าของอนุมัติ 26 ธ.ค. 2569)

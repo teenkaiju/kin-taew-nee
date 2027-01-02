@@ -65,8 +65,8 @@ for (const width of [320, 390, 834, 1440])
     await shop.getByRole("button", { name: "ส่ง QR 35฿ ในแชท" }).click();
     await expect(shop.getByText("รอลูกค้าจ่าย")).toBeVisible();
     await shot(shop, "shop-7-charge-card");
-    await expect(customer.getByText(/^พร้อมเพย์ของ/)).toBeVisible();
-    await customer.getByText(/^พร้อมเพย์ของ/).scrollIntoViewIfNeeded();
+    await expect(customer.getByText("ชื่อบัญชี", { exact: true })).toBeVisible();
+    await customer.getByText("ชื่อบัญชี", { exact: true }).scrollIntoViewIfNeeded();
     await shot(customer, "customer-2-charge");
     await customer.getByRole("button", { name: "ไม่จ่าย" }).click();
     await shot(customer, "customer-3-decline");

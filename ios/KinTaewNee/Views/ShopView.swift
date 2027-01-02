@@ -61,6 +61,7 @@ struct ShopView: View {
 
     private var framed: some View {
         page
+        .notePage("ร้าน")
         .navigationTitle(data?.shop.name ?? "ร้าน")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)

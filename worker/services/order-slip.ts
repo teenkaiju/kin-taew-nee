@@ -2,6 +2,7 @@
  * ลูกค้าแนบสลิปของออเดอร์ · ลำดับ: กันสลิปซ้ำ → ตรวจ → บันทึกเข้าคิว → แจ้งร้านและลูกค้า
  * ตัวรับคำขออยู่ใน routes/customer.ts · ข้อความแจ้งร้านอยู่ใน lib/order-slip-note.ts
  */
+import { payeeNames } from "./pay-ways.ts";
 import { amountMatches } from "../../shared/slip-amount.ts";
 import { withBank } from "../../shared/slip-bank.ts";
 import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
@@ -66,7 +67,7 @@ async function claimSlip(env: Env, { order, slip }: Job, t: number) {
 /** เทียบทุกอย่างที่อ่านได้จากสลิป แล้วถามธนาคารถ้าร้านเปิดไว้ · printedOk = ยอดบนรูป (ไม่ใช่ยอดที่ธนาคารตอบ) ตรงกับออเดอร์ */
 async function judge(env: Env, { order, shop, slip, payer }: Job, date: string | null, reused: boolean, t: number) {
   const late = t > order.qr_expires_at;
-  const names = { payee: shop.promptpay_name, shopName: shop.name };
+  const names = { payee: payeeNames(shop), shopName: shop.name };
   // ยอดเงินบนรูปสลิป (QR ไม่มียอด จึงอ่านจากรูป) · อ่านไม่ได้ = null
   // เครื่องลูกค้าอ่านตัวหนังสือมาให้แล้ว (OCR) ก็ไม่ต้องใช้ AI · แอปที่ยังไม่ส่ง text มา = อ่านด้วย Workers AI เหมือนเดิม
   const { amount, text } = slip.text ? readSlipText(slip.text, { qr: slip.qr, ...names }) : await readSlip(env, slip.buf, slip.type);

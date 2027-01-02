@@ -23,6 +23,10 @@ struct RootView: View {
     private var opening: Bool { !waited && !(session.loaded && (chrome.homeReady || gate != nil || tab != 0)) }
     /// หน้าที่เปิดจากปุ่มบนแจ้งเตือนสด
     @State private var linked: Route?
+    /// หน้าต่างกลางจอหลังเปิดแอป (HomeExtras.popup)
+    @State private var popup: (HomePopup, UIImage?)?
+    /// อยู่หน้าแรกจริง ๆ ไม่มีหน้าอื่นบังหรือซ้อน
+    private var atHome: Bool { session.loaded && gate == nil && !opening && tab == 0 && linked == nil && !chrome.hidden(0) }
     @Environment(\.openURL) private var openURL
     @EnvironmentObject private var cart: CartStore
 
@@ -40,6 +44,7 @@ struct RootView: View {
 
     /// แตะวิดเจ็ต
     private func open(_ link: WidgetLink) {
+        HomeExtras.shared.fromLink = true
         switch link {
         case .home: linked = nil; tab = 0
         case .spin: linked = nil; tab = 1
@@ -58,6 +63,23 @@ struct RootView: View {
         .environmentObject(finder)
         .environmentObject(loc)
         .sensoryFeedback(.selection, trigger: tab)
+        .overlay {
+            if let (p, image) = popup {
+                HomePopupView(popup: p, image: image) { target in
+                    switch target {
+                    case .route(let r): linked = r
+                    case .tab(let i): tab = i
+                    case .none: break
+                    }
+                } close: { withAnimation(.easeIn(duration: 0.18)) { popup = nil } }
+                .transition(.opacity)
+            }
+        }
+        .task(id: atHome) {
+            guard atHome, let got = await HomeExtras.shared.popup(), atHome else { return }
+            HomeExtras.shared.shown(got.0)
+            popup = got
+        }
         .overlay { if opening { SplashView().transition(.opacity) } }
         .animation(.easeOut(duration: 0.25), value: opening)
         .task {
@@ -76,6 +98,7 @@ struct RootView: View {
         .onChange(of: gate, initial: true) { _, g in if let g { lastGate = g } }
         // ปุ่มบน Dynamic Island และหน้าจอล็อก
         .onOpenURL { url in
+            HomeExtras.shared.fromLink = true
             if let link = WidgetLink(url) { return open(link) }
             switch LiveLink(url) {
             case .page(let route)?: linked = route

@@ -25,7 +25,8 @@ private struct PhoneShop: View {
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var session: Session
     @State private var codes: [PublicCode] = []
-    @State private var copied: String?
+    /// เมนูที่มีในตะกร้าแล้วและถูกแตะซ้ำ
+    @State private var again: MenuItem?
     /// เลื่อนพ้นรูปร้านแล้ว: ขึ้นแถบชื่อร้านใต้ปุ่มกลับ
     @State private var scrolled = false
     @State private var reviewing = false
@@ -55,6 +56,12 @@ private struct PhoneShop: View {
         .animation(Motion.swap, value: scrolled)
         .sheet(isPresented: $reviewing) {
             ShopReviewsSheet(shopId: shopId, rating: shop.rating, count: shop.ratingCount ?? 0) { infoAtReviews = true; info = true }
+        }
+        .sheet(item: $again) { item in
+            InCartSheet(shopId: shopId, item: item) {
+                // รอกล่องนี้ปิดก่อน แผ่นเลือกเมนูถึงจะขึ้นได้
+                Task { try? await Task.sleep(nanoseconds: 450_000_000); onPick(item) }
+            }
         }
         .navigationDestination(isPresented: $info) {
             ShopInfoView(shopId: shopId, atReviews: infoAtReviews) { item in
@@ -187,27 +194,48 @@ private struct PhoneShop: View {
         }
     }
 
-    /// โปรและโค้ดแถวเดียวเลื่อนข้าง ให้เห็นเมนูตั้งแต่จอแรก · แตะโค้ด = คัดลอก
+    /// โปรและโค้ดแถวเดียวเลื่อนข้าง ให้เห็นเมนูตั้งแต่จอแรก · กด "ใช้" ที่โค้ด = ใส่ให้ในตะกร้า ไม่ต้องพิมพ์
     @ViewBuilder private var deals: some View {
         let live = (data.promos ?? []).filter { $0.available != false }
         if !live.isEmpty || !codes.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(live) { p in dealChip(p.name, p.text ?? "") }
-                    ForEach(codes, id: \.code) { c in
-                        Button {
-                            UIPasteboard.general.string = c.code
-                            withAnimation(.snappy) { copied = c.code }
-                        } label: { dealChip(c.code, copied == c.code ? "คัดลอกแล้ว" : c.description) }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("คัดลอกโค้ด")
+            let using = cart.code(shopId)
+            VStack(alignment: .leading, spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(codes, id: \.code) { c in codeChip(c, on: using == c.code) }
+                        ForEach(live) { p in dealChip(p.name, p.text ?? "") }
                     }
+                    .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, -16)
+                if using != nil, codes.contains(where: { $0.code == using }) {
+                    Text("ใส่โค้ดให้ในตะกร้าแล้ว ใช้ได้ 1 โค้ดต่อออเดอร์").font(.kFootnote).foregroundStyle(Theme.muted)
+                }
             }
-            .padding(.horizontal, -16)
-            .sensoryFeedback(.success, trigger: copied)
+            .sensoryFeedback(.selection, trigger: using)
         }
+    }
+
+    private func codeChip(_ c: PublicCode, on: Bool) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(c.code).font(.noto(14, .subheadline, .semibold)).foregroundStyle(Theme.brandDark)
+                if !c.description.isEmpty { Text(c.description).font(.kCaption).foregroundStyle(Theme.ink) }
+            }
+            .lineLimit(1)
+            Button { cart.useCode(shopId, on ? nil : c.code) } label: {
+                Text(on ? "ใช้อยู่" : "ใช้").font(.noto(14, .subheadline, .bold)).foregroundStyle(on ? .white : Theme.onInk)
+                    .padding(.horizontal, 14).frame(minWidth: 58, minHeight: 44)
+                    .background(on ? Color(hex: 0x15803D) : Theme.ink, in: Capsule())
+            }
+            .buttonStyle(PressDown())
+            .accessibilityLabel(on ? "เลิกใช้โค้ด \(c.code)" : "ใช้โค้ด \(c.code)")
+            .accessibilityAddTraits(on ? .isSelected : [])
+        }
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
+        .frame(maxWidth: 280)
+        .fixedSize(horizontal: true, vertical: true)
+        .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func dealChip(_ title: String, _ sub: String) -> some View {
@@ -228,7 +256,9 @@ private struct PhoneShop: View {
             ForEach(data.items.filter { category == "all" || $0.categoryId == category }) { item in
                 PhoneMenuRow(item: item, deal: data.deals?[item.id], qty: cart.qty(of: item.id, in: shopId), open: shop.isOpen,
                              onOpen: { onPick(item) },
-                             onAdd: { if item.hasOptions { onPick(item) } else { cart.add(shopId: shopId, item: item) } })
+                             onAdd: {
+                                 if cart.qty(of: item.id, in: shopId) > 0 { again = item } else if item.hasOptions { onPick(item) } else { cart.add(shopId: shopId, item: item) }
+                             })
                 RowLine()
             }
         }
@@ -317,8 +347,8 @@ struct PhoneMenuRow: View {
                             .multilineTextAlignment(.leading)
                         if let line {
                             Text(line).font(.kFootnote).foregroundStyle(Theme.ok)
-                        } else if let d = item.description, !d.isEmpty {
-                            Text(d).font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+                        } else if let d = item.about {
+                            ShortAbout(text: d)
                         }
                         price
                     }
@@ -343,7 +373,7 @@ struct PhoneMenuRow: View {
                 }
                 .buttonStyle(PressDown())
                 .disabled(!enabled)
-                .accessibilityLabel("เพิ่ม \(item.name)")
+                .accessibilityLabel(qty > 0 ? "ปรับจำนวน \(item.name)" : "เพิ่ม \(item.name)")
                 .accessibilityValue(qty > 0 ? "ในตะกร้า \(qty)" : "")
             } else {
                 Text("หมด").font(.noto(14, .subheadline, .semibold)).foregroundStyle(Theme.muted)
@@ -454,7 +484,7 @@ struct PhoneItemSheet: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name).font(.noto(23, .title2, .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                    if let d = item.description, !d.isEmpty { Text(d).font(.kSubheadline).foregroundStyle(Theme.muted) }
+                    if let d = item.about { Text(d).font(.kSubheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
                     Text(baht(item.price)).font(.noto(17, .headline, .semibold)).foregroundStyle(Theme.ink)
                 }
                 Spacer(minLength: 8)

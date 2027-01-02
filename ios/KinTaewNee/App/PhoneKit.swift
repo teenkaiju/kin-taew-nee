@@ -494,6 +494,8 @@ struct PintoPull: UIViewRepresentable {
             isAccessibilityElement = false
             art.alpha = 0
             art.contentMode = .scaleAspectFit
+            art.bounds = CGRect(x: 0, y: 0, width: 38 * 236 / 302, height: 38)
+            art.layer.anchorPoint = CGPoint(x: 0.5, y: 0)
             addSubview(art)
             registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: PullView, _: UITraitCollection) in v.draw() }
         }
@@ -521,10 +523,19 @@ struct PintoPull: UIViewRepresentable {
             let pull = -(s.contentOffset.y + rest)
             guard pull > 1 || art.alpha > 0 else { return }
             s.refreshControl?.tintColor = .clear
-            art.alpha = min(1, max(0, (pull - 14) / 36))
-            art.frame = CGRect(x: bounds.midX - 17, y: -52, width: 34, height: 44)
+            // ท่าเดียวกับแอปร้าน: เต็มทีละชั้นและขยายตามแรงดึง อยู่กับที่ใต้ขอบบน แล้วเขย่าตอนโหลด
+            let tier = busy ? 3 : max(0, min(3, Int(pull / 26)))
+            if tier != shown { shown = tier; art.image = arts.indices.contains(tier) ? arts[tier] : nil }
+            art.alpha = busy ? 1 : pull > 6 ? min(1, pull / 60) : 0
+            art.center = CGPoint(x: bounds.midX, y: s.convert(CGPoint(x: 0, y: s.contentOffset.y + rest + 10), to: self).y)
+            let k = busy ? 1 : min(1, 0.6 + max(0, pull) / 150)
+            art.transform = CGAffineTransform(scaleX: k, y: k)
             if busy != shaking { if busy { shake() } else { settle() } }
         }
+
+        /// รูปปิ่นโต 0 ถึง 3 ชั้น วาดไว้ก่อน ตอนดึงแค่สลับรูป
+        private var arts: [UIImage?] = []
+        private var shown = -1
 
         /// ขอบบนตอนอยู่นิ่ง
         private var rest: CGFloat = 0
@@ -546,9 +557,14 @@ struct PintoPull: UIViewRepresentable {
         }
 
         private func draw() {
-            let r = ImageRenderer(content: Pinto(height: 44).environment(\.colorScheme, traitCollection.userInterfaceStyle == .dark ? .dark : .light))
-            r.scale = 3
-            art.image = r.uiImage
+            let scheme: ColorScheme = traitCollection.userInterfaceStyle == .dark ? .dark : .light
+            arts = (0...3).map { n in
+                let tiers: [Pinto.Tier] = [3, 2, 1].map { n >= $0 ? .fill : .empty }
+                let r = ImageRenderer(content: Pinto(tiers: tiers, ink: Theme.brand, empty: Theme.brand, height: 38).environment(\.colorScheme, scheme))
+                r.scale = 3
+                return r.uiImage
+            }
+            shown = -1
         }
     }
 }

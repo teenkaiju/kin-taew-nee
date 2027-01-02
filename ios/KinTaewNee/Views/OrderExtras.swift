@@ -309,7 +309,7 @@ struct SlipNotices: View {
                     .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: Theme.radius))
                 }
                 if let rest = o.slipCheck?.rest {
-                    if rest.done != true { PayRestCard(orderId: o.id, rest: rest) }
+                    if rest.done != true { PayRestCard(orderId: o.id, rest: rest, detail: detail) }
                 } else if let sc = o.slipCheck, sc.amountMatch == false, let read = sc.amountRead {
                     NoteBox(text: "ยอดในสลิปไม่ตรงกับยอดออเดอร์: สลิป \(baht(read)) · ต้องจ่าย \(baht(o.total)) ร้านจะเช็กแอปธนาคารแล้วตอบภายในไม่กี่นาที ถ้าโอนไม่ครบ โอนส่วนที่ขาดแล้วส่งรูปสลิปในแชท", tone: .warn)
                 }
@@ -323,15 +323,12 @@ struct SlipNotices: View {
 struct PayRestCard: View {
     let orderId: String
     let rest: OrderDetail.SlipCheck.Rest
-    @State private var qr: UIImage?
-    @State private var name: String?
+    let detail: OrderDetail
     @State private var pick: PhotosPickerItem?
     @State private var busy: String?
     @State private var sentNow = false
-    @State private var saved = false
     @State private var error: String?
 
-    private struct QRResponse: Decodable { let payload: String; let promptpayName: String? }
     private var sent: Bool { sentNow || rest.sent == true }
 
     var body: some View {
@@ -339,15 +336,8 @@ struct PayRestCard: View {
             Text(sent ? "ส่งสลิปส่วนที่ขาดแล้ว" : "โอนมา \(baht(rest.paid)) ยังขาดอีก \(baht(rest.due))").font(.kHeadline).foregroundStyle(Theme.warn)
             Text(sent ? "ร้านกำลังเช็กยอดที่เหลือ ถ้าส่งผิดใบแนบใหม่ได้" : "จ่ายเฉพาะส่วนที่ขาด แล้วแนบสลิปใบใหม่").font(.kFootnote).multilineTextAlignment(.center)
             if !sent {
-                if let qr {
-                    Image(uiImage: qr).resizable().interpolation(.none).scaledToFit().frame(width: 200, height: 200).background(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .accessibilityLabel("QR พร้อมเพย์ ยอด \(baht(rest.due))")
-                    if let name { Text("ชื่อในแอปธนาคารต้องเป็น \(name) ไม่ตรงอย่าโอน").font(.kFootnote).multilineTextAlignment(.center) }
-                    Button(saved ? "บันทึก QR แล้ว" : "บันทึก QR") { Task { await save(qr) } }.buttonStyle(.bordered)
-                } else if error == nil {
-                    ProgressView().frame(height: 200)
-                }
+                PayToBox(to: detail.payTo, qrPath: "/orders/\(orderId)/rest-qr", amount: rest.due, name: detail.shop.promptpayName, shopName: detail.shop.name, code: detail.order.code)
+                if let name = detail.shop.promptpayName, !name.isEmpty { Text("ชื่อในแอปธนาคารต้องเป็น \(name) ไม่ตรงอย่าโอน").font(.kFootnote).multilineTextAlignment(.center) }
             }
             PhotosPicker(selection: $pick, matching: .images) {
                 Text(busy ?? (sent ? "แนบสลิปใหม่" : "แนบสลิปส่วนที่ขาด")).frame(maxWidth: .infinity)
@@ -359,35 +349,9 @@ struct PayRestCard: View {
         .padding(14)
         .frame(maxWidth: .infinity)
         .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: Theme.radius))
-        .task { await load() }
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task { await upload(item) }
-        }
-    }
-
-    private func load() async {
-        guard !sent, qr == nil else { return }
-        do {
-            let r = try await APIClient.shared.get("/orders/\(orderId)/rest-qr", as: QRResponse.self)
-            name = r.promptpayName
-            qr = PayQR.image(r.payload)
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func save(_ image: UIImage) async {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else {
-            error = "แอปยังไม่ได้รับอนุญาตให้บันทึกรูป แคปหน้าจอแทนได้"
-            return
-        }
-        do {
-            try await PHPhotoLibrary.shared().performChanges { _ = PHAssetChangeRequest.creationRequestForAsset(from: image) }
-            saved = true
-        } catch {
-            self.error = "บันทึกรูปไม่สำเร็จ ลองแคปหน้าจอแทน"
         }
     }
 

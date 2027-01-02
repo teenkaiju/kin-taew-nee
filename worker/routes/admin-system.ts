@@ -4,6 +4,7 @@ import type { AppEnv } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { cleanMaintenance, liveMaintenance } from "../../shared/maintenance.ts";
 import { readMaintenance, saveMaintenance } from "../services/maintenance.ts";
+import { readSweep } from "../services/stale-images.ts";
 import { funnelDays } from "../services/funnel.ts";
 import { FUNNEL_DAYS } from "../../shared/funnel.ts";
 import { quotaUse } from "../services/quota.ts";
@@ -55,6 +56,9 @@ admin.put("/app-version/:app", async (c) => {
   c.set("audit", { kind: "app_version", detail: `ตั้งเวอร์ชัน${APP_NAME[app]} · ${show("ios", "iOS")} · ${show("android", "Android")}` });
   return c.json({ versions: v });
 });
+
+// ลบรูปที่ไม่มีใครใช้: รอบล่าสุด
+admin.get("/image-sweep", async (c) => c.json({ sweep: await readSweep(c.env) }));
 
 // สถิติลูกค้าหลุดตรงไหน 7 วันล่าสุด
 admin.get("/funnel", async (c) => c.json({ days: await funnelDays(c.env, now(), FUNNEL_DAYS) }));
