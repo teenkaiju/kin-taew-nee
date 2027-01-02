@@ -5,7 +5,7 @@ import { notify } from "./notify.ts";
 import { seal, unseal } from "../lib/vault.ts";
 
 /** ประวัติบัญชีรับเงินของร้าน: ใครเปลี่ยน เมื่อไหร่ จากเครื่องไหน · เปลี่ยนได้ทันที ไม่ต้องล็อกอินใหม่ แต่เจ้าของรู้ทุกเครื่อง */
-type Change = { kind: "promptpay" | "payshop_qr"; old_id?: string; new_id?: string; old_name?: string; new_name?: string };
+type Change = { kind: "promptpay" | "bank" | "payshop_qr"; old_id?: string; new_id?: string; old_name?: string; new_name?: string };
 
 const digits = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
 export const samePayout = (a: { id: string; name: string }, b: { id: string; name: string }) =>
@@ -57,7 +57,12 @@ export async function logPayoutChange(c: Context<AppEnv>, s: Shop, ch: Change): 
   const what: [string, string] =
     ch.kind === "promptpay"
       ? [`พร้อมเพย์ร้านเป็น ${ch.new_name} ลงท้าย ${digits(ch.new_id).slice(-4)}`, `Shop PromptPay is now ${ch.new_name}, ending ${digits(ch.new_id).slice(-4)}`]
-      : ["รูป QR ถุงเงินของร้านถูกเปลี่ยน", "The shop's Tung Ngern QR image was changed"];
+      : ch.kind === "bank"
+        ? [
+            `บัญชีธนาคารของร้านเป็น ${ch.new_name} ลงท้าย ${digits(ch.new_id).slice(-4)}`,
+            `Shop bank account is now ${ch.new_name}, ending ${digits(ch.new_id).slice(-4)}`,
+          ]
+        : ["รูป QR ถุงเงินของร้านถูกเปลี่ยน", "The shop's Tung Ngern QR image was changed"];
   c.executionCtx.waitUntil(
     notify(env, s.owner_id, {
       kind: "payout_changed",

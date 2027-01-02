@@ -27,6 +27,8 @@ enum PhoneRoute: Hashable {
     case item(String?)
     case shopForm(ShopSection)
     case job(String)
+    /// ทุกงานที่ยังไม่จบในแผนที่เดียว
+    case jobs
 }
 
 /// ช่องของออเดอร์บนมือถือ: จำไว้ข้างนอกหน้า เพราะรับออเดอร์จากหน้าเต็มจอแล้วต้องพาไปช่องกำลังทำ
@@ -179,47 +181,43 @@ private struct HideSpinner: UIViewRepresentable {
 
 // MARK: - แถบล่าง
 
-/// แท็บล่าง: เม็ดสีเลื่อนไปใต้แท็บที่เลือก ตัวเลขเด้งตอนเพิ่ม
+/// แท็บล่าง: กระจกลอยเหนือเนื้อหา เม็ดสีเลื่อนไปใต้แท็บที่แตะ หรือลากตามนิ้วได้ ตัวเลขเด้งตอนเพิ่ม
 struct PhoneBar: View {
     let items: [RailItem]
     @Binding var tab: AppTab
     let again: (AppTab) -> Void
-    @Namespace private var mark
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(items) { i in
-                let on = tab == i.tab
-                Button {
-                    if on { again(i.tab) } else { withAnimation(Motion.slide) { tab = i.tab } }
-                } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: i.icon).font(.system(size: 19, weight: .semibold))
-                            .frame(width: 60, height: 34)
-                            .background { if on { Capsule().fill(Theme.brandTint).matchedGeometryEffect(id: "mark", in: mark) } }
-                            .overlay(alignment: .top) { PopBadge(count: i.badge).offset(x: 14, y: -1) }
-                        Text(i.title).font(.b(11, on ? .semibold : .medium)).lineLimit(1)
-                    }
-                    .foregroundStyle(on ? Theme.brand : Theme.muted)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
+        GlassTabRow(count: items.count, selected: items.firstIndex { $0.tab == tab } ?? 0, onPick: { go(items[$0].tab) }) { n, lit in
+            let i = items[n]
+            let on = tab == i.tab
+            Button {
+                if on { again(i.tab) } else { go(i.tab) }
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: i.icon).font(.system(size: 19, weight: .semibold))
+                        .frame(width: 60, height: 28)
+                        .overlay(alignment: .top) { PopBadge(count: i.badge).offset(x: 14, y: -3) }
+                    Text(i.title).font(.b(11, lit ? .semibold : .medium)).lineLimit(1)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(i.title)
-                .accessibilityValue(i.badge > 0 ? "\(i.badge) รายการใหม่" : "")
-                .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
-                .accessibilityIdentifier("tab-\(i.title)")
+                .foregroundStyle(lit ? Theme.brand : Theme.ink)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(i.title)
+            .accessibilityValue(i.badge > 0 ? "\(i.badge) รายการใหม่" : "")
+            .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+            .accessibilityIdentifier("tab-\(i.title)")
         }
-        .padding(.top, 6)
-        .frame(height: 56, alignment: .top)
-        .frame(maxWidth: 640)
-        .frame(maxWidth: .infinity)
-        .background { Theme.surface.ignoresSafeArea(edges: .bottom) }
-        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 0.5) }
+        .padding(.horizontal, 4)
+        .frame(height: GlassBar.height)
+        .glassCapsule()
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
     }
+
+    private func go(_ t: AppTab) { withAnimation(Motion.slide) { tab = t } }
 }
 
 /// หัวใหญ่ของหน้าแรกแต่ละแท็บ (ไม่ใช้แถบนำทาง)

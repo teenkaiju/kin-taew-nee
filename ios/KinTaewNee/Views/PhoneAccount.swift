@@ -141,7 +141,7 @@ extension AccountView {
     private var helpGroup: some View {
         RowGroup {
             if session.isLoggedIn {
-                link("exclamationmark.bubble", "แจ้งปัญหา") { AcctProblemView() }
+                link("exclamationmark.bubble", "แจ้งปัญหา") { ReportPickView() }
                 RowLine()
             }
             link("questionmark.circle", "ติดต่อและช่วยเหลือ") { SupportView() }

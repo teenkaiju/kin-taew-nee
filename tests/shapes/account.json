@@ -252,6 +252,7 @@
     "notifications[].id": "string",
     "notifications[].kind": "string",
     "notifications[].read": "bool",
+    "notifications[].shop_id": "string",
     "notifications[].title": "string",
     "notifications[].url": "string"
   },

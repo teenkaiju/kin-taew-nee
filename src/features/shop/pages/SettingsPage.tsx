@@ -1,7 +1,9 @@
+import { PayWaysSettings } from "@/features/shop/components/PayWaysSettings.tsx";
 import { Fragment, useState, type ReactNode } from "react";
 import { GroupPicker } from "@/features/shop/components/GroupPicker.tsx";
 import { api, baht, upload } from "@/lib/api.ts";
 import { compressImage, makeThumb } from "@/lib/image.ts";
+import { PinPlace } from "@/features/shop/components/PinPlace.tsx";
 import { DeliveryRadiusMap, MapPicker } from "@/components/MapPicker.tsx";
 import { IMAGE_SPECS, ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
 import { InfoIcon } from "@/features/shop/icons.tsx";
@@ -49,7 +51,10 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
     accept_delivery: !!shop.accept_delivery,
     accept_dinein: !!shop.accept_dinein,
   });
-  const [pin, setPin] = useState(shop.lat != null ? { lat: shop.lat, lng: shop.lng! } : null);
+  const savedPin = shop.lat != null ? { lat: shop.lat, lng: shop.lng! } : null;
+  const [pin, setPin] = useState(savedPin);
+  /** กดกลับที่เดิมกี่ครั้ง */
+  const [backs, setBacks] = useState(0);
   const [minOrder, setMinOrder] = useState(toBaht(shop.delivery_config.min_order));
   const [tiers, setTiers] = useState<Tier[]>(
     shop.delivery_config.fee_tiers.length
@@ -236,7 +241,8 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
             <section className="card stack">
               <h2>{t("ตำแหน่งร้าน")}</h2>
               <span className="small muted">{t("ใช้คิดระยะส่งและปุ่มนำทาง (ปุ่มนำทางของลูกค้าเปิด Google Maps)")}</span>
-              <MapPicker value={pin} onChange={setPin} />
+              <MapPicker value={pin} onChange={setPin} home={savedPin} round={backs} />
+              <PinPlace point={pin} saved={savedPin} onBack={() => setBacks((n) => n + 1)} />
             </section>
           </div>
           <div className="stack" style={{ gap: 16 }}>
@@ -485,6 +491,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
       {section === "pay" && (
         <div className="grid shop-settings-grid">
           <div className="stack" style={{ gap: 16 }}>
+            {!help && <PayWaysSettings shop={shop} onSaved={onSaved} />}
             {!help && (
               <section className="card stack">
                 <h2>{t("รับเงินพร้อมเพย์")}</h2>
@@ -510,7 +517,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
                   <InfoIcon />
                   <span>{t("เข้ารหัสไว้ แอดมินและพนักงานไม่เห็น")}</span>
                 </div>
-                {!editPP && <PayoutHistory key={`${shop.promptpay_id}${shop.promptpay_name}`} />}
+                {!editPP && <PayoutHistory key={`${shop.promptpay_id}${shop.promptpay_name}${shop.bank_account}`} />}
                 {!editPP && (
                   <div>
                     <button type="button" className="btn" onClick={() => setEditPP(true)}>

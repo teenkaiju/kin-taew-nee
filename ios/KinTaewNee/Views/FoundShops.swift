@@ -7,6 +7,9 @@ struct FoodFound {
     private let rank: [String: Int]
     private let hits: [String: FoundShop]
     private let similar: [String]
+    private let ads: [String]
+    /// ร้านโฆษณาที่ไม่เกี่ยวกับคำค้น ไม่ขึ้นร้านเดิมติดกัน
+    @MainActor private static var lastOdd = ""
 
     var isEmpty: Bool { rank.isEmpty }
 
@@ -16,16 +19,29 @@ struct FoodFound {
     }
 
     /// shops = รายการร้านบนจอ · ร้านทดลองไม่อยู่ในคำตอบของเซิร์ฟเวอร์ จึงเทียบชื่อเอง (เห็นเฉพาะบัญชีทดลอง)
-    init(term: String, reply r: SearchResponse, shops: [ShopSummary], demo: Bool) {
+    @MainActor init(term: String, reply r: SearchResponse, shops: [ShopSummary], demo: Bool) {
         self.term = term
         fixed = r.query.fixed ? r.query.text : nil
         similar = r.similar.map(\.shopId)
+        let all = r.ads ?? []
+        let keep = all.filter { $0.related || $0.shopId != Self.lastOdd }
+        if let odd = keep.first(where: { !$0.related }) { Self.lastOdd = odd.shopId } else if keep.count < all.count { Self.lastOdd = "" }
+        ads = keep.map(\.shopId)
         var rank = Dictionary(r.results.enumerated().map { ($1.shopId, $0) }) { a, _ in a }
         if demo {
             for s in shops where rank[s.id] == nil && s.name.localizedCaseInsensitiveContains(term) { rank[s.id] = rank.count }
         }
         self.rank = rank
         hits = Dictionary(r.results.map { ($0.shopId, $0) }) { a, _ in a }
+    }
+
+    /// ร้านโฆษณาที่ขึ้นได้ตอนนี้: เปิดอยู่ และสั่งได้จากตรงที่ลูกค้าอยู่
+    @MainActor func adShops(_ shops: [ShopSummary], loc: LocationProvider) -> [ShopSummary] {
+        ads.compactMap { id in
+            shops.first { s in
+                s.id == id && s.isOpen && Ads.canServe(s.methods, maxDeliveryKm: s.delivery?.feeTiers?.map(\.upToKm).max(), km: loc.distance(lat: s.lat, lng: s.lng).map { $0 / 1000 })
+            }
+        }
     }
 
     /// ไม่เจอเลย = ร้านที่สั่งได้ตอนนี้แทน

@@ -72,16 +72,55 @@ export function holderMark(seen: string | null, ours: string): "match" | "mismat
   return b[1].startsWith(a[1]) || a[1].startsWith(b[1]) ? "match" : "mismatch";
 }
 
+/** เลขบัญชีที่ธนาคารปิดบางหลัก (xxx-x-x5678-x) เทียบทีละหลัก · คนละธนาคาร = ไม่ตรง · เห็นน้อยกว่า 3 หลัก = ไม่แน่ใจ */
+export function accountMark(
+  seen: string | null | undefined,
+  seenBank: string | null | undefined,
+  ours: { bank: string; no: string }
+): "match" | "mismatch" | null {
+  const mask = (seen ?? "").toLowerCase().replace(/[^0-9x*•]/g, "");
+  const bank = (seenBank ?? "").replace(/\D/g, "").padStart(3, "0").slice(-3);
+  if (!mask || !/\d/.test(mask)) return null;
+  if (bank !== "000" && bank !== ours.bank) return "mismatch";
+  if (mask.length !== ours.no.length) return null;
+  let shown = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (!/\d/.test(mask[i])) continue;
+    if (mask[i] !== ours.no[i]) return "mismatch";
+    shown++;
+  }
+  return shown >= 3 && bank !== "000" ? "match" : null;
+}
+
+/** ร้านมีทั้งพร้อมเพย์และบัญชีธนาคาร: ตรงอันใดอันหนึ่งคือเงินเข้าร้าน · ขัดทุกอันที่เทียบได้ = ไม่ตรง */
+function payeeOf(to: BankSlip["to"], want: { promptpay: string; name: string; bank?: { code: string; no: string; holder: string } | null }) {
+  const proxy = proxyMark(to.proxy, want.promptpay);
+  if (proxy || !want.bank) return proxy ?? holderMark(to.name, want.name);
+  const account = accountMark(to.account, to.bank, { bank: want.bank.code, no: want.bank.no });
+  if (account === "match") return "match";
+  const names = [holderMark(to.name, want.name), holderMark(to.name, want.bank.holder)];
+  return names.includes("match") ? "match" : names.every((n) => n === "mismatch") ? "mismatch" : null;
+}
+
 export function checkBankSlip(
   s: BankSlip,
-  want: { ref: string; amount: number; from: number; to: number; promptpay: string; name: string; known?: boolean }
+  want: {
+    ref: string;
+    amount: number;
+    from: number;
+    to: number;
+    promptpay: string;
+    name: string;
+    bank?: { code: string; no: string; holder: string } | null;
+    known?: boolean;
+  }
 ): BankCheck {
   const amount_ok = s.amount === want.amount;
   const ref_ok = s.ref === want.ref;
   const time = s.at == null ? null : s.at >= want.from && s.at <= want.to ? "match" : "mismatch";
   // เลขพร้อมเพย์แม่นกว่าชื่อ (ชื่อซ้ำกันได้) · เลขเห็นไม่พอจึงดูชื่อ
   // known = ร้านเคยยืนยันบัญชีหน้าตาแบบนี้แล้ว
-  const payee = proxyMark(s.to.proxy, want.promptpay) ?? holderMark(s.to.name, want.name) ?? (want.known ? "match" : null);
+  const payee = payeeOf(s.to, want) ?? (want.known ? "match" : null);
   const state = !amount_ok || time === "mismatch" || payee === "mismatch" ? "bad" : ref_ok && time === "match" && payee === "match" ? "ok" : "unsure";
   return { state, amount: s.amount, at: s.at, amount_ok, payee, time, ref_ok };
 }

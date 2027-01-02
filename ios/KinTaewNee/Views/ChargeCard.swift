@@ -8,15 +8,11 @@ struct ChargeCardBubble: View {
     let shopName: String
     let reload: @MainActor () async -> Void
 
-    @State private var qr: UIImage?
-    @State private var qrFailed = false
     @State private var pick: PhotosPickerItem?
     @State private var asking = false
     /// เปิดดู QR อีกครั้งหลังร้านเช็กแล้วไม่พบเงิน
     @State private var again = false
     @State private var busy: String?
-    @State private var saved = false
-    @State private var denied = false
     @State private var error: String?
 
     /// ปิดไปแล้ว แต่โอนก่อนหน้านั้นยังแนบสลิปได้
@@ -37,11 +33,6 @@ struct ChargeCardBubble: View {
         } else {
             ChatCard(title: "ขอเก็บเงินเพิ่ม", status: status) {
                 content
-                if saved { Label("บันทึก QR ลงคลังรูปแล้ว", systemImage: "checkmark.circle.fill").font(.kFootnote).foregroundStyle(Theme.ok) }
-                if denied {
-                    Text("แอปยังไม่ได้รับอนุญาตให้บันทึกรูป แคปหน้าจอแทนได้").font(.kFootnote).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
-                    SettingsLinkButton()
-                }
                 if let error { Text(error).font(.kFootnote).foregroundStyle(Theme.bad).fixedSize(horizontal: false, vertical: true) }
             }
             .onChange(of: pick) { _, item in if let item { Task { await upload(item) } } }
@@ -51,7 +42,6 @@ struct ChargeCardBubble: View {
                     yes: "ไม่จ่ายรายการนี้", no: "กลับไปหน้า QR", stack: true
                 ) { Task { await decline() } }
             }
-            .sensoryFeedback(.success, trigger: saved) { _, now in now }
         }
     }
 
@@ -71,58 +61,18 @@ struct ChargeCardBubble: View {
             if !extra.note.isEmpty { NoteLine(text: extra.note) }
             payBox
             slip("แนบสลิป", main: true)
-            HStack(spacing: 8) {
-                Button("ไม่จ่าย") { asking = true }.buttonStyle(CardButtonStyle())
-                Button("บันทึก QR") { Task { await saveQR() } }.buttonStyle(CardButtonStyle()).disabled(qr == nil)
-            }
-            .disabled(busy != nil)
+            Button("ไม่จ่าย") { asking = true }.buttonStyle(CardButtonStyle()).disabled(busy != nil)
         }
     }
 
-    /// QR อยู่บนพื้นขาวเสมอ แม้โหมดมืด (แอปธนาคารสแกนได้)
     private var payBox: some View {
-        VStack(spacing: 4) {
-            ZStack {
-                if let qr {
-                    Image(uiImage: qr).interpolation(.none).resizable().scaledToFit()
-                        .accessibilityLabel("QR พร้อมเพย์ของร้าน ยอด \(baht(extra.amount))")
-                } else if qrFailed {
-                    Button("โหลด QR ไม่ได้ ลองใหม่") { Task { await loadQR() } }.frame(minHeight: 44)
-                } else {
-                    ProgressView().tint(.black)
-                }
-            }
-            .frame(width: 190, height: 190)
-            Text(baht(extra.amount)).font(.kLargeTitle.monospacedDigit())
-            Text("พร้อมเพย์ของ\(shopName)").font(.kFootnote).foregroundStyle(.black.opacity(0.65)).multilineTextAlignment(.center)
-        }
-        .foregroundStyle(.black)
-        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 14)
-        .frame(maxWidth: .infinity)
-        .background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line))
-        .task(id: extra.amount) { if qr == nil { await loadQR() } }
+        OrderPayBox(orderId: orderId, qrPath: "/orders/\(orderId)/extras/\(extra.id)/qr", amount: extra.amount, shopName: shopName)
     }
 
     private func slip(_ title: String, main: Bool) -> some View {
         PhotosPicker(selection: $pick, matching: .images) { Text(busy ?? title) }
             .buttonStyle(CardButtonStyle(main: main))
             .disabled(busy != nil)
-    }
-
-    private func loadQR() async {
-        qrFailed = false
-        do { qr = try await PayQR.load(orderId, extra.id).image } catch {}
-        qrFailed = qr == nil
-    }
-
-    private func saveQR() async {
-        guard let qr else { return }
-        switch await PayQR.save(qr) {
-        case .saved: (saved, denied) = (true, false)
-        case .denied: denied = true
-        case .failed: error = "บันทึกรูปไม่สำเร็จ ลองแคปหน้าจอแทน"
-        }
     }
 
     private func upload(_ item: PhotosPickerItem) async {

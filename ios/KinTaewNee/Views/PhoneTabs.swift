@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// แถบล่างของมือถือ: มีอันเดียวอยู่นอกเนื้อหา แผ่นส้มอ่อนจึงเลื่อนไปหาแท็บที่แตะได้ · ตัวเลขเด้งเฉพาะตอนเพิ่ม
+/// แถบล่างของมือถือ: กระจกลอยเหนือเนื้อหา มีอันเดียวอยู่นอกเนื้อหา แผ่นส้มอ่อนเลื่อนไปหาแท็บที่แตะ หรือลากตามนิ้วได้ · ตัวเลขเด้งเฉพาะตอนเพิ่ม
 struct PhoneTabBar: View {
-    static let height: CGFloat = 60
     let items: [RailItem]
     let selected: Int
     let hidden: Bool
@@ -10,20 +9,14 @@ struct PhoneTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        HStack(spacing: 0) { ForEach(items) { i in button(i) } }
-            .background(alignment: .topLeading) {
-                GeometryReader { g in
-                    let w = g.size.width / CGFloat(max(1, items.count))
-                    Capsule().fill(Theme.brandTint)
-                        .frame(width: 60, height: 34)
-                        .offset(x: w * CGFloat(items.firstIndex { $0.id == selected } ?? 0) + (w - 60) / 2, y: 6)
-                        .animation(still ? nil : Motion.slide, value: selected)
-                }
-            }
-            .frame(height: Self.height)
-            .overlay(alignment: .top) { RowLine() }
-            .background { Theme.surface.ignoresSafeArea(edges: .bottom) }
-            .offset(y: hidden && !still ? Self.height + 60 : 0)
+        GlassTabRow(count: items.count, selected: items.firstIndex { $0.id == selected } ?? 0, onPick: { onTap(items[$0].id) }) { n, lit in
+            button(items[n], lit: lit)
+        }
+            .padding(.horizontal, 4)
+            .frame(height: GlassBar.height)
+            .glassCapsule()
+            .glassDock()
+            .offset(y: hidden && !still ? GlassBar.height + 60 : 0)
             .opacity(hidden && still ? 0 : 1)
             .animation(Motion.slide, value: hidden)
             .allowsHitTesting(!hidden)
@@ -32,16 +25,16 @@ struct PhoneTabBar: View {
             .accessibilityLabel("เมนูหลัก")
     }
 
-    private func button(_ i: RailItem) -> some View {
+    private func button(_ i: RailItem, lit: Bool) -> some View {
         let on = i.id == selected
         return Button { onTap(i.id) } label: {
-            VStack(spacing: 5) {
+            VStack(spacing: 3) {
                 i.icon.font(.system(size: 20, weight: .medium)).frame(width: 26, height: 26)
                     .overlay(alignment: .topLeading) { TabBadge(count: i.badge).offset(x: 17, y: -6) }
                 Text(i.title).font(.noto(11, .caption2, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(on ? Theme.brandText : Theme.muted)
-            .padding(.top, 10)
+            .foregroundStyle(lit ? Theme.brandText : Theme.ink)
+            .padding(.top, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .contentShape(Rectangle())
         }
@@ -118,7 +111,7 @@ private struct TabRoot: ViewModifier {
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: screen.wide ? 0 : PhoneTabBar.height)
+                Color.clear.frame(height: screen.wide ? 0 : GlassBar.room)
             }
             .background { RootWatch { [chrome, id] view, on in chrome.root(id, view, visible: on) } }
     }

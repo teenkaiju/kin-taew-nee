@@ -193,6 +193,12 @@ export type Shop = {
   lng: number | null;
   promptpay_id: string;
   promptpay_name: string;
+  /** qr / number / bank คั่นด้วยจุลภาค (services/pay-ways.ts) */
+  pay_ways?: string;
+  bank_code?: string | null;
+  /** เข้ารหัสก่อนจัดเก็บ */
+  bank_account?: string | null;
+  bank_holder?: string | null;
   status: "pending" | "approved" | "changes_requested" | "rejected";
   admin_note: string | null;
   is_open: number;

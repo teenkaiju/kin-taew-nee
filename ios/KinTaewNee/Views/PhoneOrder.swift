@@ -66,6 +66,7 @@ extension OrderView {
                 items(d)
                 TableRoundsCard(detail: d)
                 if let dispute { DisputeCard(orderId: orderId, dispute: dispute) { await loadDispute() } }
+                if o.status == "completed" { PageGroups(page: "received") }
                 if d.isTerminal {
                     NavigationLink("สั่งอีกครั้ง", value: Route.checkout(d.shop.id))
                         .buttonStyle(PillButton(kind: .line, height: 50, size: 16))
@@ -313,13 +314,11 @@ struct PhonePay: View {
     let live: Bool
     let onCancel: () -> Void
     let onDone: () -> Void
-    @State private var svg: String?
-    @State private var holder = WebHolder()
+    @State private var way = PayWay.qr
     @State private var pick: PhotosPickerItem?
     @State private var step = "กำลังส่งสลิป…"
     @StateObject private var press = Press()
     @State private var error: String?
-    @State private var toast: String?
 
     private var name: String? { detail.shop.promptpayName.flatMap { $0.isEmpty ? nil : $0 } }
 
@@ -329,12 +328,6 @@ struct PhonePay: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if !checking { attach } }
         .slipAsk(detail.order.id, $pick)
-        .toast($toast)
-        .task(id: live) {
-            guard live else { svg = nil; return }
-            guard svg == nil else { return }
-            if let (data, _) = try? await APIClient.shared.raw("/orders/\(detail.order.id)/qr.svg") { svg = String(data: data, encoding: .utf8) }
-        }
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task { await upload(item) }
@@ -348,16 +341,25 @@ struct PhonePay: View {
         VStack(spacing: 14) {
             card
             RowGroup {
-                PayStep(no: 1, text: live ? "บันทึก QR แล้วเปิดแอปธนาคาร" : "โอนไปแล้ว ไม่ต้องโอนซ้ำ")
-                RowLine()
-                PayStep(no: 2, text: live ? (name.map { "ชื่อในแอปธนาคารต้องเป็น \($0) ไม่ตรงอย่าโอน" } ?? "เช็กชื่อร้านแล้วโอน") : "เปิดสลิปเต็มจากแอปธนาคาร")
-                RowLine()
-                PayStep(no: 3, text: "กลับมาแนบสลิปตรงนี้")
+                ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
+                    if i > 0 { RowLine() }
+                    PayStep(no: i + 1, text: s)
+                }
             }
             Button("ยกเลิกออเดอร์", action: onCancel)
                 .font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.bad).frame(minHeight: 44)
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
+    }
+
+    private var steps: [String] {
+        if way != .qr {
+            let holder = (way == .bank ? detail.payTo?.bank?.name : detail.payTo?.promptpay?.name) ?? name ?? detail.shop.name
+            return ["คัดลอกเลข แล้วเปิดแอปธนาคาร", "ใส่ยอด \(baht(detail.order.total)) ให้ตรง และเช็กชื่อผู้รับว่าเป็น \(holder)", "โอนแล้วกลับมาแนบสลิปที่นี่"]
+        }
+        return live
+            ? ["บันทึก QR แล้วเปิดแอปธนาคาร", name.map { "ชื่อในแอปธนาคารต้องเป็น \($0) ไม่ตรงอย่าโอน" } ?? "เช็กชื่อร้านแล้วโอน", "กลับมาแนบสลิปตรงนี้"]
+            : ["โอนไปแล้ว ไม่ต้องโอนซ้ำ", "เปิดสลิปเต็มจากแอปธนาคาร", "กลับมาแนบสลิปตรงนี้"]
     }
 
     private var attach: some View {
@@ -373,42 +375,20 @@ struct PhonePay: View {
     }
 
     private var card: some View {
-        VStack(spacing: 6) {
-            Text("ยอดที่ต้องโอน").font(.kSubheadline).foregroundStyle(Theme.muted).padding(.bottom, -12).accessibilityHidden(true)
-            Text(baht(detail.order.total)).font(.noto(40, .largeTitle, .bold)).foregroundStyle(Theme.ink)
-                .accessibilityLabel("ยอดชำระ \(baht(detail.order.total))")
-            if live {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12).fill(.white)
-                    if let svg { SVGView(svg: svg, holder: holder).padding(4) } else { ProgressView().tint(.black) }
-                }
-                .frame(width: 260, height: 260)
-                .accessibilityElement()
-                .accessibilityLabel("QR พร้อมเพย์ ยอด \(baht(detail.order.total))")
-                if let name { Text(name).font(.noto(18, .headline, .semibold)).foregroundStyle(Theme.ink).padding(.top, 4) }
-                if let hint = detail.promptpayHint { Text("พร้อมเพย์ลงท้าย \(hint.suffix(4))").font(.kCallout).foregroundStyle(Theme.muted) }
-                HStack(spacing: 8) {
-                    Button { saveQR() } label: { Label("บันทึก QR", systemImage: "arrow.down.to.line") }.disabled(svg == nil)
-                    CopyButton(text: baht(detail.order.total).filter { $0.isNumber || $0 == "." }, title: "คัดลอกยอด")
-                }
-                .buttonStyle(PillButton(kind: .soft, height: 42, size: 15, full: false))
-                .padding(.top, 8)
-            } else {
+        PayToView(
+            to: detail.payTo, qrPath: live ? "/orders/\(detail.order.id)/qr" : nil, amount: detail.order.total, name: name, hint: detail.promptpayHint,
+            shopName: detail.shop.name, code: detail.order.code, way: $way
+        ) {
+            VStack(spacing: 6) {
+                Text("ยอดที่ต้องโอน").font(.kSubheadline).foregroundStyle(Theme.muted).padding(.bottom, -12).accessibilityHidden(true)
+                Text(baht(detail.order.total)).font(.noto(40, .largeTitle, .bold)).foregroundStyle(Theme.ink)
+                    .accessibilityLabel("ยอดชำระ \(baht(detail.order.total))")
                 Pinto(tiers: [.empty, .empty, .empty], ink: Theme.muted, height: 120).padding(.vertical, 8)
                 Text("QR หมดอายุแล้ว").font(.noto(18, .headline, .semibold)).foregroundStyle(Theme.ink)
                 Text("ถ้าโอนไปแล้วแนบสลิปได้เลย\nระบบดูจากเวลาโอนบนสลิป").font(.kCallout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 NewQRButton(detail: detail, onDone: onDone).padding(.top, 8)
             }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-
-    private func saveQR() {
-        Task {
-            guard let img = await holder.snapshot() else { error = "สร้างรูปไม่สำเร็จ แคปหน้าจอแทนได้"; return }
-            if await PhotoSaver.save(img) { error = nil; toast = "บันทึก QR แล้ว" } else { error = "บันทึกไม่สำเร็จ เปิดสิทธิ์ได้ที่ การตั้งค่า > กินแถวนี้ > รูปภาพ หรือแคปหน้าจอแทน" }
+            .padding(16)
         }
     }
 

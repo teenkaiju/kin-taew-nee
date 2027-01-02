@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// โฆษณา (กติกาเดียวกับเว็บ · ดู FEATURES.md "โฆษณา" และ shared/banner-rotation.ts, src/lib/ad-source.ts)
 /// - แบนเนอร์: สุ่มลำดับถ่วงน้ำหนักที่เครื่อง · นับยอดแสดง (เครื่องเดิมนับแบนเนอร์เดิม 1 ครั้งต่อ 30 นาที) + ยอดกด
@@ -127,7 +127,12 @@ enum Ads {
         store.set(keep, forKey: "ktn.ads.views")
         for start in stride(from: 0, to: ids.count, by: eventsMax) {
             let chunk = Array(ids[start..<min(start + eventsMax, ids.count)])
-            Task { let _: EmptyResponse? = try? await APIClient.shared.post("/ads/banner-events", json: ["views": chunk]) }
+            // ขอเวลาเพิ่มจากระบบ: ส่งให้เสร็จแม้เพิ่งพับแอป
+            Task { @MainActor in
+                let bg = UIApplication.shared.beginBackgroundTask()
+                let _: EmptyResponse? = try? await APIClient.shared.post("/ads/banner-events", json: ["views": chunk])
+                if bg != .invalid { UIApplication.shared.endBackgroundTask(bg) }
+            }
         }
     }
 

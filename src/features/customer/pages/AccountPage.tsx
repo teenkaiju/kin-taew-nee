@@ -154,20 +154,7 @@ export default function AccountPage() {
 
   const recent = (orders ?? []).filter((o) => !DONE.includes(o.status)).slice(0, 3);
   const orderCount = orders ? (orders.length >= 50 ? "50+" : String(orders.length)) : null;
-  // แจ้งปัญหา: ออเดอร์ล่าสุดที่จ่ายแล้ว (หน้าแจ้งปัญหาเปลี่ยนออเดอร์ได้) · ไม่มี = ไปหน้าออเดอร์
-  const problemOrder = (orders ?? []).find((o) => o.status !== "pending_payment");
-  if (!wide)
-    return (
-      <PhoneAccount
-        user={user}
-        me={me}
-        summary={summary}
-        invite={invite}
-        counts={counts}
-        problemHref={problemOrder ? `/o/${problemOrder.id}/problem` : "/orders"}
-        reload={loadAll}
-      />
-    );
+  if (!wide) return <PhoneAccount user={user} me={me} summary={summary} invite={invite} counts={counts} problemHref="/report" reload={loadAll} />;
   const name = user.name || user.nickname || t("ผู้ใช้");
 
   return (
@@ -347,7 +334,7 @@ export default function AccountPage() {
         <section aria-labelledby="acct-help">
           <AcctSection id="acct-help">{t("ช่วยเหลือและความปลอดภัย")}</AcctSection>
           <div className="acct-card">
-            <AcctRow icon="warn" label={t("แจ้งปัญหาออเดอร์")} href={problemOrder ? `/o/${problemOrder.id}/problem` : "/orders"} />
+            <AcctRow icon="warn" label={t("แจ้งปัญหา")} sub={t("ออเดอร์หรือตัวแอป")} href="/report" />
             <AcctRow icon="help" label={t("ติดต่อและช่วยเหลือ")} sub={t("แชทกับทีมงาน")} href="/chat/team" />
           </div>
         </section>

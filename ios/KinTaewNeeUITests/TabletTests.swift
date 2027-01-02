@@ -190,7 +190,7 @@ final class TabletTests: XCTestCase {
         let ready = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: pay)
         wait(for: [ready], timeout: 30)
         pay.tap()
-        XCTAssertTrue(app.staticTexts["ยอดที่ต้องโอน"].waitForExistence(timeout: 20), "ไม่ไปหน้าจ่ายเงิน")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "ยอดชำระ")).firstMatch.waitForExistence(timeout: 20), "ไม่ไปหน้าจ่ายเงิน")
         // QR ต้องขึ้นจริงและสแกนได้จากจอ
         func scannable(_ side: String) {
             var qr: String?

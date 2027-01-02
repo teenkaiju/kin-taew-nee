@@ -27,6 +27,9 @@
 | GET | `/account/invite` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
 | GET | `/account/notify-prefs` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
 | PUT | `/account/notify-prefs` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
+| GET | `/account/phone` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` | ✓ |
+| PUT | `/account/phone` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` | ✓ |
+| DELETE | `/account/phone` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` | ✓ |
 | GET | `/account/problems` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
 | POST | `/account/profile` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` | ✓ |
 | GET | `/account/refund-account` | ผู้ที่เข้าสู่ระบบ | `routes/account.ts` | ✓ |
@@ -75,6 +78,10 @@
 | GET | `/admin/audit` | แอดมิน (แอดมินทดลองดูได้) | `routes/admin-audit.ts` |  |
 | GET | `/admin/backups` | แอดมิน | `routes/admin-system.ts` |  |
 | POST | `/admin/backups/photos/restore` | แอดมิน | `routes/admin-system.ts` |  |
+| GET | `/admin/banks` | แอดมิน | `routes/admin-banks.ts` |  |
+| PUT | `/admin/banks/:code` | แอดมิน | `routes/admin-banks.ts` |  |
+| POST | `/admin/banks/:code/logo` | แอดมิน | `routes/admin-banks.ts` |  |
+| DELETE | `/admin/banks/:code/logo` | แอดมิน | `routes/admin-banks.ts` |  |
 | POST | `/admin/banners/:id/approve` | แอดมิน | `routes/admin-billing.ts` |  |
 | POST | `/admin/banners/:id/cancel` | แอดมิน | `routes/admin-billing.ts` |  |
 | POST | `/admin/banners/:id/reject` | แอดมิน | `routes/admin-billing.ts` |  |
@@ -114,6 +121,17 @@
 | POST | `/admin/fees/:id/waive` | แอดมิน | `routes/admin-billing.ts` |  |
 | GET | `/admin/funnel` | แอดมิน | `routes/admin-system.ts` |  |
 | GET | `/admin/help/:shopId` | แอดมิน (แอดมินทดลองดูได้) | `routes/support.ts` |  |
+| GET | `/admin/home-extras/groups` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| PUT | `/admin/home-extras/groups/:id` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| POST | `/admin/home-extras/groups/:id/move` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| POST | `/admin/home-extras/image` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| GET | `/admin/home-extras/pin` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| PUT | `/admin/home-extras/pin` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| GET | `/admin/home-extras/popups` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| PUT | `/admin/home-extras/popups/:id` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| PUT | `/admin/home-extras/popups/switch` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| GET | `/admin/home-extras/rule/:rule` | แอดมิน | `routes/admin-home-extras.ts` |  |
+| GET | `/admin/image-sweep` | แอดมิน | `routes/admin-system.ts` |  |
 | GET | `/admin/invite` | แอดมิน | `routes/admin-growth.ts` |  |
 | PUT | `/admin/invite` | แอดมิน | `routes/admin-growth.ts` |  |
 | GET | `/admin/maintenance` | แอดมิน | `routes/admin-system.ts` |  |
@@ -247,6 +265,7 @@
 | PATCH | `/shop/discount-codes/:id` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/discount-codes/:id/stats` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/duty` | เจ้าของร้าน · หน้าร้าน · คนส่ง | `routes/staff.ts` | ✓ |
+| GET | `/shop/front` | เจ้าของร้าน | `routes/shop.ts` | ✓ |
 | POST | `/shop/image` | เจ้าของร้าน · ทีมงานช่วยร้าน | `routes/shop.ts` | ✓ |
 | GET | `/shop/inbox` | เจ้าของร้าน · หน้าร้าน · คนส่ง | `routes/shop-inbox.ts` | ✓ |
 | PUT | `/shop/inbox/prefs` | เจ้าของร้าน · หน้าร้าน · คนส่ง | `routes/shop-inbox.ts` | ✓ |
@@ -335,6 +354,7 @@
 | POST | `/ads/click` | ทุกคน | `routes/ads.ts` | ✓ |
 | GET | `/app/version` | ทุกคน | `index.ts` | ✓ |
 | GET | `/app/version/shop` | ทุกคน | `index.ts` | ✓ |
+| GET | `/banks` | ทุกคน | `routes/customer.ts` | ✓ |
 | GET | `/banners` | ทุกคน | `routes/ads.ts` | ✓ |
 | GET | `/blocks` | ผู้ที่เข้าสู่ระบบ | `routes/safety.ts` | ✓ |
 | GET | `/chats` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
@@ -345,6 +365,10 @@
 | PUT | `/favorites/:shopId` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | DELETE | `/favorites/:shopId` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | POST | `/funnel` | ทุกคน | `index.ts` | ✓ |
+| GET | `/home/extras` | ทุกคน | `routes/home-extras.ts` | ✓ |
+| GET | `/home/groups/:id` | ทุกคน | `routes/home-extras.ts` | ✓ |
+| GET | `/home/popups` | ทุกคน | `routes/home-extras.ts` | ✓ |
+| POST | `/home/seen` | ทุกคน | `routes/home-extras.ts` | ✓ |
 | GET | `/img/*` | ทุกคน | `routes/customer.ts` | ✓ |
 | DELETE | `/live/:token` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | GET | `/notifications` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
@@ -380,9 +404,11 @@
 | PATCH | `/orders/:id/notes/:nid` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
 | DELETE | `/orders/:id/notes/:nid` | ผู้ที่เข้าสู่ระบบ | `routes/order-notes.ts` | ✓ |
 | POST | `/orders/:id/paid-at-shop` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
+| GET | `/orders/:id/pay-to` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/payshop-qr` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/problem` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
 | POST | `/orders/:id/problem` | ผู้ที่เข้าสู่ระบบ | `routes/account-extras.ts` | ✓ |
+| GET | `/orders/:id/qr` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id/qr.svg` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | POST | `/orders/:id/received` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | POST | `/orders/:id/refund-info` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
@@ -435,11 +461,12 @@
 | GET | `/shops/:id/reviews` | ทุกคน | `routes/engage.ts` | ✓ |
 | GET | `/shops/:id/slots` | ทุกคน | `routes/customer.ts` | ✓ |
 | GET | `/spin/menu` | ทุกคน | `routes/engage.ts` | ✓ |
-| GET | `/status` | ทุกคน | `index.ts` |  |
+| GET | `/status` | ทุกคน | `index.ts` | ✓ |
 | GET | `/team-chat` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | POST | `/team-chat/cases/:no/rate` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | DELETE | `/team-chat/chat` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | POST | `/team-chat/messages` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
+| POST | `/team-chat/photo` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | GET | `/team-chat/photos/:id` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | GET | `/team-chat/ws` | ผู้ที่เข้าสู่ระบบ | `routes/team-chat.ts` | ✓ |
 | GET | `/widget` | ทุกคน | `routes/widget.ts` | ✓ |

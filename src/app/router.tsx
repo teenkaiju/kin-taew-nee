@@ -37,12 +37,13 @@ function mark(): string {
   return (shownKey = now);
 }
 
-export function navigate(to: string, replace = false) {
+/** still = เปลี่ยนหน้าโดยไม่เลื่อนเข้า (หน้าที่แล้วทำการเคลื่อนไหวเองแล้ว) */
+export function navigate(to: string, replace = false, still = false) {
   const away = otherSiteUrl(to);
   if (away) return void (replace ? location.replace(away) : location.assign(away));
   const real = helpWindow ? toWindow(helpWindow, to) : to;
   if (!real) return void window.open(to, "_blank", "noopener");
-  lastNav = replace ? "replace" : "push";
+  lastNav = replace || still ? "replace" : "push";
   const key = newKey();
   if (replace) history.replaceState({ ktn: key, from: entry()?.from } satisfies Entry, "", real);
   else {

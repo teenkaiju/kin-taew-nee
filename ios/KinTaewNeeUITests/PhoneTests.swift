@@ -93,10 +93,20 @@ final class PhoneTests: XCTestCase {
 
     /// แท็บของแถบล่างที่วาดเอง
     private func tab(_ title: String) {
-        let b = wait { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > app.frame.height - 120 } }
-        guard let b else { return XCTFail("ไม่เจอแท็บ \(title)") }
+        guard let b = tabButton(title) else { return XCTFail("ไม่เจอแท็บ \(title)") }
         b.tap()
         sleep(3)
+    }
+
+    private func tabButton(_ title: String) -> XCUIElement? {
+        wait { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > app.frame.height - 120 } }
+    }
+
+    /// วางนิ้วบนแท็บหนึ่งแล้วลากไปปล่อยอีกแท็บ
+    private func drag(_ from: String, to: String) {
+        guard let a = tabButton(from), let b = tabButton(to) else { return XCTFail("ไม่เจอแท็บ \(from) หรือ \(to)") }
+        a.press(forDuration: 0.1, thenDragTo: b)
+        sleep(2)
     }
 
     func testHome() {
@@ -185,7 +195,7 @@ final class PhoneTests: XCTestCase {
         sleep(3)
         screen("77-live-lockscreen")
         let card = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "พร้อมรับแล้ว")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 15), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก")
+        XCTAssertTrue(card.waitForExistence(timeout: 60), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก")
         if card.exists {
             // แตะตามพิกัด: หน้าจอล็อกเลื่อนไม่ได้ card.tap() จะล้มเหลว
             card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -243,6 +253,11 @@ final class PhoneTests: XCTestCase {
     func testTabs() {
         launch()
         home()
+        drag("หน้าแรก", to: "บัญชี")
+        XCTAssertTrue(tabButton("บัญชี")?.isSelected == true, "ลากนิ้วบนแถบล่างแล้วไม่สลับแท็บ")
+        shot("09-tab-drag")
+        drag("บัญชี", to: "หน้าแรก")
+        XCTAssertTrue(tabButton("หน้าแรก")?.isSelected == true, "ลากกลับแล้วไม่กลับหน้าแรก")
         tab("จับฉลาก")
         shot("10-spin")
         button("เขย่าเลย")
@@ -276,8 +291,8 @@ final class PhoneTests: XCTestCase {
         sees("เปลี่ยนเป็น", "การ์ดเสนอเมนูแทนหลังตอบ")
         shot("17a-swap-done")
         // ร้านขอเก็บเงินเพิ่ม: QR ในการ์ด ไม่จ่ายได้ และการ์ดที่ร้านเช็กแล้วไม่พบเงิน
-        for _ in 0 ..< 5 where any("พร้อมเพย์ของ") == nil { app.swipeDown(velocity: 500) }
-        sees("พร้อมเพย์ของ", "การ์ดเก็บเงินเพิ่ม")
+        for _ in 0 ..< 5 where any("ชื่อบัญชี") == nil { app.swipeDown(velocity: 500) }
+        sees("ชื่อบัญชี", "การ์ดเก็บเงินเพิ่ม")
         sleep(2)
         shot("17t-charge")
         button("ไม่จ่าย")

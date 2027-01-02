@@ -121,6 +121,7 @@ private struct SettingsForm: View {
                 methods
                 fees
             case .pay:
+                PayWaysCard { await payouts.load() }
                 pay.task { await payouts.load() }
                 SlipBankCard()
                 PayShopCard()
@@ -168,7 +169,7 @@ private struct SettingsForm: View {
 
     private var map: some View {
         Section2(title: "ตำแหน่งร้าน", note: "ใช้คิดระยะส่งและปุ่มนำทางของลูกค้า" + (delivery ? " · วงบนแผนที่ = ระยะที่ส่งถึง" : "")) {
-            PinMap(value: $pin, radiiKm: delivery ? steps.map(\.km) : [])
+            PinMap(value: $pin, saved: store.shop.flatMap { s in s.lat.flatMap { la in s.lng.map { Coord(lat: la, lng: $0) } } }, radiiKm: delivery ? steps.map(\.km) : [])
         }
     }
 

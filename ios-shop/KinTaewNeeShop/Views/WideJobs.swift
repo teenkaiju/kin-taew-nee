@@ -14,7 +14,8 @@ struct WideJobs: View {
     static let quick = ["ถึงหน้าหอแล้ว", "วางไว้หน้าห้องให้แล้ว", "หาห้องไม่เจอ ช่วยบอกทางหน่อย"]
 
     var body: some View {
-        Group {
+        VStack(spacing: 10) {
+            TeamPinBar()
             if let jobs = list.data?.jobs {
                 let active = jobs.filter(\.active).sorted { ($0.status == "delivering" ? 0 : 1, $0.queueNo ?? 0) < ($1.status == "delivering" ? 0 : 1, $1.queueNo ?? 0) }
                 let job = active.first { $0.id == picked } ?? active.first
@@ -62,6 +63,9 @@ struct WideJobs: View {
     private func side(_ active: [DeliveryJob], _ done: [DeliveryJob], _ job: DeliveryJob?) -> some View {
         VStack(spacing: 10) {
             DutyCard()
+            if active.filter({ $0.spot != nil }).count > 1 {
+                NavigationLink(value: Route.phone(.jobs)) { Label("ดูทุกงานในแผนที่เดียว", systemImage: "map") }.buttonStyle(PhoneButtonStyle(look: .line, height: 48))
+            }
             if !active.isEmpty {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 10) { ForEach(active) { j in card(j, on: j.id == job?.id) } }

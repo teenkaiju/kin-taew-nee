@@ -25,6 +25,9 @@ function ProfileForm({ user: u, edit }: { user: NonNullable<Me["user"]>; edit: b
   const [nickname, setNickname] = useState(u.nickname ?? "");
   const [home, setHome] = useState(u.home_note ?? "");
   const [promo, setPromo] = useState(!!u.promo_opt_in);
+  /** เบอร์ที่จำไว้ใช้ตอนสั่ง (null = ยังโหลดไม่เสร็จ ไม่ส่งไปทับ) */
+  const [phone, setPhone] = useState<string | null>(null);
+  const [oldPhone, setOldPhone] = useState("");
   const [push, setPush] = useState<PushState | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,7 +37,12 @@ function ProfileForm({ user: u, edit }: { user: NonNullable<Me["user"]>; edit: b
 
   useEffect(() => {
     pushState().then(setPush);
-  }, []);
+    if (edit)
+      api<{ phone: string | null }>("/account/phone").then(
+        (r) => (setPhone(r.phone ?? ""), setOldPhone(r.phone ?? "")),
+        () => {}
+      );
+  }, [edit]);
 
   async function togglePush() {
     try {
@@ -50,6 +58,8 @@ function ProfileForm({ user: u, edit }: { user: NonNullable<Me["user"]>; edit: b
     setBusy(true);
     setError(null);
     try {
+      if (phone !== null && phone.trim() !== oldPhone)
+        await (phone.trim() ? api("/account/phone", { method: "PUT", json: { phone } }) : api("/account/phone", { method: "DELETE" }));
       await api("/account/profile", { method: "POST", json: { name, nickname, home_note: home, promo: edit ? promo : undefined } });
       // ครั้งแรก: ขึ้นหน้า "พร้อมแล้ว" ก่อน แล้วค่อยโหลดบัญชีใหม่ตอนกดไปต่อ (โหลดเลยหน้านี้จะหายไปทันที)
       if (!edit) return setDone(true);
@@ -184,6 +194,31 @@ function ProfileForm({ user: u, edit }: { user: NonNullable<Me["user"]>; edit: b
           <input className="input" value={home} onChange={(e) => setHome(e.target.value)} maxLength={120} />
           <span className="small muted">{t("เช่น หอพัก ตึก หรือคณะ ใช้เป็นค่าเริ่มต้นตอนให้ร้านส่ง")}</span>
         </label>
+        {phone !== null && (
+          <div className="field">
+            <label htmlFor="pf-phone" style={{ font: "inherit", color: "inherit" }}>
+              {t("เบอร์มือถือ (ไม่บังคับ)")}
+            </label>
+            <div className="row" style={{ gap: 8 }}>
+              <input
+                id="pf-phone"
+                className="input"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                maxLength={14}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+              {phone && (
+                <button type="button" className="btn" style={{ flex: "none" }} onClick={() => setPhone("")}>
+                  {t("ลบเบอร์")}
+                </button>
+              )}
+            </div>
+            <span className="small muted">{t("ใส่ให้เองตอนสั่งแบบร้านส่ง · เข้ารหัสก่อนจัดเก็บ")}</span>
+          </div>
+        )}
         {pushRow}
         <label className="check">
           <input type="checkbox" checked={promo} onChange={(e) => setPromo(e.target.checked)} />

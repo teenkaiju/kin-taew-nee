@@ -39,7 +39,8 @@ export default function MenuPage() {
   const [adding, setAdding] = useState(false);
   const [addingCat, setAddingCat] = useState(false);
   const [cat, setCat] = useState<string>("all");
-  const [openRow, setOpenRow] = useState<string | null>(null);
+  // ?item= มาจากหน้าร้านที่ลูกค้าเห็น (ใส่รูป)
+  const [openRow, setOpenRow] = useState<string | null>(() => new URLSearchParams(location.search).get("item"));
 
   const load = useCallback(async () => {
     try {

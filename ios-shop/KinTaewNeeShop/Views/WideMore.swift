@@ -101,6 +101,7 @@ struct WideMore: View {
         row(.payback, "ยอดโอนคืนจากแอป", "11:00")
         row(.refunds, "คืนเงินลูกค้าทั้งหมด")
         head("ร้าน")
+        row(.front, "หน้าร้านที่ลูกค้าเห็น")
         row(.reviews, "รีวิว", desk.rating.map { String(format: "%.1f", $0) })
         if desk.problems.isEmpty { row(.problems, "ลูกค้าแจ้งปัญหา") }
         row(.settings, "ตั้งค่าร้าน")

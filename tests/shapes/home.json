@@ -274,17 +274,28 @@
     "codes[].left": "int|null"
   },
   "GET /shops/:id/reviews": {
+    "recommended": "array",
+    "recommended[]": "object",
+    "recommended[].id": "string",
+    "recommended[].reviews": "int",
     "reviews": "array",
     "reviews[]": "object",
     "reviews[].body": "string",
     "reviews[].created_at": "int",
     "reviews[].id": "string",
+    "reviews[].menu": "string",
+    "reviews[].menu_more": "int",
     "reviews[].name": "string",
     "reviews[].rating": "int",
     "reviews[].reply": "string",
     "reviews[].tags": "array",
     "reviews[].tags[]": "string",
-    "reviews[].team_reply": "string"
+    "reviews[].team_reply": "string",
+    "summary": "object",
+    "summary.stars": "array",
+    "summary.stars[]": "int",
+    "summary.tags": "object",
+    "summary.tags.tasty": "int"
   },
   "GET /shops/:id/slots": {
     "slots": "array",

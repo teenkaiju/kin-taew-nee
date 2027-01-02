@@ -84,5 +84,6 @@ export async function ownShopOf(c: Context<AppEnv>) {
 
 /** ถอดรหัสพร้อมเพย์ของร้าน (เก็บแบบเข้ารหัส) — ใช้เฉพาะตอนต้องสร้าง QR หรือร้านดูข้อมูลตัวเอง */
 export async function openShop(env: Env, s: Shop): Promise<Shop> {
-  return { ...s, promptpay_id: (await unseal(env, s.promptpay_id)) ?? "" };
+  const [pp, account] = await Promise.all([unseal(env, s.promptpay_id), s.bank_account ? unseal(env, s.bank_account) : null]);
+  return { ...s, promptpay_id: pp ?? "", bank_account: account };
 }

@@ -27,6 +27,8 @@ type Props = {
   located: boolean;
   onLocate: () => void;
   banner: ReactNode;
+  pin: ReactNode;
+  groups: ReactNode;
   again: Again[];
   hits: ReactNode;
   state: ReactNode;
@@ -52,9 +54,10 @@ export default function WideHome(p: Props) {
             {t("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง")} <Link href="/account">{t("ออกจากโหมดทดลอง")}</Link>
           </div>
         )}
+        {p.pin}
         <div className="w-home-head">
           <h1>
-            {t("วันนี้กินอะไรดี?")} {p.openCount != null && (p.openCount ? t("เปิดอยู่ {n} ร้าน", { n: p.openCount }) : t("ตอนนี้ร้านปิดหมด"))}
+            {t("ร้านแถวนี้")} {p.openCount != null && (p.openCount ? t("เปิดอยู่ {n} ร้าน", { n: p.openCount }) : t("ตอนนี้ร้านปิดหมด"))}
           </h1>
           <div className="chips" role="group" aria-label={t("กรองวิธีรับอาหาร")}>
             {FILTERS.map(([k, label]) => (
@@ -108,6 +111,7 @@ export default function WideHome(p: Props) {
               {p.banner}
             </div>
             {!roomy && user && <OrderAgain list={p.again} />}
+            {p.groups}
           </>
         )}
         {!p.searching && (

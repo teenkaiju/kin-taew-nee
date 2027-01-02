@@ -49,6 +49,12 @@
 
 | งาน | แอป | ต้นแบบ iOS / เว็บ | API และข้อควรรู้ |
 |---|---|---|---|
+| **วิธีรับเงินและกรอบ QR** | ทั้งสอง | `PayTo.swift` (ลูกค้า) · `PayWays.swift` (ร้าน) | #313 · `pay_to` ใน `GET /orders/:id` · `GET /orders/:id/qr` · `GET /banks` · `PATCH /shop` `pay_ways` `bank_*` · ร้านที่ปิด QR: แอปเก่ายังเห็น QR อยู่ **ควรทำก่อนข้ออื่น** |
+| **แถบปักหมุด ชุดการ์ด และหน้าต่างตอนเปิดแอป** | ทั้งสอง | `HomeExtras.swift` `HomeExtrasViews.swift` (ลูกค้า) · `TeamPin.swift` (ร้าน) | #313 · `GET /home/extras` `/home/groups/:id` `/home/popups` `POST /home/seen` · ร้าน `GET /status?app=shop` · ไม่รู้จักชนิด ตำแหน่ง หรือปลายทาง = ข้าม |
+| จำเบอร์โทร แจ้งปัญหาแอป โฆษณาในหน้าค้นหา กล่องเมนูในตะกร้า ใช้โค้ดในหน้าร้าน | ลูกค้า (แจ้งปัญหาทั้งสอง) | `SavedPhone.swift` `AppReport.swift` `FoundShops.swift` `InCart.swift` | #313 · `/account/phone` · `POST /team-chat/photo` · `GET /search` ช่อง `ads` |
+| แผ่นรีวิวขยายเป็นหน้ารายละเอียดในการเคลื่อนไหวเดียว | ลูกค้า | `ShopInfo.swift` (`ShopReviewsSheet.full()`) | #313 · ไม่มี API ใหม่ |
+| **หน้าร้านที่ลูกค้าเห็น รีวิวแบบใหม่ และแผนที่ร้าน** | ร้านค้า | `FrontPage.swift` `ShopPin.swift` `JobsMap.swift` · `PhoneMore.swift` (PhoneReviews) | #311 · `GET /shop/front` ใหม่ · `GET /shop/reviews` ช่องใหม่ `summary` `menu` `menu_more` · ค้นหาและชื่อตรงหมุดใช้ `POST /places` `POST /places/near` |
+| **แถบเมนูล่างแบบกระจกลอย** | ทั้งสอง | `GlassBar.swift` ใน `ios/` และ `ios-shop/` | ไม่ใช้ API · ลากนิ้วบนแถบ เม็ดสีวิ่งตามแล้วดีดเข้าแท็บตอนปล่อย (`GlassTabRow`) · เนื้อหาเลื่อนใต้แถบ หน้าแรกของแท็บเว้นท้ายหน้า |
 | ดาวที่ให้ไว้ในที่ผ่านมา และรูปร้านในแจ้งเตือน | ลูกค้า | `PhoneLists.swift` | `GET /orders` ช่องใหม่ `my_rating` · `GET /notifications` ช่องใหม่ `shop_id` · ว่างได้ทั้งคู่ |
 | แถบเน็ตช้า และหน้ากำลังตรวจสลิป | ลูกค้า | `Splash.swift` (`SlowNetBar`) `PhoneOrder.swift` (`SlipWait`) | #295 · ไม่มี API ใหม่ |
 | หน้าเข้าสู่ระบบชุดใหม่ 4 ส่วน | ทั้งสอง | [design/login](design/login/README.md) เป็นต้นแบบ · เว็บและ iOS ทำแล้ว ดูได้ที่ `AuthKit.swift` `EmailAuthView.swift` `EntryViews.swift` · แบ่งงานใน [Issue ป้าย `android`](https://github.com/teenkaiju/kin-taew-nee/issues?q=is%3Aopen+label%3Aandroid) | API เดิม · ไม่มีปุ่ม Apple · ข้อความข้อตกลงใหม่ยังเป็นร่าง ใช้ของเดิมไปก่อน |

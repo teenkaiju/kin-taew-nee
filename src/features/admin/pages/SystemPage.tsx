@@ -142,6 +142,7 @@ export default function SystemPage() {
       </SetGroup>
       <Funnel />
       <Backups />
+      <ImageSweep />
     </div>
   );
 }
@@ -492,5 +493,37 @@ function Backups() {
         </span>
       )}
     </section>
+  );
+}
+
+/** ลบรูปเก่าที่ไม่มีใครใช้: รอบล่าสุด (งานประจำวัน worker/services/stale-images.ts) */
+function ImageSweep() {
+  const [s, setS] = useState<{ at: number; deleted: number; waiting: number; total: number; all: number } | null | undefined>();
+  useEffect(() => {
+    api<{ sweep: NonNullable<typeof s> | null }>("/admin/image-sweep").then(
+      (r) => setS(r.sweep),
+      () => {}
+    );
+  }, []);
+  if (s === undefined) return null;
+  const n = (x: number) => x.toLocaleString(locale());
+  return (
+    <SetGroup title={t("รูปเก่าที่ไม่ใช้แล้ว")} help={t("ระบบตรวจทุกวัน รูปที่ไม่มีใครใช้ครบ 7 วันติดกันจึงลบ · ไม่แตะสลิป บิล ใบเสร็จ และรูปในแชท")}>
+      <SetRow
+        action={<></>}
+        title={t("ลบอัตโนมัติ")}
+        value={
+          s
+            ? t("รอบล่าสุด {0} ลบ {1} รูป · รอครบ 7 วันอีก {2} รูป · ใช้อยู่ {3} รูป · ลบไปแล้วรวม {4} รูป", {
+                0: dayTime(s.at),
+                1: n(s.deleted),
+                2: n(s.waiting),
+                3: n(s.total - s.waiting),
+                4: n(s.all),
+              })
+            : t("ยังไม่เคยทำงาน รอบแรกคืนนี้")
+        }
+      />
+    </SetGroup>
   );
 }

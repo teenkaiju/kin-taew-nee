@@ -2689,3 +2689,279 @@ body:has(.sa-bulk) .toast:not(.top) {
   background: none;
   color: var(--sa-muted);
 }
+
+/* ใต้แผนที่ปักหมุดร้าน */
+.sa-pin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--sa-fill, #f0f0f0);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.sa-pin > svg {
+  flex: none;
+  color: var(--brand);
+}
+.sa-pin .txt {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.sa-pin strong {
+  font-size: 16px;
+}
+.sa-pin button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ที่อยู่ในการ์ดออเดอร์ แตะดูแผนที่ */
+.sa-lines .tag.map {
+  padding: 0;
+  max-width: 100%;
+}
+.sa-lines .tag.map button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sa-lines .tag.map button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sa-lines .tag.map svg,
+.sa-lines .tag.map u {
+  flex: none;
+}
+.sa-lines .tag.map u {
+  font-weight: 600;
+}
+/* เว้นช่องระหว่างแผนที่กับปุ่ม */
+.sa-sheet-body > .sa-spot + .sa-go {
+  margin-top: 12px;
+}
+.sa-sheet-body > :is(.stack, .sa-jobspot) + :is(.sa-group, .sa-jobspot) {
+  margin-top: 12px;
+}
+.map-box.sa-spot {
+  height: min(52vh, 460px);
+}
+a.sa-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  text-decoration: none;
+}
+.sa-jobspot {
+  display: grid;
+  gap: 12px;
+}
+.sa-jobspot .txt {
+  display: grid;
+}
+.sa-jobspot strong {
+  font-size: 19px;
+}
+.sa-jobspot .txt span {
+  color: var(--sa-muted);
+}
+
+/* หน้าร้านที่ลูกค้าเห็น */
+.sa-front h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.sa-front .sa-card {
+  gap: 10px;
+}
+.sa-front img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.sa-front :is(.pic, .face) {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #ececec;
+  color: var(--sa-muted);
+}
+.sa-front .pic {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+}
+.sa-front .face {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.front-card {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--sa-hair);
+  border-radius: 16px;
+}
+.front-card .who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sa-front .who .txt,
+.front-best .txt {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  font-size: 14px;
+  color: var(--sa-muted);
+}
+.sa-front .who strong,
+.front-best strong {
+  color: var(--sa-ink);
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.front-card ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.front-card li {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.front-card li .pic {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.front-card li > span:not(.pic) {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.front-why,
+.front-best {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.front-why li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--sa-hair);
+  font-size: 14px;
+}
+.front-why li span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.front-why li span + span {
+  flex: none;
+  max-width: 55%;
+  color: var(--sa-muted);
+  text-align: right;
+}
+.front-best li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+.front-best li + li {
+  border-top: 1px solid var(--sa-hair);
+}
+.front-todo {
+  display: grid;
+  gap: 10px;
+}
+.sa-row .sub.hot {
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+
+/* สรุปรีวิวของร้าน */
+.sa-rate {
+  gap: 12px;
+}
+.sa-rate .top {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.sa-rate .avg {
+  flex: none;
+  display: grid;
+  text-align: center;
+  color: var(--sa-muted);
+  font-size: 14px;
+}
+.sa-rate .avg strong {
+  color: var(--sa-ink);
+  font-size: 40px;
+  line-height: 1.15;
+}
+.sa-rate ul {
+  flex: 1;
+  min-width: 0;
+  max-width: 360px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sa-rate li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--sa-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sa-rate li i {
+  flex: 1;
+  height: 7px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #ececee;
+}
+.sa-rate li b {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #f59e0b;
+}

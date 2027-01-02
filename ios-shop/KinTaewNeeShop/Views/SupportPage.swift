@@ -21,6 +21,7 @@ struct SupportPage: View {
     @State private var viewing: PhotoStart?
     @StateObject private var actions = ChatActions()
     @State private var allPhotos = false
+    @State private var report = false
     @State private var picking = false
     /// ยังไม่มีเคสเปิดอยู่: ต้องเลือกเรื่องก่อนถึงพิมพ์ได้
     private var asking: Bool { support.data?.help != nil && topic == nil }
@@ -64,7 +65,7 @@ struct SupportPage: View {
                         if peerTyping, !asking { TypingBubble(name: "แอดมิน") }
                         if let k = d.case, !k.open, !d.messages.isEmpty { ClosedChatRow(deletesAt: k.deletesAt, busy: busy) { clearChat() } }
                         if let k = d.case, !k.open { RateCaseCard(info: k, send: { rate(k.no, $0, $1) }, busy: busy).id(k.no) }
-                        if asking, let help = d.help { HelpMenuView(topics: help) { topic = $0 } }
+                        if asking, let help = d.help { HelpMenuView(topics: help) { if $0 == "app" { report = true } else { topic = $0 } } }
                     } else {
                         LoadingOrError(error: support.error) { await support.load() }
                     }
@@ -90,6 +91,12 @@ struct SupportPage: View {
         .toolbar {
             if !photos.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) { Button { allPhotos = true } label: { Image(systemName: "photo.on.rectangle") }.accessibilityLabel("รูปในแชท") }
+            }
+        }
+        .sheet(isPresented: $report) {
+            NavigationStack {
+                AppReportView { report = false; Task { await support.load() } }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { report = false } } }
             }
         }
         .sheet(item: $form) { f in AdminFormSheet(form: f) { json in post(json) } }

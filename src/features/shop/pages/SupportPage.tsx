@@ -19,6 +19,7 @@ import type { CaseInfo } from "@/components/CaseHelp.tsx";
 import type { HelpTopic } from "../../../../shared/help-topics.ts";
 import { AdminPanel } from "@/features/shop/components/AdminPanel.tsx";
 import { t } from "@/lib/i18n.ts";
+import { AppReport } from "@/components/AppReport.tsx";
 import { ChatCard, DoneCard } from "@/components/ChatCards.tsx";
 
 type Data = { messages: SupportMsg[]; peer_seen_at?: number; grant: HelpGrant; edits: HelpEdit[]; case: CaseInfo; help: HelpTopic[] | null; now: number };
@@ -47,8 +48,28 @@ export function useSupport(onChange?: () => void) {
 
 /** ห้องแอดมินของร้าน (ใช้ทั้งหน้าแชทและหน้าซัพพอร์ต): เมนูช่วยเหลือ → แชท + แผง ＋ → ให้ดาวหลังปิดเคส */
 export function AdminRoom({ data, reload, live, onError }: { data: Data; reload: () => unknown; live: LiveRoom; onError: (m: string) => void }) {
+  const [report, setReport] = useState(false);
+  if (report)
+    return (
+      <section className="shop-app-report" aria-label={t("แอปมีปัญหา")}>
+        <button type="button" className="ch-back" onClick={() => setReport(false)}>
+          ‹ {t("กลับไปแชท")}
+        </button>
+        <h2>{t("แอปมีปัญหา")}</h2>
+        <AppReport
+          app="shop"
+          sendPath="/shop/support/messages"
+          photoPath="/shop/support/photo"
+          onDone={() => {
+            setReport(false);
+            reload();
+          }}
+        />
+      </section>
+    );
   return (
     <SupportThread
+      onAppReport={() => setReport(true)}
       side="shop"
       title={t("แอดมินกินแถวนี้")}
       sub={data.case?.open ? t("เคส #{0} · {1}", { 0: data.case.no, 1: t(data.case.title) }) : t("ตอบในเวลาทำการ 9:00–21:00")}

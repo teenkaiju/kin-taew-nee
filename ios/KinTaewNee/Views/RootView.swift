@@ -23,6 +23,10 @@ struct RootView: View {
     private var opening: Bool { !waited && !(session.loaded && (chrome.homeReady || gate != nil || tab != 0)) }
     /// หน้าที่เปิดจากปุ่มบนแจ้งเตือนสด
     @State private var linked: Route?
+    /// หน้าต่างกลางจอหลังเปิดแอป (HomeExtras.popup)
+    @State private var popup: (HomePopup, UIImage?)?
+    /// อยู่หน้าแรกจริง ๆ ไม่มีหน้าอื่นบังหรือซ้อน
+    private var atHome: Bool { session.loaded && gate == nil && !opening && tab == 0 && linked == nil && !chrome.hidden(0) }
     @Environment(\.openURL) private var openURL
     @EnvironmentObject private var cart: CartStore
 
@@ -40,6 +44,7 @@ struct RootView: View {
 
     /// แตะวิดเจ็ต
     private func open(_ link: WidgetLink) {
+        HomeExtras.shared.fromLink = true
         switch link {
         case .home: linked = nil; tab = 0
         case .spin: linked = nil; tab = 1
@@ -52,11 +57,29 @@ struct RootView: View {
 
     private var base: some View {
         ScreenReader { MainTabs(tab: $tab, chatUnread: chatUnread) }
+        .clearHeader()
         .environmentObject(orders)
         .environmentObject(chrome)
         .environmentObject(finder)
         .environmentObject(loc)
         .sensoryFeedback(.selection, trigger: tab)
+        .overlay {
+            if let (p, image) = popup {
+                HomePopupView(popup: p, image: image) { target in
+                    switch target {
+                    case .route(let r): linked = r
+                    case .tab(let i): tab = i
+                    case .none: break
+                    }
+                } close: { withAnimation(.easeIn(duration: 0.18)) { popup = nil } }
+                .transition(.opacity)
+            }
+        }
+        .task(id: atHome) {
+            guard atHome, let got = await HomeExtras.shared.popup(), atHome else { return }
+            HomeExtras.shared.shown(got.0)
+            popup = got
+        }
         .overlay { if opening { SplashView().transition(.opacity) } }
         .animation(.easeOut(duration: 0.25), value: opening)
         .task {
@@ -75,6 +98,7 @@ struct RootView: View {
         .onChange(of: gate, initial: true) { _, g in if let g { lastGate = g } }
         // ปุ่มบน Dynamic Island และหน้าจอล็อก
         .onOpenURL { url in
+            HomeExtras.shared.fromLink = true
             if let link = WidgetLink(url) { return open(link) }
             switch LiveLink(url) {
             case .page(let route)?: linked = route
@@ -149,15 +173,17 @@ private struct MainTabs: View {
             ForEach(items) { i in
                 page(i.id)
                     .id(resets[i.id, default: 0])
-                    .toolbar(.hidden, for: .tabBar)
+                    .tint(Theme.ink)
+                    .toolbar(systemBar && !chrome.hidden(i.id) ? .visible : .hidden, for: .tabBar)
                     .tabItem { Label { Text(i.title) } icon: { i.icon } }
                     .badge(i.badge)
                     .tag(i.id)
             }
         }
-        // มือถือ: แถบล่างวาดเอง (แผ่นเลื่อนตามแท็บ) ซ่อนเมื่อเปิดหน้าซ้อน
+        .tint(Theme.brandText)
+        // มือถือก่อน iOS 26: แถบล่างวาดเอง (แผ่นเลื่อนตามแท็บ) ซ่อนเมื่อเปิดหน้าซ้อน
         .overlay(alignment: .bottom) {
-            if !screen.wide {
+            if !screen.wide && !GlassBar.system {
                 PhoneTabBar(items: items, selected: tab, hidden: chrome.hidden(tab), onTap: pick)
                     .ignoresSafeArea(.keyboard, edges: .bottom)
             }
@@ -165,6 +191,9 @@ private struct MainTabs: View {
         .onChange(of: tab, initial: true) { _, t in chrome.current = t }
         .onAppear { chrome.select = { t in if t != tab { pick(t) } } }
     }
+
+    /// iPhone iOS 26 ขึ้นไป: แถบแก้วของระบบ
+    private var systemBar: Bool { GlassBar.system && !screen.wide }
 
     /// แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ
     private func pick(_ t: Int) {

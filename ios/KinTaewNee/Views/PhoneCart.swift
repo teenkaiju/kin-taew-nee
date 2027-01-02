@@ -317,7 +317,7 @@ extension CheckoutView {
 
     private var addressPage: some View {
         AddressPage(
-            shopName: data?.shop.name ?? "ร้าน", saved: addresses, start: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, savedId: addrId, place: note, phone: phone,
+            shopName: data?.shop.name ?? "ร้าน", saved: addresses, start: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, savedId: addrId, place: note, phone: phone, savedPhone: savedPhone, keepPhone: $keepPhone,
             price: { p in
                 var b = requestBody()
                 b["lat"] = p.lat; b["lng"] = p.lng
@@ -362,12 +362,14 @@ struct AddressPage: View {
     @State private var hint = ""
     @State private var tel: String
     @State private var info: String?
+    private let savedPhone: String?
+    @Binding private var keepPhone: Bool
     @State private var problem: String?
     @State private var follow = false
     @FocusState private var focus: Field?
     private enum Field { case room, hint, tel }
 
-    init(shopName: String, saved: [SavedAddress], start: MapPoint?, savedId: String?, place: String, phone: String,
+    init(shopName: String, saved: [SavedAddress], start: MapPoint?, savedId: String?, place: String, phone: String, savedPhone: String? = nil, keepPhone: Binding<Bool> = .constant(false),
          price: @escaping (MapPoint) async throws -> String, onUse: @escaping (String?, MapPoint, String, String, PlaceNamer.Source?) -> Void) {
         self.shopName = shopName
         self.saved = saved
@@ -380,6 +382,8 @@ struct AddressPage: View {
         _room = State(initialValue: parts.first ?? "")
         _hint = State(initialValue: parts.dropFirst().joined(separator: " · "))
         _tel = State(initialValue: phone)
+        self.savedPhone = savedPhone
+        _keepPhone = keepPhone
     }
 
     private var telOK: Bool { tel.filter(\.isNumber).count >= 9 }
@@ -467,6 +471,7 @@ struct AddressPage: View {
                 box("ชั้น ห้อง จุดสังเกต", text: $hint, .hint, prompt: "ไม่บังคับ")
                 box("เบอร์โทร", text: $tel, .tel)
             }
+            KeepPhone(phone: tel, saved: savedPhone, on: $keepPhone)
             Button {
                 guard let point else { return }
                 onUse(savedId, point, [room, hint].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · "), tel, savedId == nil ? namer.source(of: room) : nil)

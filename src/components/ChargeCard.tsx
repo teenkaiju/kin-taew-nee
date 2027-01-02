@@ -7,25 +7,6 @@ import { PayBox, SlipButton, type Extra, type RoomCtx } from "@/components/Order
 import { PhotoButton } from "@/components/PhotoViewer.tsx";
 import { baht, timeTH } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
-import { toast } from "@/lib/motion.tsx";
-import { saveImageFile, useSavableImage } from "@/lib/save-image.ts";
-
-/** บันทึก QR ลงอัลบั้ม · เตรียมรูปไว้ก่อนกด (iPhone เปิดแผ่นแชร์ได้ทันทีหลังกดเท่านั้น) */
-function SaveQr({ url }: { url: string }) {
-  const { file, prepare } = useSavableImage(url, "qr-extra");
-  async function save() {
-    try {
-      if ((await saveImageFile(file ?? (await prepare()))) === "downloaded") toast(t("บันทึกรูป QR แล้ว เปิดแอปธนาคารแล้วสแกนจากรูปได้เลย"));
-    } catch {
-      toast(t("บันทึกรูป QR ไม่สำเร็จ แคปหน้าจอแทนได้"));
-    }
-  }
-  return (
-    <button type="button" className="kc-btn" onClick={save}>
-      {t("บันทึก QR")}
-    </button>
-  );
-}
 
 const Note = ({ text }: { text: string }) => (text ? <span className="kc-why">{text}</span> : null);
 
@@ -58,12 +39,7 @@ function CustomerCharge({ c, ex }: { c: RoomCtx; ex: Extra }) {
         {amount}
       </ChatCard>
     );
-  const box = (
-    <div className="kc-qr">
-      <PayBox src={qr} amount={ex.amount} />
-      <small>{t("พร้อมเพย์ของ{0}", { 0: c.shopName })}</small>
-    </div>
-  );
+  const box = <PayBox orderId={c.orderId} src={qr} amount={ex.amount} shopName={c.shopName} />;
   // ร้านเช็กแล้วไม่พบเงิน
   if (ex.has_slip)
     return (
@@ -92,7 +68,6 @@ function CustomerCharge({ c, ex }: { c: RoomCtx; ex: Extra }) {
             <button type="button" className="kc-btn" disabled={c.busy} onClick={() => setAsking(true)}>
               {t("ไม่จ่าย")}
             </button>
-            <SaveQr url={qr} />
           </div>
         </>
       }

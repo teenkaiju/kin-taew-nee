@@ -19,6 +19,8 @@ final class EntryTests: XCTestCase {
         // เข้าเป็น shop5 แล้วออกจากระบบ ให้เหลือหน้าเข้าสู่ระบบจริง (token ของเทสต์ก่อนหน้าค้างใน Keychain)
         app.launchArguments = ["-ktn.apiBase", "http://localhost:8787/api", "-ktn.demoEmail", "shop5", "-ktn.demoPassword", "1234"]
         app.launch()
+        // หลังบ้านในเครื่องเพิ่งถูกแก้ข้อมูล คำขอแรกอาจไม่ผ่าน: เปิดใหม่อีกครั้งหนึ่ง
+        if !text("เริ่มแบบไหนดี").waitForExistence(timeout: 30) { app.terminate(); app.launch() }
         XCTAssertTrue(text("เริ่มแบบไหนดี").waitForExistence(timeout: 60), "ไม่เลือกอะไรไว้ต้องเจอหน้าเลือก · บนจอ: " + screen())
         tap(app.buttons["ออกจากระบบ"].firstMatch, "ออกจากระบบ")
         XCTAssertTrue(text("เข้าแล้วไปหน้าออเดอร์ทันที").waitForExistence(timeout: 30), "ไม่กลับมาหน้าเข้าสู่ระบบ · บนจอ: " + screen())
@@ -69,8 +71,22 @@ final class EntryTests: XCTestCase {
         XCTAssertTrue(text("Daeng").exists, "ตัวอย่างชื่อบัญชีไม่เปลี่ยนตามที่พิมพ์")
         shot("52-register-2")
         tap(app.buttons["ต่อไป: ตำแหน่งร้าน"], "ต่อไป")
-        XCTAssertTrue(text("แตะแผนที่เพื่อปักหมุดร้าน").waitForExistence(timeout: 15), "ไม่ถึงขั้นแผนที่ · บนจอ: " + screen())
+        XCTAssertTrue(text("ยังไม่ได้ปักหมุด").waitForExistence(timeout: 15), "ไม่ถึงขั้นแผนที่ · บนจอ: " + screen())
         shot("52-register-3")
+        // ปักหมุดเต็มจอ: ยังไม่เลื่อนกดใช้ไม่ได้ · ค้นหาแล้วหมุดไปตรงนั้น
+        tap(app.buttons["ปักหมุดร้านบนแผนที่"], "ปักหมุดร้านบนแผนที่")
+        XCTAssertTrue(text("เลื่อนแผนที่ให้หมุดตรงหน้าร้าน").waitForExistence(timeout: 15), "ไม่เห็นหน้าปักหมุด · บนจอ: " + screen())
+        XCTAssertFalse(app.buttons["ใช้ตำแหน่งนี้"].isEnabled, "ยังไม่ได้เลื่อนต้องใช้ไม่ได้")
+        sleep(3)
+        shot("52-register-4-map")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35)))
+        sleep(4)
+        shot("52-register-5-moved")
+        XCTAssertTrue(app.buttons["ใช้ตำแหน่งนี้"].isEnabled, "เลื่อนแล้วต้องใช้ได้")
+        tap(app.buttons["ใช้ตำแหน่งนี้"], "ใช้ตำแหน่งนี้")
+        XCTAssertTrue(app.buttons["แก้ตำแหน่งบนแผนที่"].waitForExistence(timeout: 10), "ใช้แล้วต้องกลับมาเห็นแผนที่ย่อ · บนจอ: " + screen())
+        sleep(2)
+        shot("52-register-6-set")
         tap(app.buttons["กลับ"].firstMatch, "กลับ")
         tap(app.buttons["กลับ"].firstMatch, "กลับ")
         XCTAssertEqual(app.textFields["ชื่อร้าน"].value as? String, "Pa Daeng", "ถอยขั้นแล้วค่าที่กรอกหาย")

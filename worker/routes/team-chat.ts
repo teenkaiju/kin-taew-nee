@@ -95,6 +95,31 @@ teamChat.get("/team-chat/ws", requireUser, (c) => openRoom(c, teamRoom(c.var.use
 
 teamChat.get("/team-chat/photos/:id", requireUser, (c) => photo(c, c.var.user!.id, c.req.param("id")));
 
+/** ลูกค้าส่งรูปหน้าจอให้ทีมงาน · เก็บแบบเข้ารหัส ลบพร้อมแชท */
+teamChat.post("/team-chat/photo", requireUser, async (c) => {
+  const user = c.var.user!;
+  const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
+  if ("error" in up) return c.json({ error: up.error }, 400);
+  const id = c.var.sendId ?? newId();
+  await putChatPhoto(c.env, `team/${user.id}`, id, up);
+  const r = await postTeamMessage(c.env, user.id, "customer", user.id, "ส่งรูป", now(), {
+    photo: id,
+    topic: c.req.query("topic"),
+    later: (p) => c.executionCtx.waitUntil(p),
+  });
+  if (r.first && !user.is_demo) {
+    const name = shortName(user.name);
+    c.executionCtx.waitUntil(
+      notifyAdmins(c.env, "support", {
+        title: [`${name} (ลูกค้า) ทักทีมงาน`, `${name} (customer) messaged the team`],
+        body: ["ส่งรูป", "Sent a photo"],
+        url: `/admin/support?user=${user.id}`,
+      })
+    );
+  }
+  return c.json({ ok: true, id });
+});
+
 teamChat.post("/team-chat/cases/:no/rate", requireUser, async (c) => {
   const error = await rateCase(c.env, "customer", c.var.user!.id, Number(c.req.param("no")), await c.req.json<Record<string, unknown>>().catch(() => ({})));
   return error ? c.json({ error }, 400) : c.json({ ok: true });

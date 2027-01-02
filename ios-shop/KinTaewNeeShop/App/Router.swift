@@ -3,6 +3,8 @@ import SwiftUI
 /// หน้าที่เปิดต่อจากแท็บได้
 enum Route: Hashable {
     case notifications, refunds, problems, reviews
+    /// หน้าร้านที่ลูกค้าเห็น
+    case front
     case promos, codes
     case report, payback, tokens, ads
     case staff, settings, holidays, tables
@@ -100,6 +102,7 @@ final class Router: ObservableObject {
         case "refunds": go(.refunds)
         case "problems": go(.problems)
         case "reviews": go(.reviews)
+        case "front": go(.front)
         case "promos": go(.promos)
         case "discounts": go(.codes)
         case "report": go(.report)
@@ -152,6 +155,7 @@ struct RoutePage: View {
         case .refunds: RefundsPage()
         case .problems: ProblemsPage()
         case .reviews: ReviewsPage()
+        case .front: FrontPage()
         case .promos: DealsPage(tab: .promos)
         case .codes: DealsPage(tab: .codes)
         case .report: ReportPage()
@@ -177,6 +181,7 @@ struct RoutePage: View {
             case .item(let id): PhoneItem(id: id)
             case .shopForm(let s): SettingsPage(only: s)
             case .job(let id): PhoneJob(id: id)
+            case .jobs: JobsMap()
             }
         }
     }

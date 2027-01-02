@@ -14,6 +14,7 @@ import ProblemsPage from "./pages/ProblemsPage.tsx";
 import PaybackPage from "./pages/PaybackPage.tsx";
 import TokensPage from "./pages/TokensPage.tsx";
 import ReportPage from "./pages/ReportPage.tsx";
+import FrontPage from "./pages/FrontPage.tsx";
 import ReviewsPage from "./pages/ReviewsPage.tsx";
 import ChatPage from "./pages/ChatPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
@@ -56,6 +57,11 @@ export type MyShop = {
   lng: number | null;
   promptpay_id: string;
   promptpay_name: string;
+  /** วิธีรับเงินที่เปิดไว้ (shared/banks.ts) · ช่องเงินมีเฉพาะเจ้าของ */
+  pay_ways?: string;
+  bank_code?: string | null;
+  bank_account?: string | null;
+  bank_holder?: string | null;
   status: "pending" | "approved" | "changes_requested" | "rejected";
   admin_note: string | null;
   is_open: number;
@@ -342,6 +348,8 @@ function ShopMain({ path }: { path: string }) {
         <PromosPage />
       ) : path === "/shop/discounts" ? (
         <DiscountPage shopId={shop.id} />
+      ) : path === "/shop/front" ? (
+        <FrontPage shop={shop} />
       ) : path === "/shop/reviews" ? (
         <ReviewsPage />
       ) : path === "/shop/tokens" ? (

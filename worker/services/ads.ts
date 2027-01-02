@@ -48,18 +48,20 @@ export async function markBannerOrder(env: Env, shopId: string, viewers: string[
     .run();
 }
 
-/** ร้านที่โฆษณาในรายการทำงานอยู่ตอนนี้ (Token พอ 1 ออเดอร์ งบวันนี้ยังไม่หมด ไม่ค้างค่าแพลตฟอร์ม) */
-export async function sponsoredShopIds(env: Env): Promise<Set<string>> {
+/** ร้านที่โฆษณาในรายการทำงานอยู่ตอนนี้ → งบวันนี้ที่เหลือ (Token พอ 1 ออเดอร์ งบวันนี้ยังไม่หมด ไม่ค้างค่าแพลตฟอร์ม) */
+export async function sponsoredBudgets(env: Env): Promise<Map<string, number>> {
   const { ad_order_price } = await getSettings(env);
+  const spent = "COALESCE((SELECT SUM(cost) FROM ad_orders k WHERE k.shop_id = a.shop_id AND k.day = ?1), 0)";
   const { results } = await env.DB.prepare(
-    `SELECT a.shop_id FROM ad_search a JOIN shops s ON s.id = a.shop_id
-     WHERE a.active = 1 AND s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND ${listedSql("s")} AND s.token_balance >= ?
-       AND COALESCE((SELECT SUM(cost) FROM ad_orders k WHERE k.shop_id = a.shop_id AND k.day = ?), 0) + ? <= a.daily_budget`
+    `SELECT a.shop_id, a.daily_budget - ${spent} AS left FROM ad_search a JOIN shops s ON s.id = a.shop_id
+     WHERE a.active = 1 AND s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND ${listedSql("s")} AND s.token_balance >= ?2
+       AND ${spent} + ?2 <= a.daily_budget`
   )
-    .bind(ad_order_price, bkkDay(now()), ad_order_price)
-    .all<{ shop_id: string }>();
-  return new Set(results.map((r) => r.shop_id));
+    .bind(bkkDay(now()), ad_order_price)
+    .all<{ shop_id: string; left: number }>();
+  return new Map(results.map((r) => [r.shop_id, r.left]));
 }
+export const sponsoredShopIds = async (env: Env) => new Set((await sponsoredBudgets(env)).keys());
 
 /** ผู้ใช้เป็นเจ้าของหรือพนักงานร้านนี้ไหม (กดโฆษณา/สั่งร้านตัวเองไม่คิดเงิน) */
 async function isShopTeam(env: Env, shopId: string, userId: string | null) {
