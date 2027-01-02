@@ -449,7 +449,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shops/:id/slots` 🌐 | | `slots[]{at, left}` ช่วงเวลานัดรับที่เลือกได้ | |
 | `GET /shops/:id/codes` 🌐 | | `codes[]{code, description, audience, ends_at, left}` โค้ดที่ร้านเปิดให้เห็น | |
 | `GET /shops/:id/reviews` 🌐 | `?tag=` ป้ายเดียว เช่น `tasty` | `reviews[]{id, name, rating, body, tags[], reply, team_reply, created_at, menu, menu_more}` ล่าสุด 30 รายการ · `name` ปิดไว้เหลือตัวแรก (`ก***`) · `menu` เมนูหลักที่สั่ง `menu_more` จำนวนเมนูที่เหลือ · `summary{stars[5], tags{}}` นับทุกรีวิว (`stars[0]` = 1 ดาว) · `recommended[]{id, reviews}` เมนูแนะนำจากออเดอร์ 4–5 ดาว (`reviews: 0` = ยังไม่มีรีวิว เป็นเมนูขายดี) | |
-| `GET /search` 🌐 | `?q=` ไม่เกิน 60 ตัว | `results[]{shop_id, count, items[], named, score}` เรียงแล้ว · `similar[]` เมื่อไม่เจอ · `suggest[]{text, kind, shops}` · `query{text, fixed}` · `items[]` แบบเดิม | |
+| `GET /search` 🌐 | `?q=` ไม่เกิน 60 ตัว | `results[]{shop_id, count, items[], named, score}` เรียงแล้ว · `similar[]` เมื่อไม่เจอ · `suggest[]{text, kind, shops}` · `query{text, fixed}` · `items[]` แบบเดิม · `ads[]{shop_id, related}` ร้านโฆษณาเหนือผลค้นหา ต้องมีป้าย "โฆษณา" ข้ามร้านที่ปิดหรือส่งไม่ถึง | |
 | `GET /spin/menu` 🌐 | | `items[]{id, name, price, image_url, shop_id, shop_name}` สำหรับวงล้อสุ่มเมนู | |
 | `GET /banners` 🌐 | | `banners[]{id, shop_id, shop_name, image_url, weight, new_shop}` `weight` = โอกาสขึ้นก่อน | |
 | `POST /ads/banner-events` 🌐 | `views[]` รหัสแบนเนอร์ที่เห็น (ไม่เกิน 5) · `tap` รหัสที่แตะ | 204 | 400 |
@@ -493,7 +493,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `pickupAt?` | เวลา | นัดรับ ใช้ค่า `at` จาก `/shops/:id/slots` · ไม่ส่ง = เร็วที่สุด |
 | `tableLabel?` `tableSession?` | ข้อความ | กินที่ร้าน: โต๊ะ และรหัสรอบโต๊ะที่แอปสร้างเอง (สั่งเพิ่มหลายรอบ) |
 | `discountCode?` | ข้อความ | โค้ดร้าน รหัสชวน หรือโค้ดรางวัล 1 โค้ดต่อออเดอร์ |
-| `sendDiet?` `fromAd?` | ใช่/ไม่ใช่ | ส่งข้อมูลการกินให้ร้าน · เข้าร้านจากการ์ดโฆษณา |
+| `sendDiet?` `fromAd?` `savePhone?` | ใช่/ไม่ใช่ | ส่งข้อมูลการกินให้ร้าน · เข้าร้านจากการ์ดโฆษณา · ลูกค้าติ๊ก "จำเบอร์นี้ไว้ใช้ครั้งหน้า" (จำเมื่อสั่งสำเร็จ) |
 
 ## ออเดอร์ของฉัน
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |
@@ -560,6 +560,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `GET /shops/:id/ask/ws` | WebSocket | | |
 | `POST /shops/:id/ask/report` | `reason` | `ok` | 400 |
 | `GET /team-chat` | | `messages[]{id, sender, kind, body, author_name, mine, created_at}` · `case{no, topic, title, open, opened_at, closed_at, deletes_at, can_rate, stars, note}` หรือ `null` · `help[]` คำถามที่พบบ่อย · `peer_seen_at` `now` | |
+| `POST /team-chat/photo` | รูปใน `file` ไม่เกิน 3 MB (`thumb` `w` `h` ไม่บังคับ) · `?topic=` เหมือนข้อความ | `id` | 400 |
 | `POST /team-chat/messages` | `body` ไม่เกิน 1,000 ตัว · `topic?` เรื่องที่ถาม (รหัสจาก `help[]`) · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 400 |
 | `GET /team-chat/photos/:id` | | รูปที่ทีมงานส่ง | 404 |
 | `GET /team-chat/ws` | WebSocket | | |
@@ -573,6 +574,9 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | คำสั่ง | ส่ง | ได้ | ผิดพลาด |
 |---|---|---|---|
 | `GET /account/summary` | `?month=YYYY-MM` | `month` `orders` `spent` `avg` `prev_spent` `weekly[]` `top_shops[]` `top_menu` `usual_hour` | |
+| `GET /account/phone` | | `phone` เบอร์ที่ลูกค้าให้จำไว้ หรือ `null` | |
+| `PUT /account/phone` | `phone` มือถือ 10 หลัก (06 08 09) | `phone` | 400 |
+| `DELETE /account/phone` | | `ok` | |
 | `GET /account/diet` | | `diet{allergies[], spice, diets[], note}` | |
 | `PUT /account/diet` | ช่องใน `diet` (ส่งทั้งชุด) · `spice` `none` `mild` `normal` `hot` หรือ `null` | `diet` ที่บันทึก | |
 | `GET /account/notify-prefs` | | `prefs{order, chat, daily_spin, review, fav_open, promo}` | |
