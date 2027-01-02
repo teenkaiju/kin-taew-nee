@@ -4,7 +4,14 @@ set -uo pipefail
 OUT="$PWD/shots/phone"
 mkdir -p "$OUT"
 export CI=1 WRANGLER_SEND_METRICS=false
-sql() { npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc "$@" > seed-phone.log 2>&1 || { tail -20 seed-phone.log; exit 1; }; }
+# หลังบ้านเปิดฐานเดียวกันอยู่ บางครั้งชนกันแล้ว wrangler ตอบ internal error: ลองใหม่ได้ เพราะทุกไฟล์ลบของเดิมก่อนใส่
+sql() {
+  for n in 1 2 3; do
+    npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc "$@" > seed-phone.log 2>&1 && return 0
+    echo "ใส่ข้อมูลจำลองไม่ได้ รอบที่ $n"; tail -20 seed-phone.log; sleep 5
+  done
+  exit 1
+}
 sql --file scripts/db/seed-ci-tablet.sql
 sql --file scripts/db/seed-ci-phone.sql
 # การ์ดขอสิทธิ์ช่วยตั้งค่าในแชทแอดมิน (iOS มีก่อน Android จึงใส่เฉพาะที่นี่) · คำขอ ci-h1 มาจาก seed-ci-shop.sql
