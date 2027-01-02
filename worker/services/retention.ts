@@ -1,4 +1,5 @@
 import type { Env } from "../types.ts";
+import { HOME_SEEN_KEEP_DAYS } from "./home-extras.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { openMeta } from "../lib/chat-crypt.ts";
 import { deleteImage } from "./storage.ts";
@@ -85,6 +86,7 @@ export const retentionStatements = (env: Pick<Env, "DB">, t: number) => {
     env.DB.prepare("DELETE FROM admin_audit WHERE created_at < ?").bind(t - AUDIT_KEEP_DAYS * DAY),
     env.DB.prepare("DELETE FROM walkin_tickets WHERE created_at < ?").bind(t - WALKIN_KEEP_DAYS * DAY),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
+    env.DB.prepare("DELETE FROM home_seen WHERE seen_at < ?").bind(t - HOME_SEEN_KEEP_DAYS * DAY),
     // ร้านปิดถาวร: รายชื่อพนักงานและคำเชิญ (รอ 30 วัน ให้พนักงานเห็นว่าออกจากร้านเพราะอะไร)
     env.DB.prepare("DELETE FROM shop_staff WHERE shop_id IN (SELECT id FROM shops WHERE closed_at < ?)").bind(text),
     env.DB.prepare("DELETE FROM staff_invites WHERE shop_id IN (SELECT id FROM shops WHERE closed_at < ?)").bind(text),
